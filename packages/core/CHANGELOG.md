@@ -2,11 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.2] - 2026-12-04
+
+### 💼 Other
+
+- [99] fix(jira): page JQL search through /rest/api/3/search/jql
+
+GET /rest/api/3/search has been removed by Atlassian (410), so jira-backfill
+failed on every site. searchIssues now calls /search/jql and follows
+nextPageToken until isLast, a missing token or an empty page.
+
+Closes #99
+- Extended vitest timeouts
+
+### ⚙️ Miscellaneous Tasks
+
+- Update dependencies
 ## [0.4.1] - 2026-11-22
 
 ### 🚀 Features
 
 - *(skill-review)* Prefer extending an existing skill; flag oversized drafts
+
+### ⚙️ Miscellaneous Tasks
+
+- Release @karmaniverous/jeeves-scripts-core v0.4.1
 ## [0.4.0] - 2026-11-16
 
 ### 💼 Other
