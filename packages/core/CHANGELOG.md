@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.3] - 2026-12-05
+
+### 🚀 Features
+
+- *(library)* Route-style siteLinks for documentation sites
+
+### 🐛 Bug Fixes
+
+- *(github)* Act through per-job tokens, prune stale repos, skip empty repos
+- *(github)* Recognise gh's own outage wording in the identity check
+- *(github)* Never prune repos of a scope the registry failed to list
+- *(github)* Make git authenticate with the job's token, not the host's helper
+- *(config)* Name {path} in the by-name siteLinks messages and pin them
+- *(github)* Protect only scopes an outage hid, so revoked orgs are pruned
+- *(github)* Keep a rate-limited scope's repos, like an outage's
+
+### 🚜 Refactor
+
+- *(library)* Share siteLinks template helpers between both forms
+
+### 📚 Documentation
+
+- *(github)* Say that token scopes are not checked up front
+- *(library)* List the link forms route siteLinks leave as written
+- *(library)* Keep the route-form notes inside step 3; prettier
+- *(github)* A missing scope can silently shrink listings, not only 403
+- *(github)* List git 2.31+ as a prerequisite of the GitHub jobs
+- *(github)* 404 for private repos, failedScopes TSDoc, rewrap comment
+- *(github)* Place the scope-call examples; refresh a stale test comment
+
+### 🧪 Testing
+
+- Close coverage and mutation gaps; drop an unreachable branch
+- *(github)* Pin unreadable GIT_CONFIG_COUNT and gh's request-canceled timeout
+- *(github)* Cover the 'keeping' log line in both syncs
 ## [0.4.2] - 2026-12-04
 
 ### 💼 Other
@@ -18,6 +53,7 @@ Closes #99
 ### ⚙️ Miscellaneous Tasks
 
 - Update dependencies
+- Release @karmaniverous/jeeves-scripts-core v0.4.2
 ## [0.4.1] - 2026-11-22
 
 ### 🚀 Features
