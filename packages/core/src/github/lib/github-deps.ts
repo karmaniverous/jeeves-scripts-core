@@ -171,8 +171,8 @@ export interface RoundRobinLog {
  * of reach) is dropped, so it stops failing every pass (#81). Two guards
  * keep a bad registry from pruning what is still there: a registry with
  * no unarchived repo (missing, unreadable or built during an outage)
- * prunes nothing, and an item whose owner is in `failedScopes` (an org an
- * outage kept `build-registry` from listing this time) is kept. No age
+ * prunes nothing, and an item whose owner is in `failedScopes` (an org a
+ * temporary failure kept `build-registry` from listing this time) is kept. No age
  * limit is needed: a stale registry still lists the older repos, so it
  * prunes less, not more. No per-run cap either: with those guards, what is
  * dropped is what the registry reports gone, and a cap would only keep

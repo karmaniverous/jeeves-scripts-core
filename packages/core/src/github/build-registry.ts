@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 
-import { ensureDir } from '@karmaniverous/jeeves';
+import { ensureDir, getErrorMessage } from '@karmaniverous/jeeves';
 
 import { defineRunnable } from '../runnables/define-runnable.js';
 import { actAs, isTransientGhError } from './lib/gh-identity.js';
@@ -80,6 +80,16 @@ function getWriteRepos(deps: Pick<GitHubJobDeps, 'gh'>): GhRepo[] {
   return out;
 }
 
+const RATE_LIMITED = /\bHTTP 429\b|rate limit/i;
+
+/**
+ * Whether a failed scope listing is temporary: an outage or network error
+ * (`isTransientGhError`) or a rate limit (GitHub answers 403 or 429 and
+ * says "rate limit"), so the scope's repos are kept for now (#81).
+ */
+const isTemporaryScopeFailure = (e: unknown): boolean =>
+  isTransientGhError(e) || RATE_LIMITED.test(getErrorMessage(e));
+
 /**
  * Fetch all visible repos for an org (including read-only).
  * Used for external scopes where we observe but don't contribute.
@@ -139,10 +149,10 @@ export function buildRegistry(deps: GitHubJobDeps): void {
     .map(([k]) => k);
 
   const externalRepos: GhRepo[] = [];
-  // Scopes an outage kept from listing: their repos are missing from this
-  // registry only for now, so the syncs must not prune them (#81). A real
-  // answer (a deleted org's 404, an SSO block's 403) is not recorded, so
-  // a scope that is gone for good has its repos pruned.
+  // Scopes a temporary failure kept from listing: their repos are missing
+  // from this registry only for now, so the syncs must not prune them
+  // (#81). A real answer (a deleted org's 404, an SSO block's 403) is not
+  // recorded, so a scope that is gone for good has its repos pruned.
   const failedScopes: string[] = [];
   for (const org of externalScopes) {
     try {
@@ -158,7 +168,7 @@ export function buildRegistry(deps: GitHubJobDeps): void {
       console.log(
         `[repo-registry] external scope ${org}: fetch failed (${msg})`,
       );
-      if (isTransientGhError(e)) failedScopes.push(org);
+      if (isTemporaryScopeFailure(e)) failedScopes.push(org);
     }
   }
 
