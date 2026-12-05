@@ -76,6 +76,7 @@ describe('buildRegistry', () => {
         scopes: {
           partner: { external: true },
           broken: { external: true },
+          flaky: { external: true },
           mine: { external: false },
         },
       }),
@@ -95,7 +96,12 @@ describe('buildRegistry', () => {
         ];
       if (endpoint.startsWith('/orgs/partner'))
         return [repo('partner/x'), repo('acme/a')];
-      if (endpoint.startsWith('/orgs/broken')) return new Error('404');
+      // A revoked or deleted org: a real answer, so its repos are pruned.
+      if (endpoint.startsWith('/orgs/broken'))
+        return new Error('gh: Not Found (HTTP 404)');
+      // An outage: its repos are kept until the scope lists again (#81).
+      if (endpoint.startsWith('/orgs/flaky'))
+        return new Error('gh: Server Error (HTTP 502)');
       return [];
     });
     vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => {
@@ -107,6 +113,7 @@ describe('buildRegistry', () => {
         scopes: {
           partner: { external: true },
           broken: { external: true },
+          flaky: { external: true },
           mine: { external: false },
         },
       }),
@@ -128,9 +135,14 @@ describe('buildRegistry', () => {
     expect(reg.repos['acme/pub']?.socialUse).toBe('ok');
     expect(reg.repos['other/b']?.socialUse).toBe('restricted');
     expect(reg.generatedAt).toBe(GH_NOW);
-    expect(Object.keys(reg.scopes)).toEqual(['partner', 'broken', 'mine']);
-    // The syncs must not prune what a failed scope left out (#81).
-    expect(reg.failedScopes).toEqual(['broken']);
+    expect(Object.keys(reg.scopes)).toEqual([
+      'partner',
+      'broken',
+      'flaky',
+      'mine',
+    ]);
+    // Only an outage protects a scope's repos from pruning (#81).
+    expect(reg.failedScopes).toEqual(['flaky']);
     expect(logs).toContain('[repo-registry] external scope partner: 2 repos');
     expect(
       logs.some((l) =>

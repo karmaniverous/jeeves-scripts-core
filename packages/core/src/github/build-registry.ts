@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import { ensureDir } from '@karmaniverous/jeeves';
 
 import { defineRunnable } from '../runnables/define-runnable.js';
-import { actAs } from './lib/gh-identity.js';
+import { actAs, isTransientGhError } from './lib/gh-identity.js';
 import {
   ghApiVia,
   ghReady,
@@ -139,8 +139,10 @@ export function buildRegistry(deps: GitHubJobDeps): void {
     .map(([k]) => k);
 
   const externalRepos: GhRepo[] = [];
-  // Scopes that couldn't be listed: their repos are missing from this
-  // registry, so the syncs must not prune them (#81).
+  // Scopes an outage kept from listing: their repos are missing from this
+  // registry only for now, so the syncs must not prune them (#81). A real
+  // answer (a deleted org's 404, an SSO block's 403) is not recorded, so
+  // a scope that is gone for good has its repos pruned.
   const failedScopes: string[] = [];
   for (const org of externalScopes) {
     try {
@@ -156,7 +158,7 @@ export function buildRegistry(deps: GitHubJobDeps): void {
       console.log(
         `[repo-registry] external scope ${org}: fetch failed (${msg})`,
       );
-      failedScopes.push(org);
+      if (isTransientGhError(e)) failedScopes.push(org);
     }
   }
 
