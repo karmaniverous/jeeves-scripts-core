@@ -115,6 +115,22 @@ describe('rewriteRoutes', () => {
 
   it('is case-sensitive, as routes and files are', () => {
     expect(rewrite('[Config](/Gateway/Configuration)').rewritten).toBe(0);
+    const prefixed: LibraryRouteLinks = {
+      pattern: '/docs/{path}',
+      resolve: ['{path}.md'],
+    };
+    expect(
+      rewrite('[A](/DOCS/gateway/configuration)', 'index.md', prefixed),
+    ).toEqual({ text: '[A](/DOCS/gateway/configuration)', rewritten: 0 });
+  });
+
+  it('never binds a segment starting with a dot, even when such a file exists', () => {
+    const files = new Set(['.hidden.md', 'a/.secret.md', 'index.md']);
+    for (const text of ['[H](/.hidden)', '[S](/a/.secret)'])
+      expect(rewriteRoutes(text, 'index.md', DOCS, files)).toEqual({
+        text,
+        rewritten: 0,
+      });
   });
 
   it('only rewrites routes under a prefixed pattern', () => {

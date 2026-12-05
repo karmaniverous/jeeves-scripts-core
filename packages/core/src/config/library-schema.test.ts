@@ -111,6 +111,17 @@ describe('libraryMirrorSchema', () => {
     ],
     [
       'siteLinks',
+      {
+        siteLinks: {
+          pattern: '/skill/{name}',
+          target: '{dir}/SKILL.md',
+          resolve: ['{path}.md'],
+        },
+      },
+      /either target \(with a \{name\} pattern\) or resolve \(with a \{path\} pattern\), not both/,
+    ],
+    [
+      'siteLinks',
       { siteLinks: { pattern: '/{name}', resolve: ['{path}.md'] } },
       /either target .* or resolve .*, not both|exactly one \{path\}/,
     ],

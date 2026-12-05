@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildRegistry } from './build-registry.js';
 import { drainCollabs } from './drain-collabs.js';
-import { GhAccountMismatchError } from './lib/gh-identity.js';
+import {
+  GhAccountMismatchError,
+  GhUnavailableError,
+} from './lib/gh-identity.js';
 import type { GitHubJobDeps } from './lib/github-deps.js';
 import {
   type GitHubWorld,
@@ -123,6 +126,31 @@ describe('GitHub jobs stop when gh acts as the wrong account (#59)', () => {
       ['pending', undefined, 'acme/b'],
       ['pending', undefined, 'acme/c'],
       ['pending', undefined, 'acme/a'],
+    ]);
+  });
+
+  it('github-drain-collabs also stops and queues the item again when GitHub stays unavailable (#90)', () => {
+    w = githubWorld(() => []);
+    w.pinLogin(new Error('gh: Server Error (HTTP 502)'));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    for (const name of ['a', 'b'])
+      w.runner.client.enqueue('gh-collabs', {
+        kind: 'repo',
+        full_name: `acme/${name}`,
+      });
+    expect(() => {
+      drainCollabs({}, w!.deps);
+    }).toThrow(GhUnavailableError);
+    const queue = w.runner.queues.get('gh-collabs') ?? [];
+    expect(
+      queue.map((i) => [
+        i.status,
+        (i.payload as { full_name: string }).full_name,
+      ]),
+    ).toEqual([
+      ['failed', 'acme/a'],
+      ['pending', 'acme/b'],
+      ['pending', 'acme/a'],
     ]);
   });
 

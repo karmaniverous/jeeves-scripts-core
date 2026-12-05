@@ -235,6 +235,30 @@ describe('syncIssues', () => {
     expect(ISSUE_BATCH).toBe(10);
   });
 
+  it('drops issue-sync items that left the registry, unless it lists no repos (#81)', async () => {
+    w.runner.client.setItem(
+      'github',
+      'issues-sync',
+      'acme/gone',
+      JSON.stringify({ lastSyncedAt: null, issueCount: 0 }),
+    );
+    await syncIssues(w.deps);
+    expect(logs).toContain(
+      '[issues-sync] registry lists no repos; not pruning',
+    );
+    expect(w.runner.items.get('github|issues-sync')?.has('acme/gone')).toBe(
+      true,
+    );
+    writeRegistry({ 'acme/one': {} });
+    await syncIssues(w.deps);
+    expect(logs).toContain(
+      '[issues-sync] dropping acme/gone (no longer in the registry)',
+    );
+    expect(w.runner.items.get('github|issues-sync')?.has('acme/gone')).toBe(
+      false,
+    );
+  });
+
   it('fails, storing nothing, when gh holds no login for the account (#59, #90)', async () => {
     writeRegistry({ 'acme/one': {} });
     w.forgetLogin('acme');

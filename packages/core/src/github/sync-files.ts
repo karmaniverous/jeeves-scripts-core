@@ -152,13 +152,18 @@ function actAsAccount(deps: SyncFilesDeps, account: string): void {
   try {
     actAs(deps, account);
   } catch (e) {
-    const why = (m: string) =>
-      `${SYNC_FILES_ID}: ${m}; not writing to any repo`;
-    if (e instanceof GhUnavailableError)
-      throw new GhUnavailableError(why(e.message), { cause: e });
-    if (e instanceof GhAccountMismatchError)
-      throw new GhAccountMismatchError(why(e.message), { cause: e });
-    throw e;
+    // actAs throws only these two; keep the class, add the job's context.
+    const err = e as GhAccountMismatchError | GhUnavailableError;
+    const Kind =
+      err instanceof GhUnavailableError
+        ? GhUnavailableError
+        : GhAccountMismatchError;
+    throw new Kind(
+      `${SYNC_FILES_ID}: ${err.message}; not writing to any repo`,
+      {
+        cause: err,
+      },
+    );
   }
 }
 
