@@ -15,6 +15,7 @@ import { ensureDir, readJson } from '@karmaniverous/jeeves';
 import jsonpatch from 'fast-json-patch';
 
 import { defineRunnable } from '../runnables/define-runnable.js';
+import { actAs } from './lib/gh-identity.js';
 import {
   ghReady,
   type GitHubJobDeps,
@@ -23,7 +24,6 @@ import {
   oldestBatch,
   type RepoRegistry,
   seedRoundRobin,
-  verifyActingAccount,
 } from './lib/github-deps.js';
 
 const compare = jsonpatch.compare.bind(jsonpatch);
@@ -139,8 +139,7 @@ export async function syncIssues(deps: GitHubJobDeps): Promise<void> {
     console.log(
       `[issues-sync] start ${deps.now()} (batch=${String(BATCH_SIZE)})`,
     );
-    deps.run(deps.bin, ['auth', 'switch', '-u', deps.account]);
-    verifyActingAccount(deps, deps.account);
+    actAs(deps, deps.account);
 
     const registry = readJson<RepoRegistry>(deps.registryPath, { repos: {} });
     seedRoundRobin(
@@ -152,6 +151,12 @@ export async function syncIssues(deps: GitHubJobDeps): Promise<void> {
       {
         seeding: (n) => `[issues-sync] seeding ${String(n)} repos`,
         adding: (key) => `[issues-sync] adding: ${key}`,
+        dropping: (key) =>
+          `[issues-sync] dropping ${key} (no longer in the registry)`,
+        keeping: (key, owner) =>
+          `[issues-sync] keeping ${key}: ${owner} could not be listed this time`,
+        emptyRegistry: () =>
+          '[issues-sync] registry lists no repos; not pruning',
       },
     );
 

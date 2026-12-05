@@ -62,7 +62,7 @@ describe('drainCollabs failures', () => {
     w.deps.gh = (args) => {
       if (args[0] === 'auth') {
         acting = args[3] ?? '';
-        return { ok: true, status: 0, out: '', err: '' };
+        return { ok: true, status: 0, out: `tok-${acting}`, err: '' };
       }
       if (args[1] === 'user')
         return { ok: true, status: 0, out: acting, err: '' };
@@ -138,11 +138,12 @@ describe('watchNotifications edges', () => {
         },
       },
     ];
-    let user = '';
-    w = githubWorld((args) => {
-      if (args[0] === 'auth') user = args[3] ?? '';
-      return args[0] === 'api' && user === 'acme' ? notes : [];
-    });
+    // Only the account's token sees the notifications.
+    const env: NodeJS.ProcessEnv = {};
+    w = githubWorld(
+      (args) => (args[0] === 'api' && env.GH_TOKEN === 'tok-acme' ? notes : []),
+      { env },
+    );
     let out = '';
     vi.spyOn(process.stdout, 'write').mockImplementation(
       (s: string | Uint8Array) => {

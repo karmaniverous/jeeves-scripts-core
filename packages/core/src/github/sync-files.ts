@@ -6,9 +6,9 @@
  * across every non-archived repo of the configured owners, writing as the
  * configured `gh` account (default `integrations.gh.botUser`). Skips
  * before any `gh` call when `files` or `owners` is unset or empty. Dry run
- * unless `--live`. After switching accounts it checks the acting login
- * (`verifyActingAccount`) and writes nothing on a mismatch; it always
- * switches back to the login that was active before. One repo's or
+ * unless `--live`. It acts as the account through that login's own
+ * `GH_TOKEN` (`actAs`, #90), never changing the shared active `gh` login,
+ * and writes nothing when the token is missing or acts as another login. One repo's or
  * owner's failure never stops the rest, but the run then fails and
  * `last-run` (runner state `github-sync-files`) is recorded only on a
  * clean run.
@@ -47,12 +47,14 @@ import {
   tallyRuleset,
 } from './lib/file-sync-tally.js';
 import {
-  actingLogin,
+  actAs,
   GhAccountMismatchError,
+  GhUnavailableError,
+} from './lib/gh-identity.js';
+import {
   ghReady,
   type GitHubJobDeps,
   githubJobDeps,
-  verifyActingAccount,
 } from './lib/github-deps.js';
 
 const LOG = `[${SYNC_FILES_ID}]`;
@@ -79,7 +81,7 @@ export interface SyncFilesSettings {
 /** What {@link syncAll} calls. */
 export type SyncFilesDeps = Pick<
   GitHubJobDeps,
-  'gh' | 'botUser' | 'runner' | 'now'
+  'gh' | 'bin' | 'env' | 'pause' | 'botUser' | 'runner' | 'now'
 >;
 
 /** Sync one repo into `tally`; a throw is recorded as that repo's failure. */
@@ -142,45 +144,38 @@ function syncOwner(
     syncRepo(deps, repo, files, ruleset, settings.live, tally);
 }
 
-/** The login `gh` acts as now; throws when it can't be read. */
-function activeLogin(deps: SyncFilesDeps): string {
+/**
+ * Act as `account` (`actAs`), naming the job and saying nothing was
+ * written when it can't.
+ */
+function actAsAccount(deps: SyncFilesDeps, account: string): void {
   try {
-    const login = actingLogin(deps);
-    if (login) return login;
-    throw new Error('empty login');
+    actAs(deps, account);
   } catch (e) {
-    throw new Error(
-      `${SYNC_FILES_ID}: cannot read the active gh login; not switching: ${getErrorMessage(e)}`,
-      { cause: e },
+    // actAs throws only these two; keep the class, add the job's context.
+    const err = e as GhAccountMismatchError | GhUnavailableError;
+    const Kind =
+      err instanceof GhUnavailableError
+        ? GhUnavailableError
+        : GhAccountMismatchError;
+    throw new Kind(
+      `${SYNC_FILES_ID}: ${err.message}; not writing to any repo`,
+      {
+        cause: err,
+      },
     );
-  }
-}
-
-/** Switch `gh` back to `login`; a failure is rethrown only when nothing else failed. */
-function restoreLogin(
-  deps: SyncFilesDeps,
-  login: string,
-  rethrow: boolean,
-): void {
-  try {
-    deps.gh(['auth', 'switch', '-u', login]);
-  } catch (e) {
-    console.log(
-      `${LOG} could not switch gh back to ${login}: ${getErrorMessage(e)}`,
-    );
-    if (rethrow) throw e;
   }
 }
 
 /**
- * Sync every owner as the account, always switch `gh` back to the login
- * active before the switch, and record `last-run` only when nothing
- * failed and that switch back succeeded.
+ * Sync every owner as the account (its own `GH_TOKEN`; the shared active
+ * `gh` login is never changed, #90), and record `last-run` only when
+ * nothing failed.
  *
  * @throws When no account is configured, a source can't be read or
- *   resolves outside `root`, the acting login isn't the account, (after
- *   every repo was attempted) any listing, read or write failed, or the
- *   switch back failed on an otherwise clean run.
+ *   resolves outside `root`, `gh` holds no login for the account or acts
+ *   as another, GitHub stays unavailable, or (after every repo was
+ *   attempted) any listing, read or write failed.
  */
 export function syncAll(
   settings: SyncFilesSettings,
@@ -193,33 +188,17 @@ export function syncAll(
     );
   const files = readSources(settings.files, settings.root);
   if (!settings.live) console.log(`${LOG} DRY RUN: pass --live to write`);
-  const original = activeLogin(deps);
   const client = deps.runner();
-  let clean = false;
   try {
-    deps.gh(['auth', 'switch', '-u', account]);
-    try {
-      verifyActingAccount(deps, account);
-    } catch (e) {
-      if (!(e instanceof GhAccountMismatchError)) throw e;
-      throw new GhAccountMismatchError(
-        `${SYNC_FILES_ID}: ${e.message}; not writing to any repo`,
-        { cause: e },
-      );
-    }
+    actAsAccount(deps, account);
     const tally = newTally();
     for (const owner of settings.owners)
       syncOwner(deps, { ...settings, account }, owner, files, tally);
     console.log(summaryLine(tally));
     if (tally.failures.length > 0) throw failuresError(tally);
-    clean = true;
+    client.setState(SYNC_FILES_ID, 'last-run', deps.now());
   } finally {
-    try {
-      restoreLogin(deps, original, clean);
-      if (clean) client.setState(SYNC_FILES_ID, 'last-run', deps.now());
-    } finally {
-      client.close();
-    }
+    client.close();
   }
 }
 

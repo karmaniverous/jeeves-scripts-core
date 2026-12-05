@@ -13,11 +13,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { defineRunnable } from '../runnables/define-runnable.js';
+import { actAs } from './lib/gh-identity.js';
 import {
   ghReady,
   type GitHubJobDeps,
   githubJobDeps,
-  verifyActingAccount,
 } from './lib/github-deps.js';
 
 const STATE_NS = 'github';
@@ -102,8 +102,7 @@ export function watchNotifications(deps: GitHubJobDeps): void {
 
   try {
     for (const user of USERS) {
-      deps.gh(['auth', 'switch', '-u', user]);
-      verifyActingAccount(deps, user);
+      actAs(deps, user);
       const res = deps.gh(
         [
           'api',

@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 
+import { LIBRARY_LINK_PATH } from './library-route.js';
 import { pathSegments as segments, relativePath } from './relative-path.js';
 
 /** The `{name}` placeholder of `siteLinks.pattern`. */
@@ -21,30 +22,93 @@ export const LIBRARY_LINK_DIR = '{dir}';
 /** How many times `token` occurs in `s`. */
 const count = (s: string, token: string): number => s.split(token).length - 1;
 
+/** Whether `s` holds `token` exactly once and none of `others`. */
+const onlyOnce = (s: string, token: string, others: readonly string[]) =>
+  count(s, token) === 1 && others.every((o) => count(s, o) === 0);
+
 /**
- * Site-relative links to rewrite (Decision 74): a fixed two-placeholder
- * template, never a free regex. A Markdown link `](<pattern>)` whose
- * `{name}` names exactly one file matching `target` becomes a relative
- * link to that file.
+ * Site-relative links to rewrite by name (Decision 74): a fixed
+ * two-placeholder template, never a free regex. A Markdown link
+ * `](<pattern>)` whose `{name}` names exactly one file matching `target`
+ * becomes a relative link to that file. Fits a skills library.
  */
-export const librarySiteLinksSchema = z.object({
+const libraryNameLinksSchema = z.strictObject({
   /** The site-relative link, with exactly one `{name}` (e.g. `/skill/{name}`). */
   pattern: z
     .string()
     .refine(
       (p) =>
-        count(p, LIBRARY_LINK_NAME) === 1 && count(p, LIBRARY_LINK_DIR) === 0,
-      { error: 'pattern must contain exactly one {name} and no {dir}' },
+        onlyOnce(p, LIBRARY_LINK_NAME, [LIBRARY_LINK_DIR, LIBRARY_LINK_PATH]),
+      {
+        error: 'pattern must contain exactly one {name} and no {dir} or {path}',
+      },
     ),
   /** The linked file, with exactly one `{dir}` (e.g. `{dir}/SKILL.md`); `{name}` is the dir's last segment. */
   target: z
     .string()
     .refine(
       (t) =>
-        count(t, LIBRARY_LINK_DIR) === 1 && count(t, LIBRARY_LINK_NAME) === 0,
-      { error: 'target must contain exactly one {dir} and no {name}' },
+        onlyOnce(t, LIBRARY_LINK_DIR, [LIBRARY_LINK_NAME, LIBRARY_LINK_PATH]),
+      {
+        error: 'target must contain exactly one {dir} and no {name} or {path}',
+      },
     ),
 });
+
+/**
+ * Site-relative links to rewrite by route (#102), as a documentation site
+ * (Mintlify, Docusaurus, VitePress and similar) writes them: a Markdown
+ * link `](<pattern>)` binds `{path}` to one or more path segments, and
+ * the first `resolve` template naming a mirrored file becomes the
+ * relative link to it.
+ */
+const libraryRouteLinksSchema = z.strictObject({
+  /** The site-relative route, with exactly one `{path}` (e.g. `/{path}`, `/docs/{path}`). */
+  pattern: z
+    .string()
+    .refine(
+      (p) =>
+        onlyOnce(p, LIBRARY_LINK_PATH, [LIBRARY_LINK_NAME, LIBRARY_LINK_DIR]),
+      {
+        error: 'pattern must contain exactly one {path} and no {name} or {dir}',
+      },
+    ),
+  /** Mirror-relative candidate files, tried in order, each with exactly one `{path}` (e.g. `{path}.md`, `{path}/index.md`). */
+  resolve: z
+    .array(
+      z
+        .string()
+        .refine(
+          (t) =>
+            onlyOnce(t, LIBRARY_LINK_PATH, [
+              LIBRARY_LINK_NAME,
+              LIBRARY_LINK_DIR,
+            ]),
+          {
+            error:
+              'each resolve template must contain exactly one {path} and no {name} or {dir}',
+          },
+        )
+        .refine((t) => !t.startsWith('/'), {
+          error:
+            'resolve templates are relative to the mirror; drop the leading /',
+        }),
+    )
+    .min(1, { error: 'resolve must list at least one template' }),
+});
+
+/**
+ * A mirror's `siteLinks`: the by-name form (`pattern` with `{name}`,
+ * `target` with `{dir}`) or the route form (`pattern` with `{path}`,
+ * `resolve`), never both.
+ */
+export const librarySiteLinksSchema = z.union(
+  [libraryNameLinksSchema, libraryRouteLinksSchema],
+  {
+    error:
+      'siteLinks takes either target (with a {name} pattern) or resolve (with a {path} pattern), not both',
+  },
+);
 
 /** One mirrored repo subdirectory. */
 export const libraryMirrorSchema = z.object({
@@ -128,7 +192,7 @@ export const librarySchema = z.object({
     }),
 });
 
-/** Site-relative link rewriting for one mirror. */
+/** Site-relative link rewriting for one mirror, in either form. */
 export type LibrarySiteLinks = z.infer<typeof librarySiteLinksSchema>;
 /** One configured mirror (defaults applied). */
 export type LibraryMirror = z.infer<typeof libraryMirrorSchema>;

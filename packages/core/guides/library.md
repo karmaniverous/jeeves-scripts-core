@@ -27,7 +27,12 @@ For each mirror, in config order:
 
 1. **Clone.** Shallow-clones `https://github.com/<repo>.git` at `ref` into `{stateDir}/library/<id>/clone`, or fetches `ref` into the existing clone and hard-resets to it. No credentials: the repo must be public. Checkouts never convert line endings (`core.autocrlf=false`, `core.eol=lf`, whatever the host's git config says), so the mirror holds the repo's bytes on every platform. A clone that can't be updated is deleted and cloned again: it is a cache.
 2. **Stage.** `rsync --recursive --links --safe-links --times --checksum --delete --delete-excluded` copies the clone's `subdir` (or the whole clone) into `{stateDir}/library/<id>/stage`, leaving out `exclude[]` and always `.git/`. `--delete-excluded` makes an `exclude` added later remove what earlier runs staged, and so (through the publish step's `--delete`) what they published. The repo is untrusted, so symlinks are copied only when they stay inside the tree (`--safe-links`, in both rsync passes): an absolute link, or one that climbs out of the tree, is never copied into the content tree. A `subdir` that resolves (symlinks followed) outside the clone fails the mirror before staging.
-3. **Rewrite links** (only when `siteLinks` is set). In every staged UTF-8 text file (code and data files included, not only Markdown, as spec 2.9 step 4 says; files with a NUL byte or that aren't valid UTF-8 are left alone), each Markdown link whose target matches `pattern` (with an optional trailing `/` and `#anchor`; the pattern matches case-insensitively, as the prototype's did, so `/Skill/x` matches `/skill/{name}`, while the name is then looked up exactly) is pointed at the matching `target` file by a relative path. With `"pattern": "/skill/{name}"` and `"target": "{dir}/SKILL.md"`, a link to `/skill/cold-email` in `author-a/reporting/SKILL.md` becomes a link to `../cold-email/SKILL.md` when `author-a/cold-email/SKILL.md` exists. `{name}` is the last segment of `{dir}`; a target under the same top-level directory as the linking file wins; a name with no target, or with several and none of them under the same top-level directory, is left unchanged. A rewritten file keeps its original mtime, so a day with no upstream change writes nothing. Nothing else in a mirrored file is ever changed (no redaction: a reference copy stays exact).
+3. **Rewrite links** (only when `siteLinks` is set). In every staged UTF-8 text file (code and data files included, not only Markdown, as spec 2.9 step 4 says; files with a NUL byte or that aren't valid UTF-8 are left alone), each Markdown link whose target matches `pattern` (with an optional trailing `/` and `#anchor`; the pattern matches case-insensitively, as the prototype's did, so `/Skill/x` matches `/skill/{name}`, while the name is then looked up exactly) is pointed at the matching `target` file by a relative path. With `"pattern": "/skill/{name}"` and `"target": "{dir}/SKILL.md"`, a link to `/skill/cold-email` in `author-a/reporting/SKILL.md` becomes a link to `../cold-email/SKILL.md` when `author-a/cold-email/SKILL.md` exists. `{name}` is the last segment of `{dir}`; a target under the same top-level directory as the linking file wins; a name with no target, or with several and none of them under the same top-level directory, is left unchanged.
+
+   **Route form** (#102), for documentation sites (Mintlify, Docusaurus, VitePress and similar), which link pages by route, an absolute path without an extension, such as a link to `/gateway/configuration#auth`. With `"pattern": "/{path}"`, `{path}` binds one or more path segments (`/a/b/c` binds `a/b/c`; each segment starts with a letter, digit or `_`, so `.`, `..` and `//host` never match); a prefix scopes it (`/docs/{path}` touches only routes under `/docs/`). The `resolve` templates, each with exactly one `{path}`, relative to the mirror, are tried in order against the staged files, and the first file that exists is linked by a relative path from the linking file, keeping the `#anchor`: from `gateway/auth/tokens.mdx`, `/gateway/configuration#auth` becomes `../configuration.md#auth` when `gateway/configuration.md` exists. A trailing `/` is dropped. A route no template resolves is left unchanged. External URLs, relative links and in-page anchors (`#x`) never match. Unlike the by-name form, the route form matches case-sensitively, as routes and the files they name are. Only inline Markdown links whose target ends right after the route (and optional `/` and `#anchor`) are rewritten; like the by-name form, these stay as written: a link with a title (`/a/b "Title"`) or a query string (`/a/b?tab=1`), an angle-bracket target (`</a/b>`), a reference definition (`[x]: /a/b`), and an MDX or JSX `href="/a/b"`. A percent-encoded route is matched as written, never decoded, so `/my%20page` resolves only to a file named `my%20page.md`.
+
+   A rewritten file keeps its original mtime, so a day with no upstream change writes nothing. Nothing else in a mirrored file is ever changed (no redaction: a reference copy stays exact).
+
 4. **Guards.** The run fails for this mirror, before the destination is touched, when the source is missing or resolves outside the clone, the staged tree is empty, the state dir and the destination are on different filesystems (renames would not be atomic), the destination exists holding content this mirror didn't write and `adopt` is not set (see [the publish record](#the-publish-record)), or the staged file count is below `minRatio` of the files now mirrored (`.meta/` not counted; skipped while the destination does not exist).
 5. **Publish.** First run (destination absent): the tree is assembled in `{stateDir}/library/<id>/incoming` (cleared first, in case a failed run left one) and renamed into `{contentDir}/<dest>` in one step, instead of streaming every file into the watched tree. Later runs: `rsync --checksum --delete --temp-dir={stateDir}/library/<id>/tmp` (excluding `.meta/`, with no `--delete-excluded`, so meta output stays) writes only the changed files, each renamed into place, so the watcher never sees a partial file and an unchanged day raises no watcher events. A successful live publish (either kind) writes the mirror's [publish record](#the-publish-record).
 6. **Report.** Progress lines are prefixed `[library-sync-mirrors]`. One line per mirror (`<id>: live|dry-run head=<sha> files=<n> links=<n> write=<n> touch=<n> delete=<n>`, plus `created` when it created the destination), then one `JR_RESULT` line: `meta` (the per-mirror lines, for the runner's run history), `mirrors` (`id`, `head`, `files`, `links`, `write`, `touch`, `delete`, `created` per mirror) and `failed` (the error by mirror id).
@@ -89,10 +94,41 @@ The top-level `library` block (`librarySchema`, [config](./config.md)):
 | `dest` | required | Relative to `paths.contentDir`, no `..` segment, not the content dir itself, not under `.meta` (in any case: `.Meta` is refused too, as case-insensitive filesystems would put it there), and not equal to, inside or around another mirror's `dest` (its `--delete` would remove the other's files). |
 | `exclude` | `[]` | rsync filter patterns, source-relative (`.system/`, `/drafts/`, `*.pyc`). `.git/` is always excluded. Adding a pattern later removes the matching files from the mirror on the next run. |
 | `minRatio` | `0.5` | `0 < minRatio <= 1`. |
-| `siteLinks` | unset (no rewriting) | `pattern` with exactly one `{name}` (and no `{dir}`); `target` with exactly one `{dir}` (and no `{name}`). A fixed template, never a regex. |
+| `siteLinks` | unset (no rewriting) | One of two forms, never both. **By name:** `pattern` with exactly one `{name}` (and no `{dir}` or `{path}`); `target` with exactly one `{dir}` (and no `{name}` or `{path}`). **By route** (#102): `pattern` with exactly one `{path}` (and no `{name}` or `{dir}`); `resolve`, a non-empty list of templates, each with exactly one `{path}` and no leading `/`. Fixed templates, never a regex. Mixing the forms fails `config check` with `siteLinks takes either target (with a {name} pattern) or resolve (with a {path} pattern), not both`. |
 | `adopt` | `false` | Take over an existing `dest` this mirror did not write on the next live run ([adopting](#adopting-an-existing-mirror)); once a publish is recorded the flag has no further effect and can be removed. |
 
 With `library.mirrors` empty or absent the runnable logs `[skip] no library.mirrors configured` and exits 0. An invalid block fails `config check` and every run (Decision 76).
+
+A documentation site, with the route form and the excludes such a repo usually needs (translated locales, generated output, assets):
+
+```json
+{
+  "id": "acme-docs",
+  "repo": "acme/acme",
+  "subdir": "docs",
+  "dest": "library/acme-docs",
+  "exclude": [
+    "/zh-CN/",
+    "/ja-JP/",
+    "/.generated/",
+    "/images/",
+    "/assets/",
+    "*.png",
+    "*.svg"
+  ],
+  "siteLinks": {
+    "pattern": "/{path}",
+    "resolve": [
+      "{path}.md",
+      "{path}.mdx",
+      "{path}/index.md",
+      "{path}/index.mdx"
+    ]
+  }
+}
+```
+
+Unlike a hand-written sync script that deletes and rewrites the destination every run, the mirror stages with `rsync --checksum` and publishes only real changes, so an unchanged upstream day causes no watcher events and no re-embedding.
 
 To turn it on: add the block, run `jeeves-scripts run library-sync-mirrors` and check the dry run, then enable the job with a delta that adds `--live`:
 
@@ -134,7 +170,8 @@ Index the mirrors with a watcher inference rule, for example:
 | `lib/mirror.ts` | `mirrorTree`: guards, then publish the stage (first-run rename or rsync) |
 | `lib/stage.ts` | Staging: rsync the source into the stage, rewrite site links; `listFiles` |
 | `lib/publish-record.ts` | The publish record and the existing-destination ownership check |
-| `lib/library-links.ts` | Site-link template matching and rewriting |
+| `lib/library-links.ts` | Site-link matching and rewriting, by name |
+| `lib/route-links.ts` | Site-link matching and rewriting, by route (#102) |
 | `lib/rsync.ts` | rsync arguments (with Windows path conversion) and `--itemize-changes` counts |
 | `../config/library-schema.ts` | The `library` block schema |
 | core `jobs/library.json` | The runner job manifest (shipped disabled) |

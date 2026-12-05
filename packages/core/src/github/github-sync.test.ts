@@ -74,7 +74,8 @@ describe('syncRepos', () => {
     });
     syncRepos(w.deps);
     expect(logs).toContain('[repo-sync] seeding 2 repos');
-    expect(w.runCalls[0]).toEqual(['gh', 'auth', 'switch', '-u', 'acme']);
+    expect(w.ghCalls[0]).toEqual(['auth', 'token', '--user', 'acme']);
+    expect(w.deps.env.GH_TOKEN).toBe('tok-acme');
     const clone = w.runCalls.find((c) => c[1] === 'clone');
     expect(clone).toContain('dev');
     expect(w.runCalls.some((c) => c.includes('reset'))).toBe(true);
@@ -112,6 +113,59 @@ describe('syncRepos', () => {
       lastError: 'auth failed',
     });
     expect(BATCH_SIZE).toBe(15);
+  });
+});
+
+describe('syncRepos empty repositories (#90)', () => {
+  /** `git ls-remote --heads` reports no branch for these repos. */
+  const emptyRepos = (...repos: string[]) => {
+    const run = w.deps.run;
+    w.deps.run = (cmd, args) => {
+      const out = run(cmd, args);
+      const empty =
+        args[0] === 'ls-remote' &&
+        repos.some((r) => args.includes(`https://github.com/${r}.git`));
+      return empty ? '' : out;
+    };
+  };
+
+  it('skips a repo with no branch without failing the run, and clones the rest', () => {
+    writeRegistry({ 'acme/empty': {}, 'acme/full': {} });
+    emptyRepos('acme/empty');
+    syncRepos(w.deps);
+    expect(logs).toContain('[repo-sync] skip acme/empty: empty repository');
+    const clones = w.runCalls.filter((c) => c[1] === 'clone');
+    expect(clones).toHaveLength(1);
+    expect(clones[0]).toContain('https://github.com/acme/full.git');
+    expect(item('github', 'repos-sync', 'acme/empty')).toEqual({
+      lastSyncedAt: GH_NOW,
+      defaultBranch: 'main',
+      skipped: 'empty repository',
+    });
+    expect(logs).toContain(
+      '[repo-sync] end ' + GH_NOW + ' - batch 2/2, 0 errors',
+    );
+  });
+
+  it('clones the repo once it has a branch, clearing the skip', () => {
+    writeRegistry({ 'acme/empty': {} });
+    emptyRepos('acme/empty');
+    syncRepos(w.deps);
+    w.deps.run = githubWorld().deps.run;
+    syncRepos(w.deps);
+    expect(item('github', 'repos-sync', 'acme/empty')).toEqual({
+      lastSyncedAt: GH_NOW,
+      defaultBranch: 'main',
+    });
+  });
+
+  it('checks for branches only before a first clone, never for an existing mirror', () => {
+    writeRegistry({ 'acme/two': {} });
+    fs.mkdirSync(path.join(w.dir, 'content', 'github', 'acme', 'two', 'repo'), {
+      recursive: true,
+    });
+    syncRepos(w.deps);
+    expect(w.runCalls.some((c) => c[1] === 'ls-remote')).toBe(false);
   });
 });
 
@@ -181,13 +235,47 @@ describe('syncIssues', () => {
     expect(ISSUE_BATCH).toBe(10);
   });
 
-  it('fails, storing nothing, when the account switch fails (#59)', async () => {
+  it('drops issue-sync items that left the registry, unless it lists no repos (#81)', async () => {
+    w.runner.client.setItem(
+      'github',
+      'issues-sync',
+      'acme/gone',
+      JSON.stringify({ lastSyncedAt: null, issueCount: 0 }),
+    );
+    await syncIssues(w.deps);
+    expect(logs).toContain(
+      '[issues-sync] registry lists no repos; not pruning',
+    );
+    expect(w.runner.items.get('github|issues-sync')?.has('acme/gone')).toBe(
+      true,
+    );
     writeRegistry({ 'acme/one': {} });
-    w.deps.run = () => {
-      throw new Error('no such account');
-    };
-    await expect(syncIssues(w.deps)).rejects.toThrow('no such account');
-    expect(w.ghCalls).toEqual([]);
+    await syncIssues(w.deps);
+    expect(logs).toContain(
+      '[issues-sync] dropping acme/gone (no longer in the registry)',
+    );
+    expect(w.runner.items.get('github|issues-sync')?.has('acme/gone')).toBe(
+      false,
+    );
+    w.runner.client.setItem('github', 'issues-sync', 'partner/x', '{}');
+    fs.writeFileSync(
+      w.deps.registryPath,
+      JSON.stringify({ repos: { 'acme/one': {} }, failedScopes: ['partner'] }),
+    );
+    await syncIssues(w.deps);
+    expect(logs).toContain(
+      '[issues-sync] keeping partner/x: partner could not be listed this time',
+    );
+  });
+
+  it('fails, storing nothing, when gh holds no login for the account (#59, #90)', async () => {
+    writeRegistry({ 'acme/one': {} });
+    w.forgetLogin('acme');
+    await expect(syncIssues(w.deps)).rejects.toThrow(
+      'no stored gh login for "acme"',
+    );
+    expect(w.ghCalls).toEqual([['auth', 'token', '--user', 'acme']]);
+    expect(w.runner.items.get('github|issues-sync')).toBeUndefined();
   });
 
   it('treats an empty result as no issues', async () => {

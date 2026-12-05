@@ -4,9 +4,9 @@ import { buildRegistry } from './build-registry.js';
 import { drainCollabs } from './drain-collabs.js';
 import {
   GhAccountMismatchError,
-  type GitHubJobDeps,
-  verifyActingAccount,
-} from './lib/github-deps.js';
+  GhUnavailableError,
+} from './lib/gh-identity.js';
+import type { GitHubJobDeps } from './lib/github-deps.js';
 import {
   type GitHubWorld,
   githubWorld,
@@ -24,35 +24,6 @@ afterEach(() => {
 });
 
 const LOGIN_CALL = ['api', 'user', '--jq', '.login'];
-
-describe('verifyActingAccount (#59)', () => {
-  it.each(['acme', 'ACME'])('passes when gh acts as %s', (login) => {
-    w = githubWorld();
-    w.pinLogin(login);
-    expect(() => {
-      verifyActingAccount(w!.deps, 'acme');
-    }).not.toThrow();
-    expect(w.ghCalls).toEqual([LOGIN_CALL]);
-  });
-
-  it('throws on another login', () => {
-    w = githubWorld();
-    w.pinLogin('jane');
-    expect(() => {
-      verifyActingAccount(w!.deps, 'acme');
-    }).toThrow(
-      new GhAccountMismatchError('acting gh login is "jane", expected "acme"'),
-    );
-  });
-
-  it('throws when the login cannot be read', () => {
-    w = githubWorld();
-    w.pinLogin(new Error('bad credentials'));
-    expect(() => {
-      verifyActingAccount(w!.deps, 'acme');
-    }).toThrow(/acting gh login unknown, expected "acme": bad credentials/);
-  });
-});
 
 /** Each job, run against a world; resolves or rejects as the job does. */
 const jobs: [string, (deps: GitHubJobDeps) => unknown][] = [
@@ -88,6 +59,27 @@ const jobs: [string, (deps: GitHubJobDeps) => unknown][] = [
     },
   ],
 ];
+
+describe('GitHub jobs act through their own token (#90)', () => {
+  it.each(jobs)(
+    '%s never switches the shared gh account, whoever is active',
+    async (_id, job) => {
+      w = githubWorld(() => []);
+      // Another job (or a person) left a different login active.
+      w.setActiveLogin('someone-else');
+      w.runner.client.enqueue('gh-collabs', {
+        kind: 'repo',
+        full_name: 'acme/a',
+      });
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      await job(w.deps);
+      const all = [...w.ghCalls, ...w.runCalls.map((c) => c.slice(1))];
+      expect(all.some((c) => c[0] === 'auth' && c[1] === 'switch')).toBe(false);
+      expect(w.ghCalls).toContainEqual(['auth', 'token', '--user', 'acme']);
+    },
+  );
+});
 
 describe('GitHub jobs stop when gh acts as the wrong account (#59)', () => {
   it.each(jobs)(
@@ -134,6 +126,31 @@ describe('GitHub jobs stop when gh acts as the wrong account (#59)', () => {
       ['pending', undefined, 'acme/b'],
       ['pending', undefined, 'acme/c'],
       ['pending', undefined, 'acme/a'],
+    ]);
+  });
+
+  it('github-drain-collabs also stops and queues the item again when GitHub stays unavailable (#90)', () => {
+    w = githubWorld(() => []);
+    w.pinLogin(new Error('gh: Server Error (HTTP 502)'));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    for (const name of ['a', 'b'])
+      w.runner.client.enqueue('gh-collabs', {
+        kind: 'repo',
+        full_name: `acme/${name}`,
+      });
+    expect(() => {
+      drainCollabs({}, w!.deps);
+    }).toThrow(GhUnavailableError);
+    const queue = w.runner.queues.get('gh-collabs') ?? [];
+    expect(
+      queue.map((i) => [
+        i.status,
+        (i.payload as { full_name: string }).full_name,
+      ]),
+    ).toEqual([
+      ['failed', 'acme/a'],
+      ['pending', 'acme/b'],
+      ['pending', 'acme/a'],
     ]);
   });
 

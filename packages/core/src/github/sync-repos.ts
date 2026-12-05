@@ -6,8 +6,11 @@
  * unarchived repo, then shallow-clones or hard-resets the
  * {@link BATCH_SIZE} least recently synced. A mirror follows the repo's
  * current default branch; one that can't be brought up to date is cloned
- * afresh beside it and swapped in. A repo that still fails is recorded,
- * and the run fails after the batch (#48). Skips when the gh config
+ * afresh beside it and swapped in. A repo with no branch yet is skipped,
+ * not failed (#90). A repo that still fails is recorded, and the run fails
+ * after the batch (#48). It acts as the gh account through its own
+ * `GH_TOKEN` (`actAs`), and drops tracked repos that left the registry
+ * (#81). Skips when the gh config
  * directory does not exist. Mirrors are reference copies: nothing is ever
  * committed in them.
  */
@@ -18,6 +21,7 @@ import path from 'node:path';
 import { ensureDir, getErrorMessage, readJson } from '@karmaniverous/jeeves';
 
 import { defineRunnable } from '../runnables/define-runnable.js';
+import { actAs } from './lib/gh-identity.js';
 import {
   ghReady,
   type GitHubJobDeps,
@@ -25,7 +29,6 @@ import {
   oldestBatch,
   type RepoRegistry,
   seedRoundRobin,
-  verifyActingAccount,
 } from './lib/github-deps.js';
 
 /** Repos synced per run. */
@@ -153,12 +156,20 @@ function reclone(
   removeQuietly(old);
 }
 
-/** Clone the repo, or bring an existing mirror to its default branch. */
+/** Whether the remote has any branch; a new, empty repo has none (#90). */
+const hasBranches = (deps: SyncDeps, url: string): boolean =>
+  deps.run('git', ['ls-remote', '--heads', url]).trim() !== '';
+
+/**
+ * Clone the repo, or bring an existing mirror to its default branch;
+ * `'empty'` when there is no mirror yet and the repo has no branch to
+ * clone.
+ */
 function syncOne(
   ownerRepo: string,
   defaultBranch: string,
   deps: SyncDeps,
-): void {
+): 'synced' | 'empty' {
   const [owner = '', repo = ''] = ownerRepo.split('/');
   const target = path.join(deps.orgBase(owner), 'github', owner, repo);
   const repoDir = path.join(target, 'repo');
@@ -168,10 +179,11 @@ function syncOne(
   removeQuietly(`${repoDir}.old`);
 
   if (!fs.existsSync(repoDir)) {
+    if (!hasBranches(deps, url)) return 'empty';
     console.log(`CLONE ${ownerRepo} -> ${repoDir} (${defaultBranch})`);
     ensureDir(target);
     cloneInto(deps, url, defaultBranch, repoDir);
-    return;
+    return 'synced';
   }
 
   console.log(`PULL  ${ownerRepo} -> ${repoDir} (${defaultBranch})`);
@@ -183,6 +195,7 @@ function syncOne(
     );
     reclone(deps, repoDir, url, defaultBranch);
   }
+  return 'synced';
 }
 
 /** Sync the next batch of repos. */
@@ -193,8 +206,7 @@ export function syncRepos(deps: GitHubJobDeps): void {
     console.log(
       `[repo-sync] start ${deps.now()} (batch=${String(BATCH_SIZE)})`,
     );
-    deps.run(deps.bin, ['auth', 'switch', '-u', deps.account]);
-    verifyActingAccount(deps, deps.account);
+    actAs(deps, deps.account);
 
     const registry = readJson<RepoRegistry>(deps.registryPath, { repos: {} });
     seedRoundRobin(
@@ -209,6 +221,11 @@ export function syncRepos(deps: GitHubJobDeps): void {
       {
         seeding: (n) => `[repo-sync] seeding ${String(n)} repos`,
         adding: (key) => `[repo-sync] adding new repo: ${key}`,
+        dropping: (key) =>
+          `[repo-sync] dropping ${key} (no longer in the registry)`,
+        keeping: (key, owner) =>
+          `[repo-sync] keeping ${key}: ${owner} could not be listed this time`,
+        emptyRegistry: () => '[repo-sync] registry lists no repos; not pruning',
       },
     );
 
@@ -223,12 +240,19 @@ export function syncRepos(deps: GitHubJobDeps): void {
         registry.repos[item.key]?.defaultBranch ??
         (typeof stored === 'string' ? stored : 'main');
       try {
-        syncOne(item.key, defaultBranch, deps);
+        const outcome = syncOne(item.key, defaultBranch, deps);
+        // An empty repo is skipped, not failed; it clones once it has a branch.
+        if (outcome === 'empty')
+          console.log(`[repo-sync] skip ${item.key}: empty repository`);
         client.setItem(
           STATE_NS,
           STATE_KEY,
           item.key,
-          JSON.stringify({ lastSyncedAt: deps.now(), defaultBranch }),
+          JSON.stringify({
+            lastSyncedAt: deps.now(),
+            defaultBranch,
+            ...(outcome === 'empty' ? { skipped: 'empty repository' } : {}),
+          }),
         );
         processed++;
       } catch (e) {

@@ -4,9 +4,11 @@
  * GitHub runnable collaborators for tests: a temp directory holding the gh
  * config dir and the archive, a scripted `gh` (answers by matching the
  * joined arguments), a recording command runner, the in-memory runner and
- * a fixed clock. `gh auth switch -u <login>` (through `gh` or `run`) sets
- * the acting login that `gh api user --jq .login` reports; `pinLogin` makes
- * it report a fixed login (or fail) whatever the switches. Test support only.
+ * a fixed clock. `gh auth token --user <login>` answers `tok-<login>` (or
+ * fails for a login `forgetLogin` removed), and `gh api user --jq .login`
+ * reports the login whose token is in the world's `env.GH_TOKEN`;
+ * `pinLogin` makes it report a fixed login (or fail) whatever the token.
+ * `git ls-remote --heads` reports one branch. Test support only.
  */
 
 import fs from 'node:fs';
@@ -30,8 +32,12 @@ export interface GitHubWorld {
   runner: ReturnType<typeof fakeRunnerClient>;
   ghCalls: string[][];
   runCalls: string[][];
-  /** Report this login (or fail with this error) from now on, whatever the switches. */
+  /** Report this login (or fail with this error) from now on, whatever the token. */
   pinLogin: (login: string | Error) => void;
+  /** `gh` holds no token for this login from now on. */
+  forgetLogin: (login: string) => void;
+  /** Make `login` the shared active `gh` account (what acts without a token). */
+  setActiveLogin: (login: string) => void;
   cleanup: () => void;
 }
 
@@ -51,23 +57,30 @@ export function githubWorld(
   const runner = fakeRunnerClient();
   const ghCalls: string[][] = [];
   const runCalls: string[][] = [];
-  let acting = over.account ?? 'acme';
+  const env: NodeJS.ProcessEnv = over.env ?? {};
+  const forgotten = new Set<string>();
   let pinned: string | Error | undefined;
-  const noteSwitch = (args: string[]) => {
-    const at = args.indexOf('-u');
-    if (args[0] === 'auth' && args[1] === 'switch' && at >= 0)
-      acting = args[at + 1] ?? acting;
+  let active = over.account ?? 'acme';
+  /** The login whose token is in `env`; the active login without one. */
+  const acting = () =>
+    env.GH_TOKEN?.startsWith('tok-') ? env.GH_TOKEN.slice(4) : active;
+  const builtIn = (args: string[]): GhAnswer => {
+    const call = args.join(' ');
+    if (call === 'api user --jq .login') return pinned ?? acting();
+    if (args[0] === 'auth' && args[1] === 'token') {
+      const login = args[args.indexOf('--user') + 1] ?? '';
+      return forgotten.has(login)
+        ? new Error(`no oauth token found for ${login}`)
+        : `tok-${login}`;
+    }
+    return answer(args);
   };
   const gh = (
     args: string[],
     options: { allowFail?: boolean } = {},
   ): GhResult => {
     ghCalls.push(args);
-    noteSwitch(args);
-    const body =
-      args.join(' ') === 'api user --jq .login'
-        ? (pinned ?? acting)
-        : answer(args);
+    const body = builtIn(args);
     if (body instanceof Error) {
       if (options.allowFail)
         return { ok: false, status: 1, out: '', err: body.message };
@@ -92,9 +105,10 @@ export function githubWorld(
     gh,
     run: (cmd, args) => {
       runCalls.push([cmd, ...args]);
-      noteSwitch(args);
-      return '';
+      return args[0] === 'ls-remote' ? 'abc123\trefs/heads/main' : '';
     },
+    env,
+    pause: () => undefined,
     runner: () => runner.client,
     now: () => GH_NOW,
     sleep: () => Promise.resolve(),
@@ -108,6 +122,12 @@ export function githubWorld(
     runCalls,
     pinLogin: (login) => {
       pinned = login;
+    },
+    forgetLogin: (login) => {
+      forgotten.add(login);
+    },
+    setActiveLogin: (login) => {
+      active = login;
     },
     cleanup: () => {
       fs.rmSync(dir, { recursive: true, force: true });
