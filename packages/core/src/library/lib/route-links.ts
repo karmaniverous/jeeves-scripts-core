@@ -14,13 +14,10 @@ import path from 'node:path';
 
 import { LIBRARY_LINK_PATH } from '../../config/library-route.js';
 import type { LibrarySiteLinks } from '../../config/library-schema.js';
+import { markdownLinkPattern } from './link-template.js';
 
 /** The route form of a mirror's `siteLinks` (#102). */
 export type LibraryRouteLinks = Extract<LibrarySiteLinks, { resolve: unknown }>;
-
-/** Escape `s` for use as a literal in a regular expression. */
-const literal = (s: string): string =>
-  s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 /**
  * One route segment: starts with a letter, digit or `_` (so never `.` or
@@ -29,24 +26,18 @@ const literal = (s: string): string =>
  */
 const SEGMENT = '[A-Za-z0-9_][A-Za-z0-9._~%-]*';
 
-/** The parts of `template` before and after `{path}` (validated to occur once). */
-const around = (template: string): [string, string] => {
-  const at = template.indexOf(LIBRARY_LINK_PATH);
-  return [template.slice(0, at), template.slice(at + LIBRARY_LINK_PATH.length)];
-};
-
 /**
  * The global regex for Markdown links `](<pattern>[/][#anchor])`; group 1
  * is the route (`a/b/c`), group 2 the anchor (`''` when none).
  * Case-sensitive, as routes and the files they name are.
  */
-export const routePattern = (pattern: string): RegExp => {
-  const [before, after] = around(pattern);
-  return new RegExp(
-    `\\]\\(${literal(before)}(${SEGMENT}(?:\\/${SEGMENT})*)${literal(after)}\\/?((?:#[^)\\s]*)?)\\)`,
+export const routePattern = (pattern: string): RegExp =>
+  markdownLinkPattern(
+    pattern,
+    LIBRARY_LINK_PATH,
+    `${SEGMENT}(?:\\/${SEGMENT})*`,
     'g',
   );
-};
 
 /** The first `resolve` candidate for `route` that is a mirrored file. */
 export const resolveRoute = (

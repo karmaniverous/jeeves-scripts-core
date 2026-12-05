@@ -16,19 +16,10 @@ import {
   LIBRARY_LINK_DIR,
   LIBRARY_LINK_NAME,
 } from '../../config/library-schema.js';
-
-/** Escape `s` for use as a literal in a regular expression. */
-const literal = (s: string): string =>
-  s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+import { around, literal, markdownLinkPattern } from './link-template.js';
 
 /** A link name: what `{name}` matches. */
 const NAME = '[A-Za-z0-9][A-Za-z0-9._-]*';
-
-/** The parts of `template` before and after `placeholder` (validated to occur once). */
-const around = (template: string, placeholder: string): [string, string] => {
-  const at = template.indexOf(placeholder);
-  return [template.slice(0, at), template.slice(at + placeholder.length)];
-};
 
 /**
  * The global regex for Markdown links `](<pattern>[/][#anchor])`; group 1
@@ -36,13 +27,8 @@ const around = (template: string, placeholder: string): [string, string] => {
  * the prototype's was (`](/Skill/x)` matches `/skill/{name}`); the name
  * itself is then looked up exactly.
  */
-export const linkPattern = (pattern: string): RegExp => {
-  const [before, after] = around(pattern, LIBRARY_LINK_NAME);
-  return new RegExp(
-    `\\]\\(${literal(before)}(${NAME})${literal(after)}\\/?((?:#[^)\\s]*)?)\\)`,
-    'gi',
-  );
-};
+export const linkPattern = (pattern: string): RegExp =>
+  markdownLinkPattern(pattern, LIBRARY_LINK_NAME, NAME, 'gi');
 
 /**
  * Index the link targets among `files` (mirror-relative, `/`-separated)
