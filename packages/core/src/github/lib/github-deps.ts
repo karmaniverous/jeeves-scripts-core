@@ -145,7 +145,7 @@ export const ghApiVia = (
 /** The registry file shape the syncs read. */
 export interface RepoRegistry {
   repos: Record<string, { defaultBranch?: string; isArchived?: boolean }>;
-  /** Owners `build-registry` failed to list this time; their repos are missing. */
+  /** Owners a temporary failure kept `build-registry` from listing. */
   failedScopes?: string[];
 }
 
@@ -169,15 +169,16 @@ export interface RoundRobinLog {
  * nothing was tracked, else as an addition), and every tracked item that is
  * no longer an unarchived registry repo (deleted, renamed, archived or out
  * of reach) is dropped, so it stops failing every pass (#81). Two guards
- * keep a bad registry from pruning what is still there: a registry with
- * no unarchived repo (missing, unreadable or built during an outage)
- * prunes nothing, and an item whose owner is in `failedScopes` (an org a
- * temporary failure kept `build-registry` from listing this time) is kept. No age
+ * keep a bad registry from pruning what is still there: a registry with no
+ * unarchived repo (missing, unreadable or built during an outage) prunes
+ * nothing, and an item whose owner is in `failedScopes` (an org a temporary
+ * failure kept `build-registry` from listing this time) is kept. No age
  * limit is needed: a stale registry still lists the older repos, so it
  * prunes less, not more. No per-run cap either: with those guards, what is
- * dropped is what the registry reports gone, and a cap would only keep
- * those failing for more runs. Dropping only stops the sync: the mirror or archive on disk
- * stays, and a repo that comes back is tracked again on the next run.
+ * dropped is what the registry reports gone, and a cap would only keep those
+ * failing for more runs. Dropping only stops the sync: the mirror or archive
+ * on disk stays, and a repo that comes back is tracked again on the next
+ * run.
  */
 export function seedRoundRobin(
   client: GitHubRunner,
