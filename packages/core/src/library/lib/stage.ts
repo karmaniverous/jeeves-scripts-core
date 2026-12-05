@@ -4,8 +4,8 @@
  * The library mirror's staging step (spec 2.9 steps 3-4): checksum-rsync
  * the source tree into the stage in the state dir (`exclude[]` and
  * `.git/` left out, files of a newly added exclude deleted), then rewrite
- * site links in its UTF-8 text files, keeping each rewritten file's
- * mtime. Also `listFiles`, the walk the mirror's counts use.
+ * site links (by name, or by route, #102) in its UTF-8 text files,
+ * keeping each rewritten file's mtime. Also `listFiles`, the walk the mirror's counts use.
  */
 
 import fs from 'node:fs';
@@ -19,6 +19,7 @@ import {
   linkPattern,
   rewriteLinks,
 } from './library-links.js';
+import { rewriteRoutes, routePattern } from './route-links.js';
 import type { RsyncRunner } from './rsync.js';
 
 /** Excluded from every source: the clone's own git metadata. */
@@ -64,6 +65,30 @@ const textOf = (buf: Buffer): string | undefined => {
   return Buffer.from(text, 'utf8').equals(buf) ? text : undefined;
 };
 
+/** Rewrites one staged file's links; either `siteLinks` form (#102). */
+type Rewriter = (
+  text: string,
+  rel: string,
+) => { text: string; rewritten: number };
+
+/**
+ * The rewriter for `siteLinks` over the staged `files`: by route when it
+ * has `resolve` (#102), else by name.
+ */
+const rewriterFor = (
+  siteLinks: LibrarySiteLinks,
+  files: readonly string[],
+): Rewriter => {
+  if ('resolve' in siteLinks) {
+    const staged = new Set(files);
+    const pattern = routePattern(siteLinks.pattern);
+    return (text, rel) => rewriteRoutes(text, rel, siteLinks, staged, pattern);
+  }
+  const index = indexLinkTargets(files, siteLinks.target);
+  const pattern = linkPattern(siteLinks.pattern);
+  return (text, rel) => rewriteLinks(text, rel, index, pattern);
+};
+
 /**
  * Rewrite site links in every staged text file, restoring each changed
  * file's atime and mtime: staging restores the upstream content each run,
@@ -77,14 +102,13 @@ const rewriteStage = (
   log: (line: string) => void,
 ): number => {
   if (!siteLinks) return 0;
-  const index = indexLinkTargets(files, siteLinks.target);
-  const pattern = linkPattern(siteLinks.pattern);
+  const rewrite = rewriterFor(siteLinks, files);
   let total = 0;
   for (const rel of files) {
     const abs = path.join(stage, rel);
     const text = textOf(fs.readFileSync(abs));
     if (text === undefined) continue;
-    const r = rewriteLinks(text, rel, index, pattern);
+    const r = rewrite(text, rel);
     if (r.rewritten === 0) continue;
     const { atime, mtime } = fs.statSync(abs);
     fs.writeFileSync(abs, r.text, 'utf8');

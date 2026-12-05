@@ -68,8 +68,65 @@ describe('libraryMirrorSchema', () => {
       { siteLinks: { pattern: '/s/{name}', target: '{dir}/{name}.md' } },
       /exactly one \{dir\} and no \{name\}/,
     ],
+    [
+      'route siteLinks',
+      { siteLinks: { pattern: '/docs/', resolve: ['{path}.md'] } },
+      /pattern must contain exactly one \{path\}/,
+    ],
+    [
+      'route siteLinks',
+      { siteLinks: { pattern: '/{path}/{path}', resolve: ['{path}.md'] } },
+      /pattern must contain exactly one \{path\}/,
+    ],
+    [
+      'route siteLinks',
+      { siteLinks: { pattern: '/{path}', resolve: [] } },
+      /resolve must list at least one template/,
+    ],
+    [
+      'route siteLinks',
+      { siteLinks: { pattern: '/{path}', resolve: ['index.md'] } },
+      /each resolve template must contain exactly one \{path\}/,
+    ],
+    [
+      'route siteLinks',
+      { siteLinks: { pattern: '/{path}', resolve: ['{path}/{name}.md'] } },
+      /each resolve template must contain exactly one \{path\} and no \{name\}/,
+    ],
+    [
+      'route siteLinks',
+      { siteLinks: { pattern: '/{path}', resolve: ['/{path}.md'] } },
+      /relative to the mirror; drop the leading \//,
+    ],
+    [
+      'siteLinks',
+      {
+        siteLinks: {
+          pattern: '/{path}',
+          target: '{dir}/SKILL.md',
+          resolve: ['{path}.md'],
+        },
+      },
+      /either target \(with a \{name\} pattern\) or resolve \(with a \{path\} pattern\), not both/,
+    ],
+    [
+      'siteLinks',
+      { siteLinks: { pattern: '/{name}', resolve: ['{path}.md'] } },
+      /either target .* or resolve .*, not both|exactly one \{path\}/,
+    ],
   ])('rejects an invalid %s (%o)', (_key, patch, message) => {
     expect(issues({ ...mirror, ...patch }).join('\n')).toMatch(message);
+  });
+
+  it('accepts a mirror with route site links (#102)', () => {
+    const siteLinks = {
+      pattern: '/docs/{path}',
+      resolve: ['{path}.md', '{path}.mdx', '{path}/index.md'],
+    };
+    expect(issues({ ...mirror, siteLinks })).toEqual([]);
+    expect(
+      libraryMirrorSchema.parse({ ...mirror, siteLinks }).siteLinks,
+    ).toEqual(siteLinks);
   });
 
   it('accepts a full mirror with site links', () => {
@@ -171,7 +228,21 @@ describe('the library block in the generated JSON Schema', () => {
         exclusiveMinimum: 0,
         maximum: 1,
       },
-      siteLinks: { type: 'object', required: ['pattern', 'target'] },
+      siteLinks: {
+        anyOf: [
+          {
+            type: 'object',
+            required: ['pattern', 'target'],
+            additionalProperties: false,
+          },
+          {
+            type: 'object',
+            required: ['pattern', 'resolve'],
+            additionalProperties: false,
+            properties: { resolve: { type: 'array', minItems: 1 } },
+          },
+        ],
+      },
       adopt: { type: 'boolean', default: false },
     });
   });
