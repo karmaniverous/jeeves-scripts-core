@@ -149,6 +149,24 @@ describe('syncRepos pruning', () => {
     ]).toEqual(['acme/live']);
   });
 
+  it("keeps a failed scope's items and still syncs them", () => {
+    w.runner.client.setItem(
+      'github',
+      'repos-sync',
+      'partner/x',
+      JSON.stringify({ lastSyncedAt: null, defaultBranch: 'main' }),
+    );
+    fs.writeFileSync(
+      w.deps.registryPath,
+      JSON.stringify({ repos: { 'acme/live': {} }, failedScopes: ['partner'] }),
+    );
+    syncRepos(w.deps);
+    expect(logs).toContain(
+      '[repo-sync] keeping partner/x: partner could not be listed this time',
+    );
+    expect(cloned('partner/x')).toBe(true);
+  });
+
   it('keeps every item and syncs as before when the registry is missing', () => {
     w.runner.client.setItem(
       'github',

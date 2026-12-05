@@ -257,6 +257,15 @@ describe('syncIssues', () => {
     expect(w.runner.items.get('github|issues-sync')?.has('acme/gone')).toBe(
       false,
     );
+    w.runner.client.setItem('github', 'issues-sync', 'partner/x', '{}');
+    fs.writeFileSync(
+      w.deps.registryPath,
+      JSON.stringify({ repos: { 'acme/one': {} }, failedScopes: ['partner'] }),
+    );
+    await syncIssues(w.deps);
+    expect(logs).toContain(
+      '[issues-sync] keeping partner/x: partner could not be listed this time',
+    );
   });
 
   it('fails, storing nothing, when gh holds no login for the account (#59, #90)', async () => {
