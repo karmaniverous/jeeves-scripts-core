@@ -40,6 +40,7 @@ describe('isTransientGhError', () => {
     'Get "https://api.github.com/user": dial tcp 140.82.112.6:443: connect: connection refused',
     'Get "https://api.github.com/user": dial tcp: lookup api.github.com: no such host',
     'Get "https://api.github.com/user": context deadline exceeded (Client.Timeout exceeded while awaiting headers)',
+    'Get "https://api.github.com/user": net/http: request canceled (Client.Timeout exceeded while reading body)',
     'net/http: TLS handshake timeout',
     'socket hang up',
   ])('treats %j as transient', (message) => {
@@ -224,6 +225,14 @@ describe('actAs makes git authenticate through gh (#90)', () => {
     actAs(w.deps, 'acme-bot');
     expect(gitConfig(w.deps.env)).toHaveLength(2);
     expect(w.deps.env.GH_TOKEN).toBe('tok-acme-bot');
+  });
+
+  it('treats an unreadable GIT_CONFIG_COUNT as none', () => {
+    const env: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: 'junk' };
+    w = githubWorld(undefined, { env });
+    actAs(w.deps, 'acme');
+    expect(env.GIT_CONFIG_COUNT).toBe('2');
+    expect(env.GIT_CONFIG_KEY_0).toBe(KEY);
   });
 
   it('keeps config entries the environment already had', () => {
