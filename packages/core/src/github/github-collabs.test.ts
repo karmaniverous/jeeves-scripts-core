@@ -141,7 +141,8 @@ describe('buildRegistry', () => {
       'flaky',
       'mine',
     ]);
-    // Only an outage protects a scope's repos from pruning (#81).
+    // Only a temporary failure (an outage, a rate limit) protects a scope's
+    // repos from pruning (#81).
     expect(reg.failedScopes).toEqual(['flaky']);
     expect(logs).toContain('[repo-registry] external scope partner: 2 repos');
     expect(
