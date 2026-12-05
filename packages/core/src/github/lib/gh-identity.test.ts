@@ -200,3 +200,54 @@ describe('actAs (#90)', () => {
     );
   });
 });
+
+describe('actAs makes git authenticate through gh (#90)', () => {
+  const KEY = 'credential.https://github.com.helper';
+  const gitConfig = (env: NodeJS.ProcessEnv) =>
+    Array.from({ length: Number(env.GIT_CONFIG_COUNT ?? '0') }, (_, i) => [
+      env[`GIT_CONFIG_KEY_${String(i)}`],
+      env[`GIT_CONFIG_VALUE_${String(i)}`],
+    ]);
+
+  it('clears any other github.com credential helper, then sets gh as the only one', () => {
+    w = githubWorld();
+    actAs(w.deps, 'acme');
+    expect(gitConfig(w.deps.env)).toEqual([
+      [KEY, ''],
+      [KEY, '!"gh" auth git-credential'],
+    ]);
+  });
+
+  it('adds the entries once, whatever logins the job acts as', () => {
+    w = githubWorld();
+    actAs(w.deps, 'acme');
+    actAs(w.deps, 'acme-bot');
+    expect(gitConfig(w.deps.env)).toHaveLength(2);
+    expect(w.deps.env.GH_TOKEN).toBe('tok-acme-bot');
+  });
+
+  it('keeps config entries the environment already had', () => {
+    const env: NodeJS.ProcessEnv = {
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'core.longpaths',
+      GIT_CONFIG_VALUE_0: 'true',
+    };
+    w = githubWorld(undefined, { env });
+    actAs(w.deps, 'acme');
+    expect(gitConfig(env)).toEqual([
+      ['core.longpaths', 'true'],
+      [KEY, ''],
+      [KEY, '!"gh" auth git-credential'],
+    ]);
+  });
+
+  it('quotes a gh path with spaces and backslashes for the shell git runs it in', () => {
+    w = githubWorld(undefined, {
+      bin: 'C:\\Program Files\\GitHub CLI\\gh.exe',
+    });
+    actAs(w.deps, 'acme');
+    expect(w.deps.env.GIT_CONFIG_VALUE_1).toBe(
+      '!"C:\\\\Program Files\\\\GitHub CLI\\\\gh.exe" auth git-credential',
+    );
+  });
+});

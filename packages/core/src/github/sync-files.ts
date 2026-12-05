@@ -81,7 +81,7 @@ export interface SyncFilesSettings {
 /** What {@link syncAll} calls. */
 export type SyncFilesDeps = Pick<
   GitHubJobDeps,
-  'gh' | 'env' | 'pause' | 'botUser' | 'runner' | 'now'
+  'gh' | 'bin' | 'env' | 'pause' | 'botUser' | 'runner' | 'now'
 >;
 
 /** Sync one repo into `tally`; a throw is recorded as that repo's failure. */

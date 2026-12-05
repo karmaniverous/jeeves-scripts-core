@@ -20,6 +20,8 @@ import type { GhResult } from '../../lib/gh.js';
 
 /** What the identity helpers call. */
 export interface GhIdentityDeps {
+  /** The `gh` binary (git's credential helper runs it). */
+  bin: string;
   /** Run `gh` (inherits {@link GhIdentityDeps.env}). */
   gh: (args: string[], options?: { allowFail?: boolean }) => GhResult;
   /** The environment the job's child processes inherit (`process.env`). */
@@ -127,11 +129,44 @@ export function verifyActingAccount(
     );
 }
 
+/** The git config key of the credential helper for github.com. */
+const GIT_HELPER_KEY = 'credential.https://github.com.helper';
+
+/** `bin` double-quoted for the shell git runs a `!` helper in. */
+const shellQuote = (bin: string): string =>
+  `"${bin.replace(/["\\$`]/g, '\\$&')}"`;
+
+/**
+ * Make the job's git children authenticate to github.com through gh, and
+ * so with `GH_TOKEN`, whatever the host's git config says: git's
+ * environment config (`GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, git 2.31+)
+ * gets an empty helper, which clears any configured one, then
+ * `!<gh> auth git-credential`. Entries already in the environment are
+ * kept; ours are added once per process.
+ */
+function routeGitThroughGh(deps: Pick<GhIdentityDeps, 'bin' | 'env'>): void {
+  const env = deps.env;
+  const helper = `!${shellQuote(deps.bin)} auth git-credential`;
+  const count = Number.parseInt(env.GIT_CONFIG_COUNT ?? '0', 10) || 0;
+  for (let i = 0; i < count; i++)
+    if (
+      env[`GIT_CONFIG_KEY_${String(i)}`] === GIT_HELPER_KEY &&
+      env[`GIT_CONFIG_VALUE_${String(i)}`] === helper
+    )
+      return;
+  env[`GIT_CONFIG_KEY_${String(count)}`] = GIT_HELPER_KEY;
+  env[`GIT_CONFIG_VALUE_${String(count)}`] = '';
+  env[`GIT_CONFIG_KEY_${String(count + 1)}`] = GIT_HELPER_KEY;
+  env[`GIT_CONFIG_VALUE_${String(count + 1)}`] = helper;
+  env.GIT_CONFIG_COUNT = String(count + 2);
+}
+
 /**
  * Act as `login` from now on in this process: read its stored token
  * (`gh auth token --user <login>`, which never changes the active
  * account), set `GH_TOKEN` to it for every later `gh` and `git` child
- * process (git over HTTPS through the gh credential helper), then
+ * process, point git's github.com credential helper at gh so git uses that
+ * token too (`routeGitThroughGh`), then
  * {@link verifyActingAccount}. Call it wherever a job used to run
  * `gh auth switch`.
  *
@@ -156,5 +191,6 @@ export function actAs(deps: GhIdentityDeps, login: string): void {
       `no stored gh login for "${login}": gh auth token printed nothing`,
     );
   deps.env.GH_TOKEN = token;
+  routeGitThroughGh(deps);
   verifyActingAccount(deps, login);
 }
