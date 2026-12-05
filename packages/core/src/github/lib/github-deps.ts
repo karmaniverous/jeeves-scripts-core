@@ -145,6 +145,8 @@ export const ghApiVia = (
 /** The registry file shape the syncs read. */
 export interface RepoRegistry {
   repos: Record<string, { defaultBranch?: string; isArchived?: boolean }>;
+  /** Owners `build-registry` failed to list this time; their repos are missing. */
+  failedScopes?: string[];
 }
 
 /** The never-synced timestamp. */
@@ -155,6 +157,8 @@ export interface RoundRobinLog {
   seeding: (n: number) => string;
   adding: (key: string) => string;
   dropping: (key: string) => string;
+  /** Printed instead of dropping an item whose owner failed to list. */
+  keeping: (key: string, owner: string) => string;
   /** Printed instead of pruning when the registry lists no repo. */
   emptyRegistry: () => string;
 }
@@ -164,10 +168,14 @@ export interface RoundRobinLog {
  * repo not yet tracked is added with `initial(key)` (logged as seeding when
  * nothing was tracked, else as an addition), and every tracked item that is
  * no longer an unarchived registry repo (deleted, renamed, archived or out
- * of reach) is dropped, so it stops failing every pass (#81). A registry
- * with no unarchived repo (missing, unreadable or built during an outage)
- * prunes nothing. Dropping only stops the sync: the mirror or archive on
- * disk stays, and a repo that comes back is tracked again on the next run.
+ * of reach) is dropped, so it stops failing every pass (#81). Two guards
+ * keep a bad registry from pruning what is still there: a registry with
+ * no unarchived repo (missing, unreadable or built during an outage)
+ * prunes nothing, and an item whose owner is in `failedScopes` (an org
+ * `build-registry` couldn't list this time) is kept. No age limit is
+ * needed: a stale registry still lists the older repos, so it prunes less,
+ * not more. Dropping only stops the sync: the mirror or archive on disk
+ * stays, and a repo that comes back is tracked again on the next run.
  */
 export function seedRoundRobin(
   client: GitHubRunner,
@@ -193,8 +201,16 @@ export function seedRoundRobin(
     return;
   }
   const live = new Set(keys);
+  const failed = new Set(
+    (registry.failedScopes ?? []).map((o) => o.toLowerCase()),
+  );
   for (const key of [...tracked].sort()) {
     if (live.has(key)) continue;
+    const owner = key.split('/')[0] ?? '';
+    if (failed.has(owner.toLowerCase())) {
+      console.log(log.keeping(key, owner));
+      continue;
+    }
     console.log(log.dropping(key));
     client.deleteItem(ns, stateKey, key);
   }

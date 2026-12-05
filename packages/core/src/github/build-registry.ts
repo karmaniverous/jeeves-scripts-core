@@ -139,6 +139,9 @@ export function buildRegistry(deps: GitHubJobDeps): void {
     .map(([k]) => k);
 
   const externalRepos: GhRepo[] = [];
+  // Scopes that couldn't be listed: their repos are missing from this
+  // registry, so the syncs must not prune them (#81).
+  const failedScopes: string[] = [];
   for (const org of externalScopes) {
     try {
       const orgRepos = getOrgRepos(org, deps).filter(
@@ -153,6 +156,7 @@ export function buildRegistry(deps: GitHubJobDeps): void {
       console.log(
         `[repo-registry] external scope ${org}: fetch failed (${msg})`,
       );
+      failedScopes.push(org);
     }
   }
 
@@ -190,6 +194,7 @@ export function buildRegistry(deps: GitHubJobDeps): void {
   const newRegistry = {
     scopes,
     generatedAt: deps.now(),
+    failedScopes,
     repos: reposObj,
   };
 

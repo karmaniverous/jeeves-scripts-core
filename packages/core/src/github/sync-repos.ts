@@ -223,6 +223,8 @@ export function syncRepos(deps: GitHubJobDeps): void {
         adding: (key) => `[repo-sync] adding new repo: ${key}`,
         dropping: (key) =>
           `[repo-sync] dropping ${key} (no longer in the registry)`,
+        keeping: (key, owner) =>
+          `[repo-sync] keeping ${key}: ${owner} could not be listed this time`,
         emptyRegistry: () => '[repo-sync] registry lists no repos; not pruning',
       },
     );

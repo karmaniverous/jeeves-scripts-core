@@ -153,6 +153,8 @@ export async function syncIssues(deps: GitHubJobDeps): Promise<void> {
         adding: (key) => `[issues-sync] adding: ${key}`,
         dropping: (key) =>
           `[issues-sync] dropping ${key} (no longer in the registry)`,
+        keeping: (key, owner) =>
+          `[issues-sync] keeping ${key}: ${owner} could not be listed this time`,
         emptyRegistry: () =>
           '[issues-sync] registry lists no repos; not pruning',
       },

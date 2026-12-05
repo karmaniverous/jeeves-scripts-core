@@ -21,6 +21,7 @@ const LOG: RoundRobinLog = {
   seeding: (n) => `seeding ${String(n)}`,
   adding: (key) => `adding ${key}`,
   dropping: (key) => `dropping ${key}`,
+  keeping: (key, owner) => `keeping ${key} (${owner})`,
   emptyRegistry: () => 'empty registry',
 };
 
@@ -40,8 +41,18 @@ const tracking = (...keys: string[]) => {
   const runner = fakeRunnerClient();
   for (const k of keys)
     runner.client.setItem(NS, KEY, k, '{"lastSyncedAt":null}');
-  const seed = (repos: Record<string, { isArchived?: boolean }>) => {
-    seedRoundRobin(runner.client, NS, KEY, { repos }, () => ({ n: 1 }), LOG);
+  const seed = (
+    repos: Record<string, { isArchived?: boolean }>,
+    failedScopes?: string[],
+  ) => {
+    seedRoundRobin(
+      runner.client,
+      NS,
+      KEY,
+      { repos, ...(failedScopes ? { failedScopes } : {}) },
+      () => ({ n: 1 }),
+      LOG,
+    );
   };
   const keysNow = () => [...(runner.items.get(`${NS}|${KEY}`)?.keys() ?? [])];
   return { seed, keysNow };
@@ -63,6 +74,17 @@ describe('seedRoundRobin', () => {
       'adding acme/new',
       'dropping acme/gone',
       'dropping other/revoked',
+    ]);
+  });
+
+  it('keeps the items of an owner build-registry could not list this time (#81)', () => {
+    const t = tracking('acme/a', 'partner/x', 'Partner/y', 'acme/gone');
+    t.seed({ 'acme/a': {} }, ['partner']);
+    expect(t.keysNow().sort()).toEqual(['Partner/y', 'acme/a', 'partner/x']);
+    expect(logs).toEqual([
+      'keeping Partner/y (Partner)',
+      'dropping acme/gone',
+      'keeping partner/x (partner)',
     ]);
   });
 

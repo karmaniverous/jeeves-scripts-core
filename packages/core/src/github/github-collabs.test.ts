@@ -115,6 +115,7 @@ describe('buildRegistry', () => {
     const reg = JSON.parse(fs.readFileSync(w.deps.registryPath, 'utf8')) as {
       scopes: Record<string, unknown>;
       generatedAt: string;
+      failedScopes: string[];
       repos: Record<string, { socialUse: string }>;
     };
     expect(Object.keys(reg.repos).sort()).toEqual([
@@ -128,6 +129,8 @@ describe('buildRegistry', () => {
     expect(reg.repos['other/b']?.socialUse).toBe('restricted');
     expect(reg.generatedAt).toBe(GH_NOW);
     expect(Object.keys(reg.scopes)).toEqual(['partner', 'broken', 'mine']);
+    // The syncs must not prune what a failed scope left out (#81).
+    expect(reg.failedScopes).toEqual(['broken']);
     expect(logs).toContain('[repo-registry] external scope partner: 2 repos');
     expect(
       logs.some((l) =>
