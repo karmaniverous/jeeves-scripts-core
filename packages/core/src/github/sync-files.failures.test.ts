@@ -4,9 +4,10 @@
  * a refused ruleset, a repo whose calls throw and a failed or malformed
  * listing are logged and counted, every other repo is still attempted,
  * and the run then fails naming every failure, without `last-run`. The
- * acting-account check stops the run before any listing or write. On
- * every exit path `gh` is switched back to the login active before the
- * run and the runner client is closed.
+ * acting-account check (a missing token, another login, a lasting GitHub
+ * outage) stops the run before any listing or write. The run acts
+ * through the account's own token and never changes the active `gh`
+ * login; on every exit path the runner client is closed.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -14,27 +15,26 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT,
   fail,
-  ghOk,
-  interceptGh,
-  OPERATOR,
   ORG,
   type SyncFilesWorld,
   TARGET,
   useSyncFilesWorld,
 } from './lib/file-sync-gh.test-helper.js';
-import { GhAccountMismatchError } from './lib/github-deps.js';
+import {
+  GhAccountMismatchError,
+  GhUnavailableError,
+} from './lib/gh-identity.js';
 import { syncAll } from './sync-files.js';
 
 const world = useSyncFilesWorld();
 
 const LOGIN = 'api user --jq .login';
 
-/** Switched to the account once, back to the operator last, client closed. */
-const expectRestored = (x: SyncFilesWorld) => {
-  expect(
-    x.calls().filter((c) => c === `auth switch -u ${ACCOUNT}`),
-  ).toHaveLength(1);
-  expect(x.calls().at(-1)).toBe(`auth switch -u ${OPERATOR}`);
+/** Acted as the account once through its token, never switched, client closed. */
+const expectActedAsAccount = (x: SyncFilesWorld) => {
+  expect(x.calls().filter((c) => c.startsWith('auth '))).toEqual([
+    `auth token --user ${ACCOUNT}`,
+  ]);
   expect(x.runner.closed()).toBe(true);
 };
 
@@ -44,7 +44,7 @@ const expectFailedRun = (x: SyncFilesWorld, message: string | RegExp) => {
     syncAll(x.settings(), x.deps);
   }).toThrow(message);
   expect(x.runner.state.has('github-sync-files|last-run')).toBe(false);
-  expectRestored(x);
+  expectActedAsAccount(x);
 };
 
 describe('github-sync-files failures', () => {
@@ -64,7 +64,7 @@ describe('github-sync-files failures', () => {
         /files created=1 updated=0 skipped=1 protected=1 failed=0$/,
       ),
     );
-    expectRestored(x);
+    expectActedAsAccount(x);
   });
 
   it('counts failed writes, attempts every repo, then fails', () => {
@@ -151,18 +151,12 @@ describe('github-sync-files failures', () => {
       `someone-else repo listing: a 'user' owner must be the acting account (${ACCOUNT}): GitHub lists only the authenticated user's own repos (/user/repos)`,
     );
     expect(x.calls().some((c) => c.includes('/user/repos'))).toBe(false);
-    expectRestored(x);
+    expectActedAsAccount(x);
   });
 
-  it('fails before any listing or write when gh acts as another login, and still restores auth', () => {
+  it('fails before any listing or write when the token acts as another login', () => {
     const x = world();
-    let switched = false;
-    interceptGh(x, (args) => {
-      if (args[0] === 'auth') switched = args[3] === ACCOUNT;
-      return switched && args.join(' ') === LOGIN
-        ? ghOk('example-intruder')
-        : undefined;
-    });
+    x.pinLogin('example-intruder');
     expect(() => {
       syncAll(x.settings(), x.deps);
     }).toThrow(
@@ -170,92 +164,49 @@ describe('github-sync-files failures', () => {
         `github-sync-files: acting gh login is "example-intruder", expected "${ACCOUNT}"; not writing to any repo`,
       ),
     );
-    expect(x.calls()).toEqual([
-      LOGIN,
-      `auth switch -u ${ACCOUNT}`,
-      LOGIN,
-      `auth switch -u ${OPERATOR}`,
-    ]);
+    expect(x.calls()).toEqual([`auth token --user ${ACCOUNT}`, LOGIN]);
     expect(x.runner.state.size).toBe(0);
     expect(x.runner.closed()).toBe(true);
   });
 
-  it('fails when the acting login cannot be read after the switch, and still restores auth', () => {
+  it('fails as a mismatch when the acting login cannot be read', () => {
     const x = world();
-    let switched = false;
-    interceptGh(x, (args) => {
-      if (args[0] === 'auth') switched = args[3] === ACCOUNT;
-      if (switched && args.join(' ') === LOGIN)
-        throw new Error('bad credentials');
-      return undefined;
-    });
+    x.pinLogin(new Error('gh: Bad credentials (HTTP 401)'));
     expect(() => {
       syncAll(x.settings(), x.deps);
-    }).toThrow(/not writing to any repo/);
-    expect(x.calls().at(-1)).toBe(`auth switch -u ${OPERATOR}`);
+    }).toThrow(GhAccountMismatchError);
+    expect(x.calls()).toEqual([`auth token --user ${ACCOUNT}`, LOGIN]);
   });
 
-  it('does not switch at all when the active login cannot be read', () => {
+  it('fails before any gh API call when gh holds no login for the account', () => {
     const x = world();
-    x.pinLogin(new Error('no login'));
+    x.forgetLogin(ACCOUNT);
     expect(() => {
       syncAll(x.settings(), x.deps);
     }).toThrow(
-      'github-sync-files: cannot read the active gh login; not switching: no login',
+      new GhAccountMismatchError(
+        `github-sync-files: no stored gh login for "${ACCOUNT}": no oauth token found for ${ACCOUNT}; not writing to any repo`,
+      ),
     );
-    expect(x.calls()).toEqual([LOGIN]);
-  });
-
-  it('treats an empty active login as unreadable', () => {
-    const x = world();
-    x.pinLogin('');
-    expect(() => {
-      syncAll(x.settings(), x.deps);
-    }).toThrow(/cannot read the active gh login; not switching: empty login/);
-  });
-
-  it('fails when the switch itself fails, and still tries to restore auth', () => {
-    const x = world();
-    interceptGh(x, (args) => {
-      if (args.join(' ') === `auth switch -u ${ACCOUNT}`)
-        throw new Error('no such login');
-      return undefined;
-    });
-    expect(() => {
-      syncAll(x.settings(), x.deps);
-    }).toThrow('no such login');
-    expect(x.calls().at(-1)).toBe(`auth switch -u ${OPERATOR}`);
+    expect(x.calls()).toEqual([`auth token --user ${ACCOUNT}`]);
     expect(x.runner.closed()).toBe(true);
   });
 
-  it('a failed restore fails an otherwise clean run, and never hides an earlier error', () => {
-    const failRestore = (x: SyncFilesWorld) => {
-      interceptGh(x, (args) => {
-        if (args.join(' ') === `auth switch -u ${OPERATOR}`)
-          throw new Error('restore failed');
-        return undefined;
-      });
-    };
-    const clean = world();
-    failRestore(clean);
-    expect(() => {
-      syncAll(clean.settings(), clean.deps);
-    }).toThrow('restore failed');
-    expect(console.log).toHaveBeenCalledWith(
-      `[github-sync-files] could not switch gh back to ${OPERATOR}: restore failed`,
+  it('reports a lasting GitHub outage as unavailable, not a mismatch, writing nothing', () => {
+    const x = world();
+    x.pinLogin(new Error('gh: Server Error (HTTP 502)'));
+    let thrown: unknown;
+    try {
+      syncAll(x.settings(), x.deps);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(GhUnavailableError);
+    expect((thrown as Error).message).toMatch(
+      /^github-sync-files: GitHub unavailable while checking the gh login for "example-user" \(3 tries\): .*; not writing to any repo$/,
     );
-    // last-run only after a clean run that also switched back.
-    expect(clean.runner.state.has('github-sync-files|last-run')).toBe(false);
-    expect(clean.runner.closed()).toBe(true);
-
-    const failing = world((c) =>
-      c.includes(' -X PUT ') ? fail('HTTP 500') : undefined,
-    );
-    failRestore(failing);
-    expect(() => {
-      syncAll(failing.settings(), failing.deps);
-    }).toThrow(/2 failure\(s\)/);
-    expect(failing.runner.closed()).toBe(true);
+    expect(x.writes()).toEqual([]);
+    expect(x.runner.state.size).toBe(0);
   });
 
   it('refuses to run with no account and no bot user, before any gh call', () => {

@@ -179,10 +179,8 @@ describe('pollCollabs', () => {
       { kind: 'repo', full_name: 'acme/new', permission: 'push', ts: GH_NOW },
       { kind: 'invite', id: 7, repo: 'x/y', ts: GH_NOW },
     ]);
-    expect(w.ghCalls[0]).toEqual(['auth', 'switch', '-u', 'me']);
-    expect(w.ghCalls.some((c) => c.join(' ') === 'auth switch -u bot')).toBe(
-      true,
-    );
+    expect(w.ghCalls[0]).toEqual(['auth', 'token', '--user', 'me']);
+    expect(w.ghCalls).toContainEqual(['auth', 'token', '--user', 'bot']);
     expect(
       JSON.parse(w.runner.client.getState('gh-collabs', 'poll-state') ?? '{}'),
     ).toEqual({ lastRepoUpdatedAt: '2026-01-05' });

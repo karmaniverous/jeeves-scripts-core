@@ -14,12 +14,12 @@ import fs from 'node:fs';
 import { ensureDir } from '@karmaniverous/jeeves';
 
 import { defineRunnable } from '../runnables/define-runnable.js';
+import { actAs } from './lib/gh-identity.js';
 import {
   ghApiVia,
   ghReady,
   type GitHubJobDeps,
   githubJobDeps,
-  verifyActingAccount,
 } from './lib/github-deps.js';
 
 interface GhRepo {
@@ -114,8 +114,7 @@ export function buildRegistry(deps: GitHubJobDeps): void {
     return;
   }
 
-  deps.run(deps.bin, ['auth', 'switch', '-u', account]);
-  verifyActingAccount(deps, account);
+  actAs(deps, account);
   const repos = getWriteRepos(deps)
     .filter((r) => !r.archived && !r.disabled && !r.fork)
     .sort(

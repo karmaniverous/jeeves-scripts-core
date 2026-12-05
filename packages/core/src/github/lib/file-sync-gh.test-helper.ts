@@ -4,7 +4,7 @@
  * A fake GitHub for the `github-sync-files` tests, generalised from the
  * prototype's fixture: the acting user's repos (one missing the ruleset and
  * the file, one archived) and an org's two repos whose file is current and
- * stale, answered through {@link githubWorld} (so `gh auth switch` and
+ * stale, answered through {@link githubWorld} (so `gh auth token` and
  * `gh api user` behave), plus a temp instance repo holding the source
  * file, the default settings, and call, write and payload views. Neutral
  * names only. Test support only.
@@ -30,7 +30,7 @@ import {
 export const ACCOUNT = 'example-user';
 /** The org. */
 export const ORG = 'example-org';
-/** The login active before the run (restored afterwards). */
+/** The shared active login, which the run must never change or act as. */
 export const OPERATOR = 'example-operator';
 /** The bot user (the default account). */
 export const BOT = 'example-bot';

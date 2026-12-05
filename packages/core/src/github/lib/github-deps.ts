@@ -5,20 +5,21 @@
  * binary, account, bot user), the archive paths, `gh` and command runners,
  * the runner client and the clock; the live values are resolved from
  * the instance config when a runnable runs (never at import), which is
- * also when `GH_CONFIG_DIR` is set for the `gh` child processes. Also the
- * round-robin batch over a registry kept in runner state items, shared by
- * the repo and issue syncs.
+ * also when `GH_CONFIG_DIR` is set for the `gh` child processes. Which
+ * login a job acts as is in `gh-identity`. Also the round-robin batch over
+ * a registry kept in runner state items, shared by the repo and issue
+ * syncs, which drops items that left the registry (#81).
  */
 
 import fs from 'node:fs';
 
 import {
   argOptional,
-  getErrorMessage,
   nowIso,
   type ParsedArgs,
   run,
   sleepAsync,
+  sleepMs,
 } from '@karmaniverous/jeeves';
 import {
   getRunnerClient,
@@ -37,6 +38,7 @@ export type GitHubRunner = Pick<
   | 'countItems'
   | 'setItem'
   | 'getItem'
+  | 'deleteItem'
   | 'listItemKeys'
   | 'enqueue'
   | 'dequeue'
@@ -63,8 +65,15 @@ export interface GitHubJobDeps {
   orgBase: (owner: string) => string;
   /** Run `gh` with structured output. */
   gh: (args: string[], options?: { allowFail?: boolean }) => GhResult;
-  /** Run a command (git, gh auth switch); throws on failure. */
+  /** Run a command (git); throws on failure. */
   run: (cmd: string, args: string[]) => string;
+  /**
+   * The environment `gh` and `run` children inherit (`process.env`);
+   * `actAs` sets `GH_TOKEN` in it (#90).
+   */
+  env: NodeJS.ProcessEnv;
+  /** Synchronous wait (identity-check retries). */
+  pause: (ms: number) => void;
   /** Runner state, items and queues. */
   runner: () => GitHubRunner;
   /** ISO timestamp. */
@@ -87,6 +96,8 @@ export const githubJobDeps = (): GitHubJobDeps => {
     orgBase: getBasePathForGitHubOrg,
     gh,
     run: (cmd, args) => run(cmd, args),
+    env: process.env,
+    pause: sleepMs,
     runner: () => getRunnerClient(),
     now: nowIso,
     sleep: sleepAsync,
@@ -101,46 +112,6 @@ export function ghReady(deps: Pick<GitHubJobDeps, 'configDir'>): boolean {
   if (fs.existsSync(deps.configDir)) return true;
   console.log('[skip] GitHub CLI config not configured');
   return false;
-}
-
-/** The acting `gh` login is not the one a job just switched to (#59). */
-export class GhAccountMismatchError extends Error {
-  override name = 'GhAccountMismatchError';
-}
-
-/**
- * The login `gh` acts as now (`gh api user --jq .login`, trimmed; `''`
- * when `gh` prints none).
- *
- * @throws When the `gh` call fails.
- */
-export const actingLogin = (deps: Pick<GitHubJobDeps, 'gh'>): string =>
-  deps.gh(['api', 'user', '--jq', '.login']).out.trim();
-
-/**
- * Check that `gh` now acts as `expected` ({@link actingLogin}, compared
- * case-insensitively, as GitHub logins are). Call it after every
- * `gh auth switch`, before the next `gh` call (#59).
- *
- * @throws GhAccountMismatchError when the login differs or can't be read.
- */
-export function verifyActingAccount(
-  deps: Pick<GitHubJobDeps, 'gh'>,
-  expected: string,
-): void {
-  let got: string;
-  try {
-    got = actingLogin(deps);
-  } catch (e) {
-    throw new GhAccountMismatchError(
-      `acting gh login unknown, expected "${expected}": ${getErrorMessage(e)}`,
-      { cause: e },
-    );
-  }
-  if (got.toLowerCase() !== expected.toLowerCase())
-    throw new GhAccountMismatchError(
-      `acting gh login is "${got}", expected "${expected}"`,
-    );
 }
 
 /** The collaborator jobs' flags. */
@@ -179,10 +150,24 @@ export interface RepoRegistry {
 /** The never-synced timestamp. */
 export const NEVER = '1970-01-01T00:00:00Z';
 
+/** The log lines {@link seedRoundRobin} prints. */
+export interface RoundRobinLog {
+  seeding: (n: number) => string;
+  adding: (key: string) => string;
+  dropping: (key: string) => string;
+  /** Printed instead of pruning when the registry lists no repo. */
+  emptyRegistry: () => string;
+}
+
 /**
  * Keep the round-robin items in step with the registry: every unarchived
  * repo not yet tracked is added with `initial(key)` (logged as seeding when
- * nothing was tracked, else as an addition).
+ * nothing was tracked, else as an addition), and every tracked item that is
+ * no longer an unarchived registry repo (deleted, renamed, archived or out
+ * of reach) is dropped, so it stops failing every pass (#81). A registry
+ * with no unarchived repo (missing, unreadable or built during an outage)
+ * prunes nothing. Dropping only stops the sync: the mirror or archive on
+ * disk stays, and a repo that comes back is tracked again on the next run.
  */
 export function seedRoundRobin(
   client: GitHubRunner,
@@ -190,7 +175,7 @@ export function seedRoundRobin(
   stateKey: string,
   registry: RepoRegistry,
   initial: (key: string) => Record<string, unknown>,
-  log: { seeding: (n: number) => string; adding: (key: string) => string },
+  log: RoundRobinLog,
 ): void {
   const keys = Object.keys(registry.repos).filter(
     (k) => !registry.repos[k]?.isArchived,
@@ -202,6 +187,16 @@ export function seedRoundRobin(
     if (tracked.has(key)) continue;
     if (!fresh) console.log(log.adding(key));
     client.setItem(ns, stateKey, key, JSON.stringify(initial(key)));
+  }
+  if (keys.length === 0) {
+    if (tracked.size > 0) console.log(log.emptyRegistry());
+    return;
+  }
+  const live = new Set(keys);
+  for (const key of [...tracked].sort()) {
+    if (live.has(key)) continue;
+    console.log(log.dropping(key));
+    client.deleteItem(ns, stateKey, key);
   }
 }
 

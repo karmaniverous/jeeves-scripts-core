@@ -4,8 +4,8 @@
  * Drain the gh-collabs queue, adding bot as collaborator and accepting invitations.
  *
  * Called by the jeeves-runner scheduler. Dequeues items enqueued by
- * poll-collabs, switches between the gh account (to add collaborators)
- * and the bot user (to accept invitations) as needed.
+ * poll-collabs, acting as the gh account (to add collaborators) or the
+ * bot user (to accept invitations) through its own `GH_TOKEN` (`actAs`).
  */
 
 import {
@@ -16,13 +16,16 @@ import {
 
 import { defineRunnable } from '../runnables/define-runnable.js';
 import {
+  actAs,
+  GhAccountMismatchError,
+  GhUnavailableError,
+} from './lib/gh-identity.js';
+import {
   collabArgs,
   collabFlags,
-  GhAccountMismatchError,
   ghReady,
   type GitHubJobDeps,
   githubJobDeps,
-  verifyActingAccount,
 } from './lib/github-deps.js';
 
 interface CollabItem {
@@ -64,8 +67,7 @@ export function drainCollabs(
       const item = payload as CollabItem;
       try {
         if (item.kind === 'repo') {
-          deps.gh(['auth', 'switch', '-u', owner]);
-          verifyActingAccount(deps, owner);
+          actAs(deps, owner);
           const repo = item.full_name!;
           const perm = item.permission ?? 'push';
           const res = deps.gh(
@@ -86,8 +88,7 @@ export function drainCollabs(
         }
 
         if ((item.kind as string) === 'invite') {
-          deps.gh(['auth', 'switch', '-u', botUser]);
-          verifyActingAccount(deps, botUser);
+          actAs(deps, botUser);
           const inviteId = item.id!;
           const res = deps.gh(
             [
@@ -109,10 +110,14 @@ export function drainCollabs(
       } catch (e) {
         client.fail(id, getErrorMessage(e));
         processed++;
-        // Acting as the wrong account: stop before anything else is written.
-        // dequeue() spent this item's only attempt, so queue it again for the
-        // next run; the items not yet dequeued stay pending (#61 reviews).
-        if (e instanceof GhAccountMismatchError) {
+        // Acting as the wrong account, or GitHub down: stop before anything
+        // else is written. dequeue() spent this item's only attempt, so queue
+        // it again for the next run; the items not yet dequeued stay pending
+        // (#61 reviews, #90).
+        if (
+          e instanceof GhAccountMismatchError ||
+          e instanceof GhUnavailableError
+        ) {
           client.enqueue('gh-collabs', payload);
           throw e;
         }

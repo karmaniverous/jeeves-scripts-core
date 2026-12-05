@@ -2,8 +2,8 @@
  * Tests for `github-sync-files` over a fake `gh`: a live run creates the
  * missing ruleset and creates, updates or skips the file per repo
  * (archived repos left out, the ruleset only where the owner wants it),
- * byte-for-byte, as the account, then switches back to the login active
- * before and records `last-run`; without `--live` nothing is written; an
+ * byte-for-byte, as the account (its own token; the active `gh` login is
+ * never changed) and records `last-run`; without `--live` nothing is written; an
  * existing ruleset, an unavailable Rulesets API, paged listings,
  * include/exclude globs, the default account and a repeat run are
  * handled. Failures are in sync-files.failures.test.ts.
@@ -80,12 +80,12 @@ describe('github-sync-files', () => {
     expect(console.log).toHaveBeenCalledWith(
       `  [file] updated ${TARGET} in ${ORG}/stale`,
     );
-    const switches = x.calls().filter((c) => c.startsWith('auth switch'));
-    expect(switches).toEqual([
-      `auth switch -u ${ACCOUNT}`,
-      `auth switch -u ${OPERATOR}`,
+    // Acts through the account's own token while another login is active.
+    expect(x.calls().filter((c) => c.startsWith('auth '))).toEqual([
+      `auth token --user ${ACCOUNT}`,
     ]);
-    expect(x.calls().at(-1)).toBe(`auth switch -u ${OPERATOR}`);
+    expect(x.deps.env.GH_TOKEN).toBe(`tok-${ACCOUNT}`);
+    expect(OPERATOR).not.toBe(ACCOUNT);
     expect(lastRun(x)).toBe(GH_NOW);
     expect(x.runner.closed()).toBe(true);
   });
@@ -285,9 +285,8 @@ describe('github-sync-files', () => {
       }),
       x.deps,
     );
-    expect(x.calls()[1]).toBe(`auth switch -u ${BOT}`);
+    expect(x.calls()[0]).toBe(`auth token --user ${BOT}`);
     expect(x.writes()).toHaveLength(2);
-    expect(x.calls().at(-1)).toBe(`auth switch -u ${OPERATOR}`);
   });
 
   it('writes nothing on a repeat run with no upstream change and still records last-run', () => {
