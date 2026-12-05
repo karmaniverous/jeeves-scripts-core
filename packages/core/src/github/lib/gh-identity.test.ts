@@ -35,8 +35,11 @@ describe('isTransientGhError', () => {
     OUTAGE,
     'HTTP 504: Gateway Timeout',
     'read: connection reset by peer',
-    'dial tcp: lookup api.github.com: ENOTFOUND',
-    'connect ECONNREFUSED 140.82.112.6:443',
+    // What gh (a Go program) really prints when it can't reach GitHub.
+    'error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com',
+    'Get "https://api.github.com/user": dial tcp 140.82.112.6:443: connect: connection refused',
+    'Get "https://api.github.com/user": dial tcp: lookup api.github.com: no such host',
+    'Get "https://api.github.com/user": context deadline exceeded (Client.Timeout exceeded while awaiting headers)',
     'net/http: TLS handshake timeout',
     'socket hang up',
   ])('treats %j as transient', (message) => {
@@ -81,6 +84,19 @@ describe('verifyActingAccount (#59, #90)', () => {
       verifyActingAccount(w!.deps, 'acme');
     }).toThrow(/acting gh login unknown, expected "acme": gh: Bad credentials/);
     expect(w.ghCalls).toEqual([LOGIN_CALL]);
+  });
+
+  it('reports a lasting DNS failure, as gh words it, as unavailable', () => {
+    w = githubWorld();
+    w.pinLogin(
+      new Error(
+        'gh api user --jq .login failed: error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com',
+      ),
+    );
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect(() => {
+      verifyActingAccount(w!.deps, 'acme');
+    }).toThrow(GhUnavailableError);
   });
 
   it('retries a GitHub outage and passes once GitHub answers', () => {

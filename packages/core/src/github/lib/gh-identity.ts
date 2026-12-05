@@ -44,8 +44,29 @@ export const IDENTITY_ATTEMPTS = 3;
 /** First wait between identity tries (doubles each time). */
 export const IDENTITY_BACKOFF_MS = 5_000;
 
-const TRANSIENT =
-  /\bHTTP 5\d\d\b|No server is currently available|\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND)\b|socket hang up|connection reset|TLS handshake timeout|i\/o timeout/i;
+/**
+ * Outage wording. gh is a Go program, so most entries are Go network
+ * errors as gh prints them: `error connecting to`, `connection refused`,
+ * `no such host`, `Client.Timeout exceeded`. The Node codes cover the
+ * same failures as other tools report them.
+ */
+const TRANSIENT = new RegExp(
+  [
+    '\\bHTTP 5\\d\\d\\b',
+    'No server is currently available',
+    'error connecting to ',
+    'connection refused',
+    'connection reset',
+    'no such host',
+    'Client\\.Timeout exceeded',
+    'context deadline exceeded',
+    'TLS handshake timeout',
+    'i\\/o timeout',
+    'socket hang up',
+    '\\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND)\\b',
+  ].join('|'),
+  'i',
+);
 
 /**
  * Whether a failed `gh` call looks like a GitHub outage or network blip
