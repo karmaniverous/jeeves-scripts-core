@@ -123,7 +123,12 @@ describe('libraryMirrorSchema', () => {
     [
       'siteLinks',
       { siteLinks: { pattern: '/{name}', resolve: ['{path}.md'] } },
-      /either target .* or resolve .*, not both|exactly one \{path\}/,
+      /^pattern must contain exactly one \{path\} and no \{name\} or \{dir\}$/,
+    ],
+    [
+      'siteLinks',
+      { siteLinks: { pattern: '/{path}', target: '{dir}/SKILL.md' } },
+      /^pattern must contain exactly one \{name\} and no \{dir\} or \{path\}$/,
     ],
   ])('rejects an invalid %s (%o)', (_key, patch, message) => {
     expect(issues({ ...mirror, ...patch }).join('\n')).toMatch(message);

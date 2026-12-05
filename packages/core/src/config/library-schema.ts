@@ -39,7 +39,9 @@ const libraryNameLinksSchema = z.strictObject({
     .refine(
       (p) =>
         onlyOnce(p, LIBRARY_LINK_NAME, [LIBRARY_LINK_DIR, LIBRARY_LINK_PATH]),
-      { error: 'pattern must contain exactly one {name} and no {dir}' },
+      {
+        error: 'pattern must contain exactly one {name} and no {dir} or {path}',
+      },
     ),
   /** The linked file, with exactly one `{dir}` (e.g. `{dir}/SKILL.md`); `{name}` is the dir's last segment. */
   target: z
@@ -47,7 +49,9 @@ const libraryNameLinksSchema = z.strictObject({
     .refine(
       (t) =>
         onlyOnce(t, LIBRARY_LINK_DIR, [LIBRARY_LINK_NAME, LIBRARY_LINK_PATH]),
-      { error: 'target must contain exactly one {dir} and no {name}' },
+      {
+        error: 'target must contain exactly one {dir} and no {name} or {path}',
+      },
     ),
 });
 
