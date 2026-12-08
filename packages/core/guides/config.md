@@ -56,7 +56,7 @@ To move an instance from the legacy layout (the full config in the repo's `jeeve
 2. Copy `jeeves-scripts.json` to `{configRoot}/jeeves-scripts/config.json` (e.g. `J:/config/jeeves-scripts/config.json`).
 3. Replace the repo's `jeeves-scripts.json` with the pointer above, naming that directory. `config check` reports `from pointer ...` and passes.
 4. Commit and push the pointer; pull it on the instance.
-5. Check: `jeeves-scripts list --json` works, one job run (`runner_trigger`) succeeds, and the runner's `sync-jobs` dry run shows no changes.
+5. Check: `jeeves-scripts list --json` works, one job run (`runner_trigger_job`; `runner_trigger` on earlier runners) succeeds, and the runner's `sync-jobs` dry run shows no changes.
 
 Rollback: restore the repo's `jeeves-scripts.json` from git (the copy in the config directory is then unused).
 

@@ -25,7 +25,7 @@ Follow [adding a mailbox]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves
 - **Register in the jobs' gog home** (`GOG_HOME`, else `paths.gogHome`), read from the instance's config, never your shell's default home; OAuth also needs the runner's gog keyring settings. Only the live run proves the jobs can read it.
 - **OAuth tokens expire after 7 days** while an External Google OAuth client is in Testing mode: tell the operator, and recheck after a week.
 - **Read-only token = `accounts[].reportOnly: true`** (core 0.2.2+), or `drain-updates` fails on every label for it.
-- **Config deltas don't touch existing runner jobs:** check `runner_job_detail` and `runner_enable` after the change.
+- **Config deltas don't touch existing runner jobs:** check `runner_job_detail` and `runner_enable_job` (`runner_enable` on earlier runners) after the change.
 - **Dry run first** (`JR_DB_PATH=<runner.sqlite> ... run email-backfill-historical`), then prove nothing is labelled: `Labels: 0 enqueued`, no `email-updates` items for the account.
 
 ## Auto-reply (`email-respond`)
