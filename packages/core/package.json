@@ -1,65 +1,10 @@
 {
-  "name": "@karmaniverous/jeeves-scripts-core",
-  "version": "0.4.3",
   "author": "Jason Williscroft",
-  "description": "Shared Jeeves scripts domains, runnable registry and CLI for jeeves-scripts instance repos.",
-  "license": "BSD-3-Clause",
-  "type": "module",
-  "files": [
-    "dist",
-    "template",
-    "config",
-    "jobs",
-    "guides",
-    "skills",
-    "schema",
-    "presets",
-    "task-templates",
-    "CHANGELOG.md"
-  ],
-  "publishConfig": {
-    "access": "public"
-  },
-  "exports": {
-    ".": {
-      "import": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      }
-    },
-    "./cli": {
-      "import": {
-        "types": "./dist/cli/index.d.ts",
-        "default": "./dist/cli/index.js"
-      }
-    },
-    "./package.json": "./package.json",
-    "./guides/*": "./guides/*",
-    "./schema/*": "./schema/*",
-    "./config/*": "./config/*",
-    "./skills/*": "./skills/*",
-    "./task-templates/*": "./task-templates/*",
-    "./presets/*.js": {
-      "types": "./dist/presets/*.d.ts",
-      "default": "./dist/presets/*.js"
-    },
-    "./presets/*": "./presets/*"
-  },
-  "types": "dist/index.d.ts",
   "bin": {
     "jeeves-scripts": "dist/cli/bin.js"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/karmaniverous/jeeves-scripts-core.git",
-    "directory": "packages/core"
-  },
   "bugs": {
     "url": "https://github.com/karmaniverous/jeeves-scripts-core/issues"
-  },
-  "homepage": "https://github.com/karmaniverous/jeeves-scripts-core#readme",
-  "engines": {
-    "node": ">=24.22.2"
   },
   "dependencies": {
     "@commander-js/extra-typings": "^15.1.0",
@@ -82,6 +27,7 @@
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
+  "description": "Shared Jeeves scripts domains, runnable registry and CLI for jeeves-scripts instance repos.",
   "devDependencies": {
     "@dotenvx/dotenvx": "^2.38.2",
     "@rollup/plugin-commonjs": "^29.1.0",
@@ -98,14 +44,68 @@
     "tslib": "^2.9.1",
     "vitest": "^5.1.2"
   },
+  "engines": {
+    "node": ">=24.22.2"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./cli": {
+      "import": {
+        "types": "./dist/cli/index.d.ts",
+        "default": "./dist/cli/index.js"
+      }
+    },
+    "./config/*": "./config/*",
+    "./guides/*": "./guides/*",
+    "./package.json": "./package.json",
+    "./presets/*": "./presets/*",
+    "./presets/*.js": {
+      "types": "./dist/presets/*.d.ts",
+      "default": "./dist/presets/*.js"
+    },
+    "./schema/*": "./schema/*",
+    "./skills/*": "./skills/*",
+    "./task-templates/*": "./task-templates/*"
+  },
+  "files": [
+    "dist",
+    "template",
+    "config",
+    "jobs",
+    "guides",
+    "skills",
+    "schema",
+    "presets",
+    "task-templates",
+    "CHANGELOG.md"
+  ],
+  "homepage": "https://github.com/karmaniverous/jeeves-scripts-core#readme",
+  "license": "BSD-3-Clause",
+  "name": "@karmaniverous/jeeves-scripts-core",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "packages/core",
+    "type": "git",
+    "url": "git+https://github.com/karmaniverous/jeeves-scripts-core.git"
+  },
   "scripts": {
     "build": "rimraf dist && cross-env NO_COLOR=1 rollup --config rollup.config.ts && tsx scripts/write-schema.ts && tsx scripts/copy-template.ts",
+    "changelog": "git-cliff -o CHANGELOG.md",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
-    "test": "vitest run --coverage",
-    "typecheck": "tsc --noEmit",
-    "changelog": "git-cliff -o CHANGELOG.md",
     "release": "dotenvx run -f .env.local -- release-it",
-    "release:pre": "dotenvx run -f .env.local -- release-it --no-git.requireBranch --github.preRelease --preRelease"
-  }
+    "release:pre": "dotenvx run -f .env.local -- release-it --no-git.requireBranch --github.preRelease --preRelease",
+    "test": "vitest run --coverage",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "version": "0.4.3"
 }
