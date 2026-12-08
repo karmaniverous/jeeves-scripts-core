@@ -199,7 +199,7 @@ JR_DB_PATH=… node bin/jeeves-scripts.js run google-drive-sync --live
 | `--reset-state` | Clear the ledger and run state (needs `--live`; dry run prints the count) |
 | `--reconvert` | Re-convert synced items whose copy still holds inline base64 images (dry run lists them as updates) |
 
-`runner_trigger` always runs with the manifest's `args` (`--live`), so there is no runner-side dry run.
+`runner_trigger_job` (`runner_trigger` on earlier runners) always runs with the manifest's `args` (`--live`), so there is no runner-side dry run.
 
 **Run report.** Per-item lines are sparse; every run ends with one line the runner stores: `JR_RESULT:{"meta":"<account> live shares=4 files=12 queue=0u/10n/0p done=10 failed=0 left=0 del=0f/0m moved=0 seeded=7"}` (`queue` = updates/new/parked; `left` = items deferred by the budget; `GUARD=…` appears when the guard tripped; `held=N` when moves were held back by enumeration errors).
 

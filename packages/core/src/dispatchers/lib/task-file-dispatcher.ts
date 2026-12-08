@@ -92,7 +92,7 @@ export type RunMode = 'scheduled' | 'on-demand';
 
 /**
  * `scheduled` when jeeves-runner started this process (it sets `JR_RUN_ID`
- * for every job run, on schedule or by `runner_trigger`), else
+ * for every job run, on schedule or by `runner_trigger_job`), else
  * `on-demand`.
  */
 export const runModeOf = (
