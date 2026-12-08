@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] - 2026-12-08
+
+### 💼 Other
+
+- Rearranged package.json
+
+### 📚 Documentation
+
+- Runner tool names from jeeves-runner-openclaw 0.13.0
+- Transition wording in the dispatchers guide and the Drive spec (review)
 ## [0.4.3] - 2026-12-05
 
 ### 🚀 Features
@@ -37,6 +47,10 @@ All notable changes to this project will be documented in this file.
 - Close coverage and mutation gaps; drop an unreachable branch
 - *(github)* Pin unreadable GIT_CONFIG_COUNT and gh's request-canceled timeout
 - *(github)* Cover the 'keeping' log line in both syncs
+
+### ⚙️ Miscellaneous Tasks
+
+- Release @karmaniverous/jeeves-scripts-core v0.4.3
 ## [0.4.2] - 2026-12-04
 
 ### 💼 Other
