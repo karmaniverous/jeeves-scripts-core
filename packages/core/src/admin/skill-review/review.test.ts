@@ -99,7 +99,7 @@ describe('reviewWorkshop', () => {
       '*Skills catalog budget:* 17,100 / 18,000 chars (95.0%), full format; 900 chars (5.0%) to spare.',
     );
     expect(lines.at(-1)).toBe(
-      `admin/review-skill-proposals: report ${file}: 0 approve as is, 1 approve with modifications, 1 reject, 0 not yet reviewed, 0 decided since; Slack post sent`,
+      `admin/review-skill-proposals: report ${file}: 0 approve as is, 1 approve with modifications, 0 hoist, 1 reject, 0 not yet reviewed, 0 decided since; Slack post sent`,
     );
   });
 

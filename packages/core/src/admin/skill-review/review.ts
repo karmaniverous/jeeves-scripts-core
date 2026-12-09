@@ -256,7 +256,7 @@ export async function reviewWorkshop(
 
   const { counts } = validated;
   deps.log(
-    `${SCRIPT_NAME}: report ${file}: ${String(counts['Approve as is'])} approve as is, ${String(counts['Approve with modifications'])} approve with modifications, ${String(counts['Reject or decline'])} reject, ${String(counts['Not reviewed'] + state.revised.length + state.added.length)} not yet reviewed, ${String(state.decided)} decided since; Slack post sent`,
+    `${SCRIPT_NAME}: report ${file}: ${String(counts['Approve as is'])} approve as is, ${String(counts['Approve with modifications'])} approve with modifications, ${String(counts.Hoist)} hoist, ${String(counts['Reject or decline'])} reject, ${String(counts['Not reviewed'] + state.revised.length + state.added.length)} not yet reviewed, ${String(state.decided)} decided since; Slack post sent`,
   );
   return 'delivered';
 }

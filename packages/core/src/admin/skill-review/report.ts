@@ -7,7 +7,9 @@
  * `**Disposition:**` line starting with one of {@link DISPOSITION_LABELS}
  * plus non-empty `**Short description:**` and `**Recommendation:**` lines
  * (the fields the script needs to build the Slack post itself, without
- * trusting the model to compose it). Delivery to
+ * trusting the model to compose it). A `Hoist` section also needs a
+ * `**Hoist to:**` line starting with one of {@link HOIST_TARGETS} and a
+ * `**Meanwhile:**` line starting with one of {@link MEANWHILE_ACTIONS}. Delivery to
  * `<outputDir>/<YYYY-MM-DD>.md` is the shared `lib/dated-report`.
  */
 
@@ -15,9 +17,47 @@
 export const DISPOSITION_LABELS = [
   'Approve as is',
   'Approve with modifications',
+  'Hoist',
   'Reject or decline',
   'Not reviewed',
 ] as const;
+
+/**
+ * Where a hoisted proposal goes: a shared package, by the kind of change
+ * (skills-placement decision, 2026-12-09; jeeves-scripts-core Decision 33).
+ */
+export const HOIST_TARGETS = [
+  'jeeves general',
+  'jeeves openclaw',
+  'jeeves-scripts-core guide',
+  'jeeves-scripts-core runnable',
+  'jeeves-runner skill',
+  'jeeves-watcher skill',
+  'jeeves-server skill',
+  'jeeves-meta skill',
+  'jeeves-tools',
+] as const;
+
+/** A hoist target. */
+export type HoistTarget = (typeof HOIST_TARGETS)[number];
+
+/** What to do with a hoisted proposal on this instance until the hoist ships. */
+export const MEANWHILE_ACTIONS = ['Apply here', 'Decline here'] as const;
+
+/** A meanwhile action. */
+export type MeanwhileAction = (typeof MEANWHILE_ACTIONS)[number];
+
+/** A hoist's validated fields. */
+export interface Hoist {
+  /** The package and kind of change. */
+  target: HoistTarget;
+  /** The rest of the `Hoist to:` line (file, section, skill), if any. */
+  detail?: string;
+  /** This instance's action until the package releases the hoist. */
+  meanwhile: MeanwhileAction;
+  /** The rest of the `Meanwhile:` line, if any. */
+  meanwhileNote?: string;
+}
 
 /** A disposition category. */
 export type Disposition = (typeof DISPOSITION_LABELS)[number];
@@ -33,6 +73,8 @@ export interface ReportEntry {
   shortDescription: string;
   /** One line: exactly what to do about it. */
   recommendation: string;
+  /** Where it goes and what to do meanwhile (`Hoist` only). */
+  hoist?: Hoist;
 }
 
 /** A validated report. */
@@ -79,6 +121,54 @@ const fieldOf = (section: string, label: string): string | undefined => {
 };
 
 /**
+ * The label a value starts with (case-insensitive; the longest wins), and
+ * the rest of the value with leading punctuation trimmed.
+ */
+const leading = <T extends string>(
+  value: string,
+  labels: readonly T[],
+): { label: T; rest?: string } | undefined => {
+  const lower = value.toLowerCase();
+  const label = [...labels]
+    .sort((a, b) => b.length - a.length)
+    .find(
+      (l) =>
+        lower.startsWith(l.toLowerCase()) &&
+        !/[\p{L}\p{N}-]/u.test(value.charAt(l.length)),
+    );
+  if (label === undefined) return undefined;
+  const rest = value
+    .slice(label.length)
+    .replace(/^[\s:;,.—–-]+/, '')
+    .trim();
+  return rest === '' ? { label } : { label, rest };
+};
+
+/** A `Hoist` section's fields, or the problems with them. */
+const hoistOf = (id: string, section: string): Hoist | string[] => {
+  // The worker may write a target as code (\`jeeves general\`): match without backticks.
+  const to = fieldOf(section, 'Hoist to')?.replace(/`/g, '');
+  const meanwhile = fieldOf(section, 'Meanwhile')?.replace(/`/g, '');
+  const target = to === undefined ? undefined : leading(to, HOIST_TARGETS);
+  const action =
+    meanwhile === undefined ? undefined : leading(meanwhile, MEANWHILE_ACTIONS);
+  const problems: string[] = [];
+  if (!target)
+    problems.push(`${id}: no "**Hoist to:** ${HOIST_TARGETS.join('|')}" line`);
+  if (!action)
+    problems.push(
+      `${id}: no "**Meanwhile:** ${MEANWHILE_ACTIONS.join('|')}" line`,
+    );
+  if (!target || !action) return problems;
+  return {
+    target: target.label,
+    ...(target.rest === undefined ? {} : { detail: target.rest }),
+    meanwhile: action.label,
+    ...(action.rest === undefined ? {} : { meanwhileNote: action.rest }),
+  };
+};
+
+/**
  * Validate a report against the pending proposals.
  *
  * @param report - The report text.
@@ -120,8 +210,21 @@ export function validateReport(
     if (!shortDescription)
       problems.push(`${id}: no "**Short description:**" line`);
     if (!recommendation) problems.push(`${id}: no "**Recommendation:**" line`);
-    if (!disposition || !shortDescription || !recommendation) continue;
-    entries[id] = { disposition, shortDescription, recommendation };
+    const hoist = disposition === 'Hoist' ? hoistOf(id, section) : undefined;
+    if (Array.isArray(hoist)) problems.push(...hoist);
+    if (
+      !disposition ||
+      !shortDescription ||
+      !recommendation ||
+      Array.isArray(hoist)
+    )
+      continue;
+    entries[id] = {
+      disposition,
+      shortDescription,
+      recommendation,
+      ...(hoist === undefined ? {} : { hoist }),
+    };
     counts[disposition] += 1;
   }
   if (problems.length)

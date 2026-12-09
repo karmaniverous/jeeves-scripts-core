@@ -84,6 +84,7 @@ describe('validateReport', () => {
       counts: {
         'Approve as is': 1,
         'Approve with modifications': 1,
+        Hoist: 0,
         'Reject or decline': 1,
         'Not reviewed': 1,
       },
@@ -94,14 +95,14 @@ describe('validateReport', () => {
     const report =
       '### a-1\n\nNo disposition.\n\n### b-2\n\n**Disposition:** Approve as is\n\n**Short description:** x\n\n**Recommendation:** y\n';
     expect(() => validateReport(report, ['a-1', 'b-2'])).toThrow(
-      'a-1: no "**Disposition:** Approve as is|Approve with modifications|Reject or decline|Not reviewed" line',
+      'a-1: no "**Disposition:** Approve as is|Approve with modifications|Hoist|Reject or decline|Not reviewed" line',
     );
   });
 
   it('lists every problem', () => {
     const report = '### a-1\n\n**Disposition:** Maybe\n';
     expect(() => validateReport(report, ['a-1', 'x'])).toThrow(
-      'Invalid review report: a-1: no "**Disposition:** Approve as is|Approve with modifications|Reject or decline|Not reviewed" line; a-1: no "**Short description:**" line; a-1: no "**Recommendation:**" line; no "### x" section',
+      'Invalid review report: a-1: no "**Disposition:** Approve as is|Approve with modifications|Hoist|Reject or decline|Not reviewed" line; a-1: no "**Short description:**" line; a-1: no "**Recommendation:**" line; no "### x" section',
     );
   });
 
@@ -119,7 +120,7 @@ describe('validateReport', () => {
     [
       'disposition (an unknown label) and short description',
       '**Disposition:** Maybe\n\n**Recommendation:** y\n',
-      'a-1: no "**Disposition:** Approve as is|Approve with modifications|Reject or decline|Not reviewed" line; a-1: no "**Short description:**" line',
+      'a-1: no "**Disposition:** Approve as is|Approve with modifications|Hoist|Reject or decline|Not reviewed" line; a-1: no "**Short description:**" line',
     ],
   ])('reports every missing field together: %s', (_case, body, problems) => {
     expect(() => validateReport(`### a-1\n\n${body}`, ['a-1'])).toThrow(
@@ -164,6 +165,94 @@ describe('validateReport', () => {
       });
     },
   );
+
+  describe('Hoist', () => {
+    const hoist = (fields: string) =>
+      `### h-1\n\n**Disposition:** Hoist\n\n**Short description:** x\n\n**Recommendation:** y\n\n${fields}\n`;
+
+    it('captures the target, its detail and the meanwhile action', () => {
+      expect(
+        validateReport(
+          hoist(
+            '**Hoist to:** jeeves-scripts-core guide: email.md, Adding a mailbox\n\n**Meanwhile:** Decline here — the guide covers it once released',
+          ),
+          ['h-1'],
+        ),
+      ).toEqual({
+        entries: {
+          'h-1': {
+            disposition: 'Hoist',
+            shortDescription: 'x',
+            recommendation: 'y',
+            hoist: {
+              target: 'jeeves-scripts-core guide',
+              detail: 'email.md, Adding a mailbox',
+              meanwhile: 'Decline here',
+              meanwhileNote: 'the guide covers it once released',
+            },
+          },
+        },
+        counts: {
+          'Approve as is': 0,
+          'Approve with modifications': 0,
+          Hoist: 1,
+          'Reject or decline': 0,
+          'Not reviewed': 0,
+        },
+      });
+    });
+
+    it('accepts a target written as code, in any case, with no detail', () => {
+      expect(
+        validateReport(
+          hoist('**Hoist to:** `Jeeves General`\n\n**Meanwhile:** apply here'),
+          ['h-1'],
+        ).entries['h-1']?.hoist,
+      ).toEqual({ target: 'jeeves general', meanwhile: 'Apply here' });
+    });
+
+    it('matches the longest target, never a target inside a longer word', () => {
+      expect(
+        validateReport(
+          hoist(
+            '**Hoist to:** jeeves-scripts-core runnable (gog backfill)\n\n**Meanwhile:** Apply here',
+          ),
+          ['h-1'],
+        ).entries['h-1']?.hoist?.target,
+      ).toBe('jeeves-scripts-core runnable');
+      expect(() =>
+        validateReport(
+          hoist('**Hoist to:** jeeves-toolsmith\n\n**Meanwhile:** Apply here'),
+          ['h-1'],
+        ),
+      ).toThrow('h-1: no "**Hoist to:** jeeves general|');
+    });
+
+    it('requires both lines, naming every allowed value', () => {
+      expect(() => validateReport(hoist(''), ['h-1'])).toThrow(
+        'Invalid review report: h-1: no "**Hoist to:** jeeves general|jeeves openclaw|jeeves-scripts-core guide|jeeves-scripts-core runnable|jeeves-runner skill|jeeves-watcher skill|jeeves-server skill|jeeves-meta skill|jeeves-tools" line; h-1: no "**Meanwhile:** Apply here|Decline here" line',
+      );
+    });
+
+    it('rejects an unknown target or meanwhile action', () => {
+      expect(() =>
+        validateReport(
+          hoist('**Hoist to:** somewhere\n\n**Meanwhile:** Later'),
+          ['h-1'],
+        ),
+      ).toThrow(/h-1: no "\*\*Hoist to:\*\*.*h-1: no "\*\*Meanwhile:\*\*/);
+    });
+
+    it('ignores hoist lines on any other disposition', () => {
+      const report =
+        '### a-1\n\n**Disposition:** Approve as is\n\n**Short description:** x\n\n**Recommendation:** y\n\n**Hoist to:** <Hoist only>\n';
+      expect(validateReport(report, ['a-1']).entries['a-1']).toEqual({
+        disposition: 'Approve as is',
+        shortDescription: 'x',
+        recommendation: 'y',
+      });
+    });
+  });
 
   it('rejects a duplicate section for one proposal', () => {
     const report =

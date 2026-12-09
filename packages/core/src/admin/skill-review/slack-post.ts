@@ -6,7 +6,8 @@
  * then every reviewed proposal in one numbered list grouped by
  * disposition (continuous numbers, so the operator can reply "apply all
  * recommendations except #5"), and proposals discovered after the review
- * ran, grouped as not yet reviewed. Each line names its proposal id
+ * ran, grouped as not yet reviewed. A hoist's line also names its target
+ * package and what to do on this instance meanwhile. Each line names its proposal id
  * ({@link postId}), so a number maps to an id from the post alone; then the skills catalog budget lines
  * (`skill-review/catalog-budget-render`). Slack mrkdwn (single-asterisk bold,
  * `<url|label>` links). The script builds this, not the model: every
@@ -20,6 +21,7 @@ import type { Reconciled } from './reconcile.js';
 import {
   type Disposition,
   DISPOSITION_LABELS,
+  type Hoist,
   type ValidReport,
 } from './report.js';
 
@@ -59,6 +61,7 @@ interface PostLine {
   kind: string;
   shortDescription: string;
   recommendation: string;
+  hoist?: Hoist;
 }
 
 /** `create` reads as "new"; any other kind is an update. */
@@ -72,6 +75,14 @@ const withPeriod = (s: string): string => {
 
 /** Report prose is shown, never acted on (`<!channel>`, `<@U123>`). */
 const esc = escapeSlack;
+
+/** A hoist's target and meanwhile action, as one sentence each. */
+const hoistText = (hoist: Hoist): string => {
+  const detail = hoist.detail === undefined ? '' : ` (${esc(hoist.detail)})`;
+  const note =
+    hoist.meanwhileNote === undefined ? '' : `: ${esc(hoist.meanwhileNote)}`;
+  return `Hoist to *${hoist.target}*${detail}. Meanwhile: ${withPeriod(`${hoist.meanwhile.toLowerCase()}${note}`)}`;
+};
 
 /**
  * Build the Slack post.
@@ -112,6 +123,7 @@ export function buildReviewPost(
       kind: p.kind,
       shortDescription: entry.shortDescription,
       recommendation: entry.recommendation,
+      ...(entry.hoist === undefined ? {} : { hoist: entry.hoist }),
     });
   }
   for (const p of state.revised) {
@@ -148,8 +160,9 @@ export function buildReviewPost(
     body.push(`*${section}*`);
     for (const line of lines) {
       n += 1;
+      const hoist = line.hoist === undefined ? '' : ` ${hoistText(line.hoist)}`;
       body.push(
-        `${String(n)}. \`${esc(line.skillName)}\` (${kindLabel(line.kind)}, id \`${esc(postId(line.id, ids))}\`): ${withPeriod(esc(line.shortDescription))} ${withPeriod(esc(line.recommendation))}`,
+        `${String(n)}. \`${esc(line.skillName)}\` (${kindLabel(line.kind)}, id \`${esc(postId(line.id, ids))}\`): ${withPeriod(esc(line.shortDescription))}${hoist} ${withPeriod(esc(line.recommendation))}`,
       );
     }
     body.push('');
@@ -173,6 +186,11 @@ export function buildReviewPost(
     ...budgetLines,
     '',
     'Reply with something like "apply all recommendations except #5" to tell me what to do.',
+    ...(bySection.has('Hoist')
+      ? [
+          'For a hoist, applying it means doing its meanwhile action here and opening the hoist on the target package.',
+        ]
+      : []),
   ];
   return lines
     .join('\n')

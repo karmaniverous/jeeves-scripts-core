@@ -44,7 +44,8 @@ describe('buildTask', () => {
       'Apply **Prefer extending an existing skill** below.',
       '## Prefer extending an existing skill',
       '- **Every create:** check the whole inventory (the live skill catalog) for an existing skill that covers the same class of work',
-      'the disposition is **Approve with modifications**, not Reject or decline (the content is kept, as with a hoist), and the recommendation is to fold the draft into that skill, named, as a section or a `references/` file, instead of applying this create as a new skill',
+      'the disposition is **Approve with modifications**, not Reject or decline (the content is kept), and the recommendation is to fold the draft into that skill, named, as a section or a `references/` file, instead of applying this create as a new skill',
+      'When that skill is package-owned, the disposition is **Hoist** to its package instead.',
       'Keep it a separate new skill only when the recommendation states the clear reason one is needed: its trigger phrases are distinct and its work does not overlap',
     ])
       expect(task).toContain(text);
@@ -59,6 +60,41 @@ describe('buildTask', () => {
       expect(task).toContain(text);
   });
 
+  it('sends a hoist to the package whose change would make it wrong, a guide edit by default', () => {
+    for (const text of [
+      'a change to one is a **Hoist** to its package.',
+      '## Hoisting',
+      'Choose the target by asking which change would make the content wrong',
+      '`jeeves general` when it needs only a shell, git and GitHub',
+      '`jeeves-scripts-core guide`. This is the usual target, and usually it is only a guide edit',
+      "`jeeves-scripts-core runnable` (script, guide and thin skill), and only when the draft's procedure already runs on this instance",
+      '- **Decline here** when it can wait, and always when it only changes a package-owned skill',
+      '**Hoist to:** <Hoist only: one of `jeeves general`, `jeeves openclaw`, `jeeves-scripts-core guide`, `jeeves-scripts-core runnable`, `jeeves-runner skill`, `jeeves-watcher skill`, `jeeves-server skill`, `jeeves-meta skill`, `jeeves-tools`, then the file, section or skill>',
+      '**Meanwhile:** <Hoist only: Apply here | Decline here, then why>',
+    ])
+      expect(task).toContain(text);
+  });
+
+  it('asks for a hoist format that validateReport accepts', () => {
+    const template = /````markdown\n([\s\S]*?)````/.exec(task)?.[1] ?? '';
+    const [head = '', section = ''] = template.split(/(?=### <proposal id>)/);
+    const report =
+      head +
+      section
+        .replace('<proposal id>', 'a-1')
+        .replace(/<Approve as is \| [^>]*>/, 'Hoist')
+        .replace('<one line, plain language>', 'Does a thing.')
+        .replace('<one line, stands alone>', 'Hoist it.')
+        .replace(/<Hoist only: one of [^>]*>/, 'jeeves openclaw: a new skill')
+        .replace(/<Hoist only: Apply[^>]*>/, 'Apply here, needed now');
+    expect(validateReport(report, ['a-1']).entries['a-1']?.hoist).toEqual({
+      target: 'jeeves openclaw',
+      detail: 'a new skill',
+      meanwhile: 'Apply here',
+      meanwhileNote: 'needed now',
+    });
+  });
+
   it('asks for a report format that validateReport accepts', () => {
     const template = /````markdown\n([\s\S]*?)````/.exec(task)?.[1] ?? '';
     const [head = '', section = ''] = template.split(/(?=### <proposal id>)/);
@@ -69,7 +105,7 @@ describe('buildTask', () => {
           section
             .replace('<proposal id>', id)
             .replace(
-              /<Approve as is \| Approve with modifications \| Reject or decline \| Not reviewed>/,
+              /<Approve as is \| Approve with modifications \| Hoist \| Reject or decline \| Not reviewed>/,
               'Approve with modifications',
             )
             .replace('<one line, plain language>', 'Does a thing.')
@@ -79,6 +115,7 @@ describe('buildTask', () => {
     expect(validateReport(report, ['a-1', 'b-2']).counts).toEqual({
       'Approve as is': 0,
       'Approve with modifications': 2,
+      Hoist: 0,
       'Reject or decline': 0,
       'Not reviewed': 0,
     });
