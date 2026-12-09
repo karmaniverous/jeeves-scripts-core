@@ -306,6 +306,17 @@ const { reportChannel } = localConfig<typeof configSchema>();
 
 `localConfig` throws when no `configSchema` was loaded.
 
+## Changing core
+
+What goes into `@karmaniverous/jeeves-scripts-core`, and how:
+
+- **Prove it in an instance, then hoist it.** Core holds behaviour any instance may use, and a feature enters core only after it has run on an instance. Build it in the instance's `src/` first; once it works on real data, hoist it.
+- **A hoisted feature is generic and opt-in:** no instance names, ids, hosts, channels, paths or people in its code, docs, tests or manifests. It does nothing until the instance configures it (an unconfigured runnable logs one skip line and exits 0), and its manifests ship disabled.
+- **One-off migrations never ship in core.** A cutover or remediation of one instance's history is a dry-run script in that instance's project archive.
+- **Patching OpenClaw's files is not core's job.** Anything that edits OpenClaw's own files belongs in `jeeves install` / `jeeves update` (the `jeeves` package), not in a runnable.
+- **Neutral fixtures.** Tests and examples use invented names, never a real client, instance or person.
+- **Docs:** TypeDoc runs from the repo root only. Authored docs live in `packages/<pkg>/guides/` and ship with the package: a domain's docs are `guides/<domain>.md`, never `src/<domain>/README.md`.
+
 ## Key files
 
 | File | Purpose |

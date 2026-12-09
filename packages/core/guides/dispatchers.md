@@ -228,7 +228,16 @@ export default defineRunnable({
 });
 ```
 
-`briefingVars` validates the values (every field non-empty, `timeZone` an IANA zone, every directory absolute) and fails the run naming each bad field. `eodDir` and `marketIntelDir` are optional. The morning briefing reads them as `eodSource` / `marketIntelSource`: the directory, or `not enabled` ("this report is off") when unset. The end-of-day and market-intel templates write into their own directory, so running either without it fails the run (`task template needs a value for {{eodDir}}`, or `{{marketIntelDir}}`) instead of writing somewhere made up. Placeholders: `org`, `principal`, `delegates`, `timeZone`, `deliveryChannel`, `briefingDir`, `eodDir`, `marketIntelDir`, `eodSource`, `marketIntelSource` (from `briefingVars`) and `runMode` (from the dispatcher; a `runMode` in `templateVars` wins). The `jeeves-daily-briefings` skill has the setup steps.
+`briefingVars` validates the values (every field non-empty, `timeZone` an IANA zone, every directory absolute) and fails the run naming each bad field. `eodDir` and `marketIntelDir` are optional. The morning briefing reads them as `eodSource` / `marketIntelSource`: the directory, or `not enabled` ("this report is off") when unset. The end-of-day and market-intel templates write into their own directory, so running either without it fails the run (`task template needs a value for {{eodDir}}`, or `{{marketIntelDir}}`) instead of writing somewhere made up. Placeholders: `org`, `principal`, `delegates`, `timeZone`, `deliveryChannel`, `briefingDir`, `eodDir`, `marketIntelDir`, `eodSource`, `marketIntelSource` (from `briefingVars`) and `runMode` (from the dispatcher; a `runMode` in `templateVars` wins).
+
+### Setting up a briefing
+
+1. Per report, a content directory (right silo) with `standing-orders.md` started from [the seed](../task-templates/daily-briefings/standing-orders.seed.md); seed its `.meta/` with `meta_seed` and set `_steer` to [the steer](../task-templates/daily-briefings/meta-steer.md)'s text.
+2. A dispatcher runnable per report in the instance (`taskFileDispatcher` with `template: BRIEFING_TEMPLATES.<report>`, `templateVars: () => briefingVars({...})` with every directory absolute (the end-of-day and market-intel reports need their own `eodDir` / `marketIntelDir`), `dateTimeZone`, and `slack` reads and posts), registered by the instance plugin, with a manifest (or none, for on-demand only); commit and push ([runnables](./runnables.md#instance-runnables-and-overrides)).
+3. Customise only by copying the template to the task-file path; the run log says which source it used.
+4. Test with `--print-task` and `--dry-run`, then enable it. On demand: `run <id>` when the principal asks; run that way (not by the runner), the task says `This run is on-demand` and the report covers everything since the latest one.
+
+Briefings read email and calendars from the pipeline archives (watcher search), not Google directly; see `jeeves-email` and `jeeves-calendar`.
 
 ### One dispatcher, several jobs
 
@@ -372,6 +381,29 @@ The instance config holds the shared settings once, under the runnable's id, and
 ```
 
 `run acme-brief-industry --dry-run` previews one job; the runner runs each on its own schedule, with its own crash label, worker job id and task file. A third brief is a new manifest entry and a `jobs.<id>.config`, no code. The same pattern fits a family of reports whose templates differ: make the template a config field.
+
+## Standing meetings
+
+Two task-file dispatcher jobs for a recurring meeting between known participants: a **notes** job (hourly in business hours on meeting days; finds today's meeting and transcript, writes structured notes, idempotent once today's notes exist) and an **agenda** job (once, early on meeting days; reads the last notes and agenda, reconciles checkboxes, writes the next agenda). Each returns a Slack summary, and both keep one pinned quick-links message current. The framework, the [TASK file anatomy](#task-file-anatomy) and the [Slack contract](#slack-the-job-script-does-it-not-the-worker) (posts, pins, edits) are above; transcripts come from the meetings pipeline ([meetings.md](./meetings.md)).
+
+**How the jobs behave** (what their TASK files say):
+
+- **Workers have no `message` tool.** The job script reads the meeting channel (manual overrides, feedback) and posts, pins and edits for the worker; a TASK file never tells the worker to use it.
+- **A job that DMs someone is a dispatcher too:** a runnable in the instance's `src/<domain>/` using core's worker-slack dispatcher, registered by the plugin with a manifest in `jobs/*.json` and synced with `sync-jobs`. Never a hand-made inline `session` job in the runner: it has no Slack access, and one observed in use failed every run (`response.result.find is not a function`) while its dispatcher-based sibling ran fine.
+- **Detect by participants, not title:** titles change, participants don't. A participant's override in the channel ("that 2pm call was our standup") beats detection.
+- **Stop quietly** when no meeting is on the calendar today or it hasn't finished yet.
+- **Checkbox state wins:** unchecked items under Completed reopen; checked open items move to Completed.
+- **Pinned quick-links:** post and pin it once, record its timestamp; the dispatchers may edit exactly that message.
+- **Time zones:** standing orders record each participant's zone; give times in both, and use the dispatcher's date in the meeting's zone.
+- **Standing orders are append-only** memory beside the notes and agendas.
+
+### Setting up a standing meeting
+
+1. A content directory (in the right silo) with `standing-orders.md` (participants, zones, channel rules); seed `.meta/` with `meta_seed`.
+2. TASK files for both jobs, following the [TASK file anatomy](#task-file-anatomy).
+3. The quick-links message: post, pin, record its timestamp.
+4. Two dispatcher runnables in the instance (`defineRunnable` calling core's `dispatchTaskFile`, with `silo` and `taskFile`), registered by the instance plugin with manifests in `jobs/*.json`, Slack reads of the channel and posts allowed to edit the quick-links message; commit and push ([runnables](./runnables.md#instance-runnables-and-overrides)).
+5. Register both with the runner, running the launcher (`run <id>`), in the meeting's time zone; test with the no-post mode before enabling.
 
 ## TASK File Anatomy
 
