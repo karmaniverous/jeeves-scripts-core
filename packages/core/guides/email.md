@@ -186,6 +186,8 @@ The address parser and the DKIM check are pure, and exported from the package ro
   - an OAuth client at `GOG_CLIENT_PATH` (`<GOG_CONFIG_DIR>/credentials.json`) plus per-account tokens; or
   - service-account mailboxes (domain-wide delegation) registered by gog at `<GOG_CONFIG_DIR>/data/sa-<base64(email)>.json` (padding stripped; checked first, then the `<GOG_CONFIG_DIR>` root for older gog builds without `data/`). jeeves-tools deploy writes the key to `<GOG_CONFIG_DIR>/service-account.json`.
 
+  `gog auth list` shows each registered account and its auth mode: `oauth` (personal accounts, interactive consent), `service_account` (Workspace, domain-wide delegation, one registration per mailbox), or both.
+
   Detection lives in one place, `lib/gog-credentials.ts`. If gog accounts are configured but neither credential type exists, `poll`, `download`, `drain-updates` and `backfill-historical` **fail** (non-zero exit, clear message) instead of skipping; `drain-updates` fails even when `reportOnly` is set. With no gog accounts configured they skip quietly. For `download` and `drain-updates`, "gog accounts" means `getGmailAccounts()`: polled accounts without an `imap` block plus `emailConfig.backfill.accounts`, so items queued by a backfill-only account are still consumed.
 
 - **Report-only**: `emailConfig.reportOnly: true` (every account) or `accounts[].reportOnly: true` (one account) ingests mail but writes nothing back to that mailbox. See [Report-only](#report-only).

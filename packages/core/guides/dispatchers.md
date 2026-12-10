@@ -386,7 +386,7 @@ The instance config holds the shared settings once, under the runnable's id, and
 
 Two task-file dispatcher jobs for a recurring meeting between known participants: a **notes** job (hourly in business hours on meeting days; finds today's meeting and transcript, writes structured notes, idempotent once today's notes exist) and an **agenda** job (once, early on meeting days; reads the last notes and agenda, reconciles checkboxes, writes the next agenda). Each returns a Slack summary, and both keep one pinned quick-links message current. The framework, the [TASK file anatomy](#task-file-anatomy) and the [Slack contract](#slack-the-job-script-does-it-not-the-worker) (posts, pins, edits) are above; transcripts come from the meetings pipeline ([meetings.md](./meetings.md)).
 
-**How the jobs behave** (what their TASK files say):
+**How the jobs behave** (rules the instance's TASK files must state; core ships no standing-meeting TASK files):
 
 - **Workers have no `message` tool.** The job script reads the meeting channel (manual overrides, feedback) and posts, pins and edits for the worker; a TASK file never tells the worker to use it.
 - **A job that DMs someone is a dispatcher too:** a runnable in the instance's `src/<domain>/` using core's worker-slack dispatcher, registered by the plugin with a manifest in `jobs/*.json` and synced with `sync-jobs`. Never a hand-made inline `session` job in the runner: it has no Slack access, and one observed in use failed every run (`response.result.find is not a function`) while its dispatcher-based sibling ran fine.
@@ -394,7 +394,7 @@ Two task-file dispatcher jobs for a recurring meeting between known participants
 - **Stop quietly** when no meeting is on the calendar today or it hasn't finished yet.
 - **Checkbox state wins:** unchecked items under Completed reopen; checked open items move to Completed.
 - **Pinned quick-links:** post and pin it once, record its timestamp; the dispatchers may edit exactly that message.
-- **Time zones:** standing orders record each participant's zone; give times in both, and use the dispatcher's date in the meeting's zone.
+- **Time zones:** standing orders record each participant's zone; give times in every participant's zone, and use the dispatcher's date in the meeting's zone.
 - **Standing orders are append-only** memory beside the notes and agendas.
 
 ### Setting up a standing meeting
