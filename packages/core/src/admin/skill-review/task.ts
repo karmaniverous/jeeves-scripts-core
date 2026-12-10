@@ -70,7 +70,7 @@ ${ids}
 3. Decide a **disposition**, exactly one of: ${dispositions}.
    - **Approve as is**: apply it unchanged. Its content belongs on this instance only.
    - **Approve with modifications**: apply it, but say exactly what to change in the recommendation. Its content belongs on this instance only.
-   - **Hoist**: its content is instance-independent, or it corrects or extends a package-owned skill or guide, so it belongs in a shared package (**Hoisting** below). Add the \`**Hoist to:**\` and \`**Meanwhile:**\` lines, and say in the recommendation exactly what to write where and what to generalize (host paths, ids, people, instance names).
+   - **Hoist**: its content is instance-independent, or it corrects or extends a Jeeves package's skill or guide, so it belongs in that package (**Hoisting** below). Add the \`**Hoist to:**\` and \`**Meanwhile:**\` lines, and say in the recommendation exactly what to write where and what to generalize (host paths, ids, people, instance names).
    - **Reject or decline**: say why in the recommendation: duplicate (of what), one-off record (belongs in memory or files), superseded (by what), wrong home (where it belongs), or another concrete reason.
    - **Not reviewed**: you ran out of room to judge it this run; say so in the recommendation.
 4. Write a one-line **recommendation**: exactly what the operator should do next. This is the line that goes to Slack next to the short description, so make it stand on its own.
@@ -78,7 +78,7 @@ ${ids}
 
 ## Prefer extending an existing skill
 
-- **Every create:** check the whole inventory (the live skill catalog) for an existing skill that covers the same class of work, judged by subject and description, not just name. If one exists, the disposition is **Approve with modifications**, not Reject or decline (the content is kept), and the recommendation is to fold the draft into that skill, named, as a section or a \`references/\` file, instead of applying this create as a new skill. When that skill is package-owned, the disposition is **Hoist** to its package instead. Keep it a separate new skill only when the recommendation states the clear reason one is needed: its trigger phrases are distinct and its work does not overlap the existing skill's.
+- **Every create:** check the whole inventory (the live skill catalog) for an existing skill that covers the same class of work, judged by subject and description, not just name. If one exists, the disposition is **Approve with modifications**, not Reject or decline (the content is kept), and the recommendation is to fold the draft into that skill, named, as a section or a \`references/\` file, instead of applying this create as a new skill. When a Jeeves package owns that skill, the disposition is **Hoist** to its package instead; when another package owns it (Origins above), keep the draft as a separate Workshop skill with its own name. Keep it a separate new skill only when the recommendation states the clear reason one is needed: its trigger phrases are distinct and its work does not overlap the existing skill's.
 - **Every update** (and any create): if the draft's SKILL.md is over ${skillMaxChars} chars (the index says so for each proposal), flag **skill too large** and recommend moving whole sections into \`references/\` files the skill links to.
 
 ## Hoisting
