@@ -62,7 +62,8 @@ describe('buildTask', () => {
 
   it('sends a hoist to the package whose change would make it wrong, a guide edit by default', () => {
     for (const text of [
-      'a change to one is a **Hoist** to its package.',
+      "A change to a Jeeves package's skill (`jeeves`, `jeeves-tools`, `jeeves-scripts-core`, or the `plugin` skills `jeeves-runner`, `jeeves-watcher`, `jeeves-server` and `jeeves-meta`) is a **Hoist** to that package.",
+      "Any other package's skill (`openclaw-bundled`, or another vendor's `plugin` skill) has no hoist target: recommend keeping the change as a separate Workshop skill with its own name that builds on it",
       '## Hoisting',
       'Choose the target by asking which change would make the content wrong',
       '`jeeves general` when it needs only a shell, git and GitHub',
