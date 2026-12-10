@@ -162,13 +162,14 @@ const INSTANCE_PATHS = [
  * use it, operator rules and pointers.
  */
 const BEHAVIOUR_HEADINGS =
-  /^#{2,6}\s+(data flow|archive structure|entity file format|directory structure|key files|scripts|runner jobs|architecture|output format|api client|setting (?:one|it) up|setup|token requirements|sections and items|statuses|core package rules)\b/im;
+  /^#{2,6}\s+(data flow|archive structure|entity file format|directory structure|key files|scripts|runner jobs|architecture|output format|api client|setting (?:(?:one|it) )?up|setup|token requirements|sections and items|statuses|core package rules)\b/im;
 
 describe('shipped skills', () => {
   it.each([
     '## Data Flow',
     '### Setting one up',
     '## Setting it up',
+    '## Setting up a mailbox',
     '## Setup',
     '## Token requirements',
     '## Sections and items',
