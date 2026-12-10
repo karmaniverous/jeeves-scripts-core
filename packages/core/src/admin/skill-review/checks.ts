@@ -116,3 +116,29 @@ export function checkProposal(
       .map((a) => a.path),
   };
 }
+
+/**
+ * For each proposal whose skill name a package also ships (any inventory
+ * origin but `workshop` and `local`), that package's origin: applying a
+ * Workshop skill of that name would hide the packaged one, which ranks
+ * below Workshop skills.
+ *
+ * @param proposals - The pending proposals.
+ * @param inventory - The skill inventory.
+ * @returns Proposal id to the shipping package's origin.
+ */
+export function packagedOrigins(
+  proposals: readonly PendingProposal[],
+  inventory: readonly InventorySkill[],
+): Map<string, string> {
+  const shipped = new Map<string, string>();
+  for (const s of inventory)
+    if (s.origin !== 'workshop' && s.origin !== 'local' && !shipped.has(s.name))
+      shipped.set(s.name, s.origin);
+  const owners = new Map<string, string>();
+  for (const p of proposals) {
+    const origin = shipped.get(p.skillName);
+    if (origin !== undefined) owners.set(p.id, origin);
+  }
+  return owners;
+}

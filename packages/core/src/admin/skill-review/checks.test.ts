@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   checkProposal,
   DESCRIPTION_MAX_CHARS,
+  packagedOrigins,
   SKILL_MAX_CHARS,
 } from './checks.js';
 import type { InventorySkill } from './inventory.js';
@@ -217,5 +218,23 @@ describe('checkProposal', () => {
     const p = proposal({ skillKey: 'k' });
     const sameKey = proposal({ id: 'p2', skillName: 'other', skillKey: 'k' });
     expect(checkProposal(p, [p, sameKey], []).duplicateDrafts).toEqual(['p2']);
+  });
+});
+
+describe('packagedOrigins', () => {
+  it('maps a proposal to the package that ships a skill of its name', () => {
+    const shipped = proposal({ id: 'p1', skillName: 'alpha' });
+    const own = proposal({ id: 'p2', skillName: 'beta' });
+    const local = proposal({ id: 'p3', skillName: 'gamma' });
+    const owners = packagedOrigins(
+      [shipped, own, local],
+      [
+        skill({ name: 'alpha', origin: 'workshop' }),
+        skill({ name: 'alpha', origin: 'jeeves-scripts-core' }),
+        skill({ name: 'beta', origin: 'workshop' }),
+        skill({ name: 'gamma', origin: 'local' }),
+      ],
+    );
+    expect([...owners]).toEqual([['p1', 'jeeves-scripts-core']]);
   });
 });

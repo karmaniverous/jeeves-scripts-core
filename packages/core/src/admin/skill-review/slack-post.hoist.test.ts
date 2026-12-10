@@ -84,6 +84,26 @@ describe('buildReviewPost: hoists', () => {
     );
   });
 
+  it('warns on Apply here for a skill a package ships, and only then', () => {
+    const packaged = new Map([
+      ['h-6', 'jeeves'],
+      ['h-5', 'jeeves-scripts-core'],
+    ]);
+    const warned = buildReviewPost(
+      REPORT,
+      state,
+      '<https://x.example|report>',
+      [],
+      packaged,
+    );
+    expect(warned).toContain(
+      'Meanwhile: apply here. ⚠ jeeves ships a skill of this name: a Workshop copy would hide it, so decline it here. Generalize the channel names.',
+    );
+    // h-5 is Decline here: no warning even though a package ships it.
+    expect(warned.match(/⚠/g)).toHaveLength(1);
+    expect(post).not.toContain('⚠');
+  });
+
   it('says what applying a hoist means', () => {
     expect(post).toContain(
       'For a hoist, applying it means doing its meanwhile action here and opening the hoist on the target package.',

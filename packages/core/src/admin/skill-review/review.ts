@@ -45,7 +45,7 @@ import {
   type BudgetResult,
   budgetSlackLines,
 } from './catalog-budget-render.js';
-import { checkProposal } from './checks.js';
+import { checkProposal, packagedOrigins } from './checks.js';
 import type { InventorySkill } from './inventory.js';
 import { LIST_LIMIT, type PendingProposal } from './proposals.js';
 import { reconcile } from './reconcile.js';
@@ -251,7 +251,13 @@ export async function reviewWorkshop(
     );
   }
   const state = reconcile(proposals, nowPending, LIST_LIMIT);
-  const post = buildReviewPost(validated, state, link, budgetLines);
+  const post = buildReviewPost(
+    validated,
+    state,
+    link,
+    budgetLines,
+    packagedOrigins(proposals, inventory),
+  );
   await deps.postToSlack(settings.reportChannel, post, settings.reportAccount);
 
   const { counts } = validated;
