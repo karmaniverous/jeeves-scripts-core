@@ -72,6 +72,7 @@ describe('buildTask', () => {
       '- **Decline here** when it can wait, and always when it only changes a package-owned skill',
       '**Hoist to:** <Hoist only: one of `jeeves general`, `jeeves openclaw`, `jeeves-scripts-core guide`, `jeeves-scripts-core runnable`, `jeeves-runner skill`, `jeeves-watcher skill`, `jeeves-server skill`, `jeeves-meta skill`, `jeeves-tools`, then the file, section or skill>',
       '**Meanwhile:** <Hoist only: Apply here | Decline here, then why>',
+      "so write these three lines, and a Hoist's `Hoist to:` and `Meanwhile:` lines, as if they will be read verbatim in Slack.",
     ])
       expect(task).toContain(text);
   });

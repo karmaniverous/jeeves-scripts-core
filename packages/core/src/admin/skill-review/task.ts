@@ -128,6 +128,6 @@ Write the whole report, in Markdown, to \`${input.reportFile}\` (overwrite it if
 **Flags:** <revert risk, description too long, child_process, duplicate drafts, skill too large; or "none">
 \`\`\`\`
 
-One \`### <proposal id>\` section per proposal above, headed with the exact id, each with \`**Disposition:**\`, \`**Short description:**\` and \`**Recommendation:**\` lines, and for a Hoist also \`**Hoist to:**\` and \`**Meanwhile:**\` (leave both out for any other disposition). The job fails if a section or any required line is missing. The report is delivered to \`${input.deliveredReport}\`; the script posts the Slack summary from it, so write these three lines as if they will be read verbatim in Slack.`;
+One \`### <proposal id>\` section per proposal above, headed with the exact id, each with \`**Disposition:**\`, \`**Short description:**\` and \`**Recommendation:**\` lines, and for a Hoist also \`**Hoist to:**\` and \`**Meanwhile:**\` (leave both out for any other disposition). The job fails if a section or any required line is missing. The report is delivered to \`${input.deliveredReport}\`; the script posts the Slack summary from it, so write these three lines, and a Hoist's \`Hoist to:\` and \`Meanwhile:\` lines, as if they will be read verbatim in Slack.`;
   return withDateContext(task, input.now, input.timeZone);
 }

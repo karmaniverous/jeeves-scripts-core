@@ -85,7 +85,7 @@ const esc = escapeSlack;
 const hoistText = (hoist: Hoist, packagedBy?: string): string => {
   const detail = hoist.detail === undefined ? '' : ` (${esc(hoist.detail)})`;
   const note =
-    hoist.meanwhileNote === undefined ? '' : `: ${esc(hoist.meanwhileNote)}`;
+    hoist.meanwhileNote === undefined ? '' : ` — ${esc(hoist.meanwhileNote)}`;
   const text = `Hoist to *${hoist.target}*${detail}. Meanwhile: ${withPeriod(`${hoist.meanwhile.toLowerCase()}${note}`)}`;
   return hoist.meanwhile === 'Apply here' && packagedBy !== undefined
     ? `${text} ⚠ ${esc(packagedBy)} ships a skill of this name: a Workshop copy would hide it, so decline it here.`
