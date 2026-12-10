@@ -119,9 +119,9 @@ export function checkProposal(
 
 /**
  * For each proposal whose skill name a package also ships (any inventory
- * origin but `workshop` and `local`), that package's origin: applying a
- * Workshop skill of that name would hide the packaged one, which ranks
- * below Workshop skills.
+ * origin but `workshop` and `local`), that package's origin (one of them,
+ * when several ship the name): applying a Workshop skill of that name would
+ * hide the packaged one, which ranks below Workshop skills.
  *
  * @param proposals - The pending proposals.
  * @param inventory - The skill inventory.
@@ -133,7 +133,7 @@ export function packagedOrigins(
 ): Map<string, string> {
   const shipped = new Map<string, string>();
   for (const s of inventory)
-    if (s.origin !== 'workshop' && s.origin !== 'local' && !shipped.has(s.name))
+    if (s.origin !== 'workshop' && s.origin !== 'local')
       shipped.set(s.name, s.origin);
   const owners = new Map<string, string>();
   for (const p of proposals) {
