@@ -104,6 +104,20 @@ describe('buildReviewPost: hoists', () => {
     expect(post).not.toContain('⚠');
   });
 
+  it('names a non-Jeeves owner in the warning', () => {
+    expect(
+      buildReviewPost(
+        REPORT,
+        state,
+        '<https://x.example|report>',
+        [],
+        new Map([['h-6', 'an OpenClaw plugin']]),
+      ),
+    ).toContain(
+      '⚠ an OpenClaw plugin ships a skill of this name: a Workshop copy would hide it, so decline it here.',
+    );
+  });
+
   it('says what applying a hoist means', () => {
     expect(post).toContain(
       'For a hoist, applying it means doing its meanwhile action here and opening the hoist on the target package.',

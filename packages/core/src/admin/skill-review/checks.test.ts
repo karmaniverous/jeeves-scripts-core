@@ -238,17 +238,27 @@ describe('packagedOrigins', () => {
     expect([...owners]).toEqual([['p1', 'jeeves-scripts-core']]);
   });
 
-  it("names a plugin skill's owner as an OpenClaw plugin, not the bare origin", () => {
+  it.each([
+    [
+      'plugin',
+      '/home/u/.openclaw/plugin-skills/alpha/SKILL.md',
+      'an OpenClaw plugin',
+    ],
+    [
+      'openclaw-bundled',
+      '/x/node_modules/openclaw/skills/alpha/SKILL.md',
+      'OpenClaw',
+    ],
+    [
+      'jeeves-tools',
+      '/x/node_modules/@karmaniverous/jeeves-tools/skills/alpha/SKILL.md',
+      'jeeves-tools',
+    ],
+  ] as const)('names a %s owner as %s', (origin, file, owner) => {
     const owners = packagedOrigins(
       [proposal({ id: 'p1', skillName: 'alpha' })],
-      [
-        skill({
-          name: 'alpha',
-          origin: 'plugin',
-          file: '/home/u/.openclaw/plugin-skills/alpha/SKILL.md',
-        }),
-      ],
+      [skill({ name: 'alpha', origin, file })],
     );
-    expect([...owners]).toEqual([['p1', 'an OpenClaw plugin']]);
+    expect([...owners]).toEqual([['p1', owner]]);
   });
 });
