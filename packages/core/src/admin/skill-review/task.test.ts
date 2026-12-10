@@ -44,10 +44,10 @@ describe('buildTask', () => {
       'Apply **Prefer extending an existing skill** below.',
       '## Prefer extending an existing skill',
       '- **Every create:** check the whole inventory (the live skill catalog) for an existing skill that covers the same class of work',
-      'the disposition is **Approve with modifications**, not Reject or decline (the content is kept), and the recommendation is to fold the draft into that skill, named, as a section or a `references/` file, instead of applying this create as a new skill',
-      'When a Jeeves package owns that skill, the disposition is **Hoist** to its package instead; when another package owns it, there is no hoist target: follow the Origins rule above (a separately named Workshop skill that builds on it, or **Reject or decline**).',
+      'If one exists and this instance owns it (`workshop` or `local`), the disposition is **Approve with modifications**, not Reject or decline (the content is kept), and the recommendation is to fold the draft into that skill, named, as a section or a `references/` file, instead of applying this create as a new skill',
+      'When a Jeeves package owns that skill, the disposition is **Hoist** to its package instead. When another package owns it, there is no hoist target: follow the Origins rule above (a separately named Workshop skill that builds on it, or **Reject or decline**).',
       "or it corrects or extends a Jeeves package's skill or guide, so it belongs in that package",
-      'Keep it a separate new skill only when the recommendation states the clear reason one is needed: its trigger phrases are distinct and its work does not overlap',
+      'instead of applying this create as a new skill; keep it a separate new skill only when the recommendation states the clear reason one is needed: its trigger phrases are distinct and its work does not overlap',
     ])
       expect(task).toContain(text);
   });
