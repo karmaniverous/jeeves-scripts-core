@@ -211,7 +211,7 @@ describe('validateReport', () => {
       ).toEqual({ target: 'jeeves general', meanwhile: 'Apply here' });
     });
 
-    it('matches the longest target, never a target inside a longer word', () => {
+    it('matches a whole-word target, never one inside a longer word', () => {
       expect(
         validateReport(
           hoist(
@@ -227,6 +227,37 @@ describe('validateReport', () => {
         ),
       ).toThrow('h-1: no "**Hoist to:** jeeves general|');
     });
+
+    it.each([
+      [
+        'a bolded target',
+        '**jeeves general**: a new skill',
+        'jeeves general',
+        'a new skill',
+      ],
+      [
+        'a plural target',
+        'jeeves-scripts-core guides/email.md',
+        'jeeves-scripts-core guide',
+        'email.md',
+      ],
+      [
+        'a plural before a colon',
+        'jeeves-runner skills: jobs',
+        'jeeves-runner skill',
+        'jobs',
+      ],
+    ])(
+      'accepts %s, as a worker is likely to write it',
+      (_case, line, target, detail) => {
+        expect(
+          validateReport(
+            hoist(`**Hoist to:** ${line}\n\n**Meanwhile:** Decline here`),
+            ['h-1'],
+          ).entries['h-1']?.hoist,
+        ).toEqual({ target, detail, meanwhile: 'Decline here' });
+      },
+    );
 
     it('requires the Meanwhile line even with a valid target', () => {
       expect(() =>

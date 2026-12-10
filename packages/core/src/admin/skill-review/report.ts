@@ -121,8 +121,10 @@ const fieldOf = (section: string, label: string): string | undefined => {
 };
 
 /**
- * The label a value starts with as a whole word (case-insensitive), and
- * the rest of the value with leading punctuation trimmed. No label may
+ * The label a value starts with as a whole word (case-insensitive; the
+ * value may be bolded, and the label's last word may be plural, as in
+ * `jeeves-scripts-core guides/email.md`), and the rest of the value with
+ * leading punctuation trimmed. No label may
  * start another at a word boundary, so at most one matches (a test guards
  * {@link HOIST_TARGETS}).
  */
@@ -130,16 +132,20 @@ const leading = <T extends string>(
   value: string,
   labels: readonly T[],
 ): { label: T; rest?: string } | undefined => {
-  const lower = value.toLowerCase();
-  const label = labels.find(
-    (l) =>
-      lower.startsWith(l.toLowerCase()) &&
-      !/[\p{L}\p{N}-]/u.test(value.charAt(l.length)),
-  );
+  // A worker may bold the label (`**jeeves general**: x`).
+  const text = value.replace(/^(\*{1,2})([^*]+)\1/, '$2');
+  const lower = text.toLowerCase();
+  /** Where `l` ends in `text`, allowing a plural `s`; -1 if it isn't there. */
+  const endOf = (l: string): number => {
+    if (!lower.startsWith(l.toLowerCase())) return -1;
+    const end = lower.charAt(l.length) === 's' ? l.length + 1 : l.length;
+    return /[\p{L}\p{N}-]/u.test(text.charAt(end)) ? -1 : end;
+  };
+  const label = labels.find((l) => endOf(l) >= 0);
   if (label === undefined) return undefined;
-  const rest = value
-    .slice(label.length)
-    .replace(/^[\s:;,.—–-]+/, '')
+  const rest = text
+    .slice(endOf(label))
+    .replace(/^[\s:;,./—–-]+/, '')
     .trim();
   return rest === '' ? { label } : { label, rest };
 };
