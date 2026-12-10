@@ -36,7 +36,7 @@ export const PROTOTYPE_OUTPUTS: Record<string, PrototypeOutput> = {
     ],
     lines: [
       'admin/review-skill-proposals: 4 pending proposal(s), 0 skill(s); snapshot <root>/runs/<run>',
-      'admin/review-skill-proposals: report <root>/out/2026-10-20.md: 1 approve as is, 1 approve with modifications, 1 reject, 1 not yet reviewed, 0 decided since; Slack post sent',
+      'admin/review-skill-proposals: report <root>/out/2026-10-20.md: 1 approve as is, 1 approve with modifications, 0 hoist, 1 reject, 1 not yet reviewed, 0 decided since; Slack post sent',
     ],
     dispatched: [{ dryRun: false, printTask: false }],
   },
@@ -49,7 +49,7 @@ export const PROTOTYPE_OUTPUTS: Record<string, PrototypeOutput> = {
     ],
     lines: [
       'admin/review-skill-proposals: 3 pending proposal(s), 0 skill(s); snapshot <root>/runs/<run>',
-      'admin/review-skill-proposals: report <root>/out/2026-10-20.md: 1 approve as is, 1 approve with modifications, 1 reject, 2 not yet reviewed, 1 decided since; Slack post sent',
+      'admin/review-skill-proposals: report <root>/out/2026-10-20.md: 1 approve as is, 1 approve with modifications, 0 hoist, 1 reject, 2 not yet reviewed, 1 decided since; Slack post sent',
     ],
     dispatched: [{ dryRun: false, printTask: false }],
   },
@@ -64,7 +64,7 @@ export const PROTOTYPE_OUTPUTS: Record<string, PrototypeOutput> = {
       'admin/review-skill-proposals: 2 pending proposal(s), 0 skill(s); snapshot <root>/runs/<run>',
       '[warn] admin/review-skill-proposals: skills catalog budget unavailable: gateway closed',
       "[warn] admin/review-skill-proposals: couldn't re-check the Workshop before posting; posting the review's snapshot: gateway down",
-      'admin/review-skill-proposals: report <root>/out/2026-10-20.md: 1 approve as is, 1 approve with modifications, 0 reject, 0 not yet reviewed, 0 decided since; Slack post sent',
+      'admin/review-skill-proposals: report <root>/out/2026-10-20.md: 1 approve as is, 1 approve with modifications, 0 hoist, 0 reject, 0 not yet reviewed, 0 decided since; Slack post sent',
     ],
     dispatched: [{ dryRun: false, printTask: false }],
   },

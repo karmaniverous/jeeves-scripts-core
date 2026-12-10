@@ -38,6 +38,7 @@ const REPORT: ValidReport = {
   counts: {
     'Approve as is': 1,
     'Approve with modifications': 1,
+    Hoist: 0,
     'Reject or decline': 1,
     'Not reviewed': 1,
   },
@@ -276,6 +277,7 @@ describe('buildReviewPost', () => {
       counts: {
         'Approve as is': 1,
         'Approve with modifications': 0,
+        Hoist: 0,
         'Reject or decline': 0,
         'Not reviewed': 0,
       },
@@ -289,5 +291,7 @@ describe('buildReviewPost', () => {
     expect(post).not.toContain('*Approve with modifications*');
     expect(post).not.toContain('*Reject or decline*');
     expect(post).not.toContain('*Not yet reviewed*');
+    expect(post).not.toContain('*Hoist*');
+    expect(post).not.toContain('For a hoist');
   });
 });

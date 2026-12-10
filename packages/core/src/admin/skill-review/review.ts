@@ -45,7 +45,7 @@ import {
   type BudgetResult,
   budgetSlackLines,
 } from './catalog-budget-render.js';
-import { checkProposal } from './checks.js';
+import { checkProposal, packagedOrigins } from './checks.js';
 import type { InventorySkill } from './inventory.js';
 import { LIST_LIMIT, type PendingProposal } from './proposals.js';
 import { reconcile } from './reconcile.js';
@@ -251,12 +251,18 @@ export async function reviewWorkshop(
     );
   }
   const state = reconcile(proposals, nowPending, LIST_LIMIT);
-  const post = buildReviewPost(validated, state, link, budgetLines);
+  const post = buildReviewPost(
+    validated,
+    state,
+    link,
+    budgetLines,
+    packagedOrigins(proposals, inventory),
+  );
   await deps.postToSlack(settings.reportChannel, post, settings.reportAccount);
 
   const { counts } = validated;
   deps.log(
-    `${SCRIPT_NAME}: report ${file}: ${String(counts['Approve as is'])} approve as is, ${String(counts['Approve with modifications'])} approve with modifications, ${String(counts['Reject or decline'])} reject, ${String(counts['Not reviewed'] + state.revised.length + state.added.length)} not yet reviewed, ${String(state.decided)} decided since; Slack post sent`,
+    `${SCRIPT_NAME}: report ${file}: ${String(counts['Approve as is'])} approve as is, ${String(counts['Approve with modifications'])} approve with modifications, ${String(counts.Hoist)} hoist, ${String(counts['Reject or decline'])} reject, ${String(counts['Not reviewed'] + state.revised.length + state.added.length)} not yet reviewed, ${String(state.decided)} decided since; Slack post sent`,
   );
   return 'delivered';
 }

@@ -6,7 +6,8 @@
  * then every reviewed proposal in one numbered list grouped by
  * disposition (continuous numbers, so the operator can reply "apply all
  * recommendations except #5"), and proposals discovered after the review
- * ran, grouped as not yet reviewed. Each line names its proposal id
+ * ran, grouped as not yet reviewed. A hoist's line also names its target
+ * package and what to do on this instance meanwhile. Each line names its proposal id
  * ({@link postId}), so a number maps to an id from the post alone; then the skills catalog budget lines
  * (`skill-review/catalog-budget-render`). Slack mrkdwn (single-asterisk bold,
  * `<url|label>` links). The script builds this, not the model: every
@@ -20,6 +21,7 @@ import type { Reconciled } from './reconcile.js';
 import {
   type Disposition,
   DISPOSITION_LABELS,
+  type Hoist,
   type ValidReport,
 } from './report.js';
 
@@ -59,6 +61,9 @@ interface PostLine {
   kind: string;
   shortDescription: string;
   recommendation: string;
+  hoist?: Hoist;
+  /** The package that ships a skill of this name, if any. */
+  packagedBy?: string;
 }
 
 /** `create` reads as "new"; any other kind is an update. */
@@ -74,6 +79,20 @@ const withPeriod = (s: string): string => {
 const esc = escapeSlack;
 
 /**
+ * A hoist's target and meanwhile action, as one sentence each, plus a
+ * warning when it says Apply here for a skill a package ships.
+ */
+const hoistText = (hoist: Hoist, packagedBy?: string): string => {
+  const detail = hoist.detail === undefined ? '' : ` (${esc(hoist.detail)})`;
+  const note =
+    hoist.meanwhileNote === undefined ? '' : ` — ${esc(hoist.meanwhileNote)}`;
+  const text = `Hoist to *${hoist.target}*${detail}. Meanwhile: ${withPeriod(`${hoist.meanwhile.toLowerCase()}${note}`)}`;
+  return hoist.meanwhile === 'Apply here' && packagedBy !== undefined
+    ? `${text} ⚠ ${esc(packagedBy)} ships a skill of this name: a Workshop copy would hide it, so decline it here.`
+    : text;
+};
+
+/**
  * Build the Slack post.
  *
  * @param report - The validated report (disposition, short description,
@@ -82,6 +101,9 @@ const esc = escapeSlack;
  *   posting time (`skill-review/reconcile`).
  * @param reportLink - The report's Slack mrkdwn link (`lib/server-link`).
  * @param budgetLines - The skills catalog budget, Slack mrkdwn lines.
+ * @param packaged - Proposal id to the package that ships a skill of the
+ *   same name (`checks.packagedOrigins`): a hoist marked Apply here for one
+ *   gets a warning.
  * @returns The post text.
  * @throws Error when the report has no entry for a reviewed proposal
  *   (validation guarantees one, so this is a broken invariant).
@@ -91,6 +113,7 @@ export function buildReviewPost(
   state: Reconciled,
   reportLink: string,
   budgetLines: readonly string[],
+  packaged: ReadonlyMap<string, string> = new Map(),
 ): string {
   const bySection = new Map<string, PostLine[]>();
   const push = (section: string, line: PostLine): void => {
@@ -112,6 +135,8 @@ export function buildReviewPost(
       kind: p.kind,
       shortDescription: entry.shortDescription,
       recommendation: entry.recommendation,
+      ...(entry.hoist === undefined ? {} : { hoist: entry.hoist }),
+      ...(packaged.has(p.id) ? { packagedBy: packaged.get(p.id) } : {}),
     });
   }
   for (const p of state.revised) {
@@ -148,8 +173,12 @@ export function buildReviewPost(
     body.push(`*${section}*`);
     for (const line of lines) {
       n += 1;
+      const hoist =
+        line.hoist === undefined
+          ? ''
+          : ` ${hoistText(line.hoist, line.packagedBy)}`;
       body.push(
-        `${String(n)}. \`${esc(line.skillName)}\` (${kindLabel(line.kind)}, id \`${esc(postId(line.id, ids))}\`): ${withPeriod(esc(line.shortDescription))} ${withPeriod(esc(line.recommendation))}`,
+        `${String(n)}. \`${esc(line.skillName)}\` (${kindLabel(line.kind)}, id \`${esc(postId(line.id, ids))}\`): ${withPeriod(esc(line.shortDescription))}${hoist} ${withPeriod(esc(line.recommendation))}`,
       );
     }
     body.push('');
@@ -173,6 +202,11 @@ export function buildReviewPost(
     ...budgetLines,
     '',
     'Reply with something like "apply all recommendations except #5" to tell me what to do.',
+    ...(bySection.has('Hoist')
+      ? [
+          'For a hoist, applying it means doing its meanwhile action here and opening the hoist on the target package.',
+        ]
+      : []),
   ];
   return lines
     .join('\n')

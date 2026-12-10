@@ -84,6 +84,7 @@ describe('validateReport', () => {
       counts: {
         'Approve as is': 1,
         'Approve with modifications': 1,
+        Hoist: 0,
         'Reject or decline': 1,
         'Not reviewed': 1,
       },
@@ -94,14 +95,14 @@ describe('validateReport', () => {
     const report =
       '### a-1\n\nNo disposition.\n\n### b-2\n\n**Disposition:** Approve as is\n\n**Short description:** x\n\n**Recommendation:** y\n';
     expect(() => validateReport(report, ['a-1', 'b-2'])).toThrow(
-      'a-1: no "**Disposition:** Approve as is|Approve with modifications|Reject or decline|Not reviewed" line',
+      'a-1: no "**Disposition:** Approve as is|Approve with modifications|Hoist|Reject or decline|Not reviewed" line',
     );
   });
 
   it('lists every problem', () => {
     const report = '### a-1\n\n**Disposition:** Maybe\n';
     expect(() => validateReport(report, ['a-1', 'x'])).toThrow(
-      'Invalid review report: a-1: no "**Disposition:** Approve as is|Approve with modifications|Reject or decline|Not reviewed" line; a-1: no "**Short description:**" line; a-1: no "**Recommendation:**" line; no "### x" section',
+      'Invalid review report: a-1: no "**Disposition:** Approve as is|Approve with modifications|Hoist|Reject or decline|Not reviewed" line; a-1: no "**Short description:**" line; a-1: no "**Recommendation:**" line; no "### x" section',
     );
   });
 
@@ -119,7 +120,7 @@ describe('validateReport', () => {
     [
       'disposition (an unknown label) and short description',
       '**Disposition:** Maybe\n\n**Recommendation:** y\n',
-      'a-1: no "**Disposition:** Approve as is|Approve with modifications|Reject or decline|Not reviewed" line; a-1: no "**Short description:**" line',
+      'a-1: no "**Disposition:** Approve as is|Approve with modifications|Hoist|Reject or decline|Not reviewed" line; a-1: no "**Short description:**" line',
     ],
   ])('reports every missing field together: %s', (_case, body, problems) => {
     expect(() => validateReport(`### a-1\n\n${body}`, ['a-1'])).toThrow(

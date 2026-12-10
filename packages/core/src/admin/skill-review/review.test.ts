@@ -99,8 +99,36 @@ describe('reviewWorkshop', () => {
       '*Skills catalog budget:* 17,100 / 18,000 chars (95.0%), full format; 900 chars (5.0%) to spare.',
     );
     expect(lines.at(-1)).toBe(
-      `admin/review-skill-proposals: report ${file}: 0 approve as is, 1 approve with modifications, 1 reject, 0 not yet reviewed, 0 decided since; Slack post sent`,
+      `admin/review-skill-proposals: report ${file}: 0 approve as is, 1 approve with modifications, 0 hoist, 1 reject, 0 not yet reviewed, 0 decided since; Slack post sent`,
     );
+  });
+
+  it('warns in the post when a hoist would apply a Workshop copy over a packaged skill', async () => {
+    const hoistReport = (ids: string[]): string =>
+      ids
+        .map(
+          (id) =>
+            `### ${id}\n\n**Disposition:** Hoist\n\n**Short description:** s\n\n**Recommendation:** r\n\n**Hoist to:** jeeves general\n\n**Meanwhile:** Apply here\n`,
+        )
+        .join('\n');
+    const { d, posts } = deps([proposal('a'), proposal('b')], hoistReport, {
+      readInventory: () => [
+        {
+          name: 'a',
+          description: '',
+          origin: 'jeeves',
+          file: '/g/node_modules/@karmaniverous/jeeves/skills/general/a/SKILL.md',
+          bytes: 1,
+          text: '',
+        },
+      ],
+    });
+    await expect(reviewWorkshop(LIVE, d)).resolves.toBe('delivered');
+    const text = posts[0]?.text ?? '';
+    expect(text).toContain(
+      '`a` (new, id `a`): s. Hoist to *jeeves general*. Meanwhile: apply here. ⚠ jeeves ships a skill of this name',
+    );
+    expect(text.match(/⚠/g)).toHaveLength(1);
   });
 
   it('reconciles with the Workshop at posting time: decided omitted, revised and new under "not yet reviewed"', async () => {

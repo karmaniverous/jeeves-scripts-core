@@ -116,3 +116,41 @@ export function checkProposal(
       .map((a) => a.path),
   };
 }
+
+/**
+ * How the Apply-here warning names an owner whose origin label is not a
+ * package name. A `plugin` skill is read from OpenClaw's `plugin-skills`
+ * folder, which doesn't record the plugin's package.
+ */
+const OWNER_LABELS: Partial<Record<InventorySkill['origin'], string>> = {
+  'openclaw-bundled': 'OpenClaw',
+  plugin: 'an OpenClaw plugin',
+};
+
+/**
+ * For each proposal whose skill name a package also ships (any inventory
+ * origin but `workshop` and `local`), the package that ships it (one of
+ * them, when several do): its origin, read as a name ({@link OWNER_LABELS}).
+ * Applying a Workshop
+ * skill of that name would hide the packaged one, which ranks below
+ * Workshop skills.
+ *
+ * @param proposals - The pending proposals.
+ * @param inventory - The skill inventory.
+ * @returns Proposal id to the shipping package.
+ */
+export function packagedOrigins(
+  proposals: readonly PendingProposal[],
+  inventory: readonly InventorySkill[],
+): Map<string, string> {
+  const shipped = new Map<string, string>();
+  for (const s of inventory)
+    if (s.origin !== 'workshop' && s.origin !== 'local')
+      shipped.set(s.name, OWNER_LABELS[s.origin] ?? s.origin);
+  const owners = new Map<string, string>();
+  for (const p of proposals) {
+    const origin = shipped.get(p.skillName);
+    if (origin !== undefined) owners.set(p.id, origin);
+  }
+  return owners;
+}
