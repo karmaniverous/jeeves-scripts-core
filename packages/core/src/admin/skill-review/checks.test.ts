@@ -254,11 +254,14 @@ describe('packagedOrigins', () => {
       '/x/node_modules/@karmaniverous/jeeves-tools/skills/alpha/SKILL.md',
       'jeeves-tools',
     ],
-  ] as const)('names a %s owner as %s', (origin, file, owner) => {
-    const owners = packagedOrigins(
-      [proposal({ id: 'p1', skillName: 'alpha' })],
-      [skill({ name: 'alpha', origin, file })],
-    );
-    expect([...owners]).toEqual([['p1', owner]]);
-  });
+  ] as const)(
+    'names the owner of a %s skill at %s as %s',
+    (origin, file, owner) => {
+      const owners = packagedOrigins(
+        [proposal({ id: 'p1', skillName: 'alpha' })],
+        [skill({ name: 'alpha', origin, file })],
+      );
+      expect([...owners]).toEqual([['p1', owner]]);
+    },
+  );
 });
