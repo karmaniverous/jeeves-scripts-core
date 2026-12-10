@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { validateReport } from './report.js';
+import { HOIST_TARGETS, validateReport } from './report.js';
 import { buildTask } from './task.js';
 
 describe('buildTask', () => {
@@ -73,6 +73,12 @@ describe('buildTask', () => {
       '**Meanwhile:** <Hoist only: Apply here | Decline here, then why>',
     ])
       expect(task).toContain(text);
+  });
+
+  it('explains every hoist target in its Hoisting section', () => {
+    const hoisting = /## Hoisting\n([\s\S]*?)\n## /.exec(task)?.[1] ?? '';
+    for (const target of HOIST_TARGETS)
+      expect(hoisting).toContain(`\`${target}\``);
   });
 
   it('asks for a hoist format that validateReport accepts', () => {

@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { validateReport } from './report.js';
+import { HOIST_TARGETS, validateReport } from './report.js';
 
 const REPORT = `# Skill Workshop review
 
@@ -226,6 +226,26 @@ describe('validateReport', () => {
           ['h-1'],
         ),
       ).toThrow('h-1: no "**Hoist to:** jeeves general|');
+    });
+
+    it('requires the Meanwhile line even with a valid target', () => {
+      expect(() =>
+        validateReport(hoist('**Hoist to:** jeeves-tools'), ['h-1']),
+      ).toThrow(
+        'Invalid review report: h-1: no "**Meanwhile:** Apply here|Decline here" line',
+      );
+    });
+
+    it('keeps targets unambiguous: none starts another at a word boundary', () => {
+      const ambiguous = HOIST_TARGETS.flatMap((a) =>
+        HOIST_TARGETS.filter(
+          (b) =>
+            a !== b &&
+            b.startsWith(a) &&
+            !/[\p{L}\p{N}-]/u.test(b.charAt(a.length)),
+        ).map((b) => `${a} / ${b}`),
+      );
+      expect(ambiguous).toEqual([]);
     });
 
     it('requires both lines, naming every allowed value', () => {

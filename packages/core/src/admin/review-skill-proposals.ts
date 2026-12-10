@@ -26,8 +26,10 @@
  *
  * **Review (worker).** The worker reads the snapshot and writes only its
  * report in the run directory: one `### <id>` section per proposal with a
- * disposition, a short description and a recommendation
- * (`skill-review/task`, `skill-review/report`). It prefers extending an
+ * disposition, a short description and a recommendation, and for a Hoist
+ * (content that belongs in a shared package) the target package and what
+ * to do on this instance meanwhile (`skill-review/task`,
+ * `skill-review/report`). It prefers extending an
  * existing skill over creating one, and flags updates that would make a
  * skill too large. It is dispatched with no
  * Slack post targets and never calls `skill_workshop`.
@@ -40,8 +42,9 @@
  * re-gathered (`skill-review/reconcile`) and the script-built summary
  * (`skill-review/slack-post`) is posted to `reportChannel` as
  * `reportAccount`'s bot: nothing applied, the link, every proposal in one
- * numbered list grouped by disposition (each line with its proposal id),
- * then the catalog budget lines.
+ * numbered list grouped by disposition (each line with its proposal id;
+ * a hoist's also with its target and meanwhile action), then the catalog
+ * budget lines.
  *
  * **Catalog budget (script).** The gateway's `skills.status` rebuilt with
  * OpenClaw 2026.9.6's `<available_skills>` formatter and fitted to its

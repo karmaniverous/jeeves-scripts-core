@@ -24,7 +24,7 @@ const REPORT: ValidReport = {
       recommendation: 'Fold the two bullets into step 2',
       hoist: {
         target: 'jeeves-scripts-core guide',
-        detail: 'email.md, Adding a mailbox',
+        detail: 'email.md, Adding a mailbox <@U123>',
         meanwhile: 'Decline here',
         meanwhileNote: 'the guide <!channel> covers it once released',
       },
@@ -75,7 +75,7 @@ describe('buildReviewPost: hoists', () => {
         '1. `setup-skill` (update, id `b-2`): Rewrites the setup section. Apply, but keep the old examples.',
         '',
         '*Hoist*',
-        '2. `email-gog` (update, id `h-5`): Adds gog keyring pitfalls. Hoist to *jeeves-scripts-core guide* (email.md, Adding a mailbox). Meanwhile: decline here: the guide &lt;!channel&gt; covers it once released. Fold the two bullets into step 2.',
+        '2. `email-gog` (update, id `h-5`): Adds gog keyring pitfalls. Hoist to *jeeves-scripts-core guide* (email.md, Adding a mailbox &lt;@U123&gt;). Meanwhile: decline here: the guide &lt;!channel&gt; covers it once released. Fold the two bullets into step 2.',
         '3. `spec-habit` (new, id `h-6`): A spec habit. Hoist to *jeeves general*. Meanwhile: apply here. Generalize the channel names.',
         '',
         '*Reject or decline*',

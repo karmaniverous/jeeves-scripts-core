@@ -121,21 +121,21 @@ const fieldOf = (section: string, label: string): string | undefined => {
 };
 
 /**
- * The label a value starts with (case-insensitive; the longest wins), and
- * the rest of the value with leading punctuation trimmed.
+ * The label a value starts with as a whole word (case-insensitive), and
+ * the rest of the value with leading punctuation trimmed. No label may
+ * start another at a word boundary, so at most one matches (a test guards
+ * {@link HOIST_TARGETS}).
  */
 const leading = <T extends string>(
   value: string,
   labels: readonly T[],
 ): { label: T; rest?: string } | undefined => {
   const lower = value.toLowerCase();
-  const label = [...labels]
-    .sort((a, b) => b.length - a.length)
-    .find(
-      (l) =>
-        lower.startsWith(l.toLowerCase()) &&
-        !/[\p{L}\p{N}-]/u.test(value.charAt(l.length)),
-    );
+  const label = labels.find(
+    (l) =>
+      lower.startsWith(l.toLowerCase()) &&
+      !/[\p{L}\p{N}-]/u.test(value.charAt(l.length)),
+  );
   if (label === undefined) return undefined;
   const rest = value
     .slice(label.length)

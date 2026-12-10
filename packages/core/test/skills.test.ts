@@ -165,6 +165,26 @@ const BEHAVIOUR_HEADINGS =
   /^#{2,6}\s+(data flow|archive structure|entity file format|directory structure|key files|scripts|runner jobs|architecture|output format|api client|setting (?:one|it) up|setup|token requirements|sections and items|statuses|core package rules)\b/im;
 
 describe('shipped skills', () => {
+  it.each([
+    '## Data Flow',
+    '### Setting one up',
+    '## Setting it up',
+    '## Setup',
+    '## Token requirements',
+    '## Sections and items',
+    '## Statuses',
+    '## Core package rules',
+  ])('treats %s as restating behaviour the guides own', (heading) => {
+    expect(`# Skill\n\n${heading}\n\ntext`).toMatch(BEHAVIOUR_HEADINGS);
+  });
+
+  it.each(['## Operator rules', '## Adding an item', '## Prerequisites'])(
+    'allows %s in a skill',
+    (heading) => {
+      expect(`# Skill\n\n${heading}\n`).not.toMatch(BEHAVIOUR_HEADINGS);
+    },
+  );
+
   it('ships exactly the expected skills', () => {
     expect(skills).toEqual(EXPECTED);
   });
