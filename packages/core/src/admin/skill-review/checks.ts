@@ -13,7 +13,6 @@
 
 import { parseSkillFrontmatter } from './frontmatter.js';
 import type { InventorySkill } from './inventory.js';
-import { packageOf } from './origins.js';
 import { type PendingProposal, PROPOSAL_FILE } from './proposals.js';
 import { pathKey } from './skill-fs.js';
 
@@ -121,8 +120,9 @@ export function checkProposal(
 /**
  * For each proposal whose skill name a package also ships (any inventory
  * origin but `workshop` and `local`), the package that ships it (one of
- * them, when several do): its origin, or for a `plugin` skill the npm
- * package its path lies in (else `an OpenClaw plugin`). Applying a Workshop
+ * them, when several do): its origin, or `an OpenClaw plugin` for a
+ * `plugin` skill (the inventory reads those from OpenClaw's `plugin-skills`
+ * folder, which doesn't record the plugin's package). Applying a Workshop
  * skill of that name would hide the packaged one, which ranks below
  * Workshop skills.
  *
@@ -139,9 +139,7 @@ export function packagedOrigins(
     if (s.origin !== 'workshop' && s.origin !== 'local')
       shipped.set(
         s.name,
-        s.origin === 'plugin'
-          ? (packageOf(s.file) ?? 'an OpenClaw plugin')
-          : s.origin,
+        s.origin === 'plugin' ? 'an OpenClaw plugin' : s.origin,
       );
   const owners = new Map<string, string>();
   for (const p of proposals) {
