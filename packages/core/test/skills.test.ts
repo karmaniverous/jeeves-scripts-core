@@ -190,6 +190,16 @@ describe('shipped skills', () => {
     expect(skills).toEqual(EXPECTED);
   });
 
+  it("lists every other shipped skill under jeeves-scripts' Domain skills", () => {
+    const section = /## Domain skills\n\n([^\n]+)/.exec(read('jeeves-scripts'));
+    const listed = [...(section?.[1] ?? '').matchAll(/`([^`]+)`/g)].map(
+      (m) => m[1],
+    );
+    expect([...listed].sort()).toEqual(
+      EXPECTED.filter((name) => name !== 'jeeves-scripts'),
+    );
+  });
+
   it('names every skill jeeves-* (its folder and frontmatter name match)', () => {
     expect(skills.filter((name) => !name.startsWith('jeeves-'))).toEqual([]);
   });

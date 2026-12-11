@@ -40,4 +40,4 @@ node "$JEEVES_SCRIPTS_DIR/bin/jeeves-scripts.js" config check
 
 ## Domain skills
 
-`jeeves-email`, `jeeves-slack`, `jeeves-calendar`, `jeeves-github`, `jeeves-jira`, `jeeves-linear`, `jeeves-x`, `jeeves-token-metrics`, `jeeves-daily-briefings`, `jeeves-standing-meetings`, `jeeves-dates`, `jeeves-channel-status-recap`.
+`jeeves-email`, `jeeves-slack`, `jeeves-calendar`, `jeeves-github`, `jeeves-jira`, `jeeves-linear`, `jeeves-x`, `jeeves-token-metrics`, `jeeves-daily-briefings`, `jeeves-standing-meetings`, `jeeves-dates`, `jeeves-channel-status-recap`, `jeeves-punch-list`, `jeeves-pdf`, `jeeves-transcripts`.
