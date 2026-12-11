@@ -23,8 +23,8 @@ const skillsDir = path.join(pkgRoot, 'skills');
 
 /** The skills core ships, in order. */
 const EXPECTED = [
-  'channel-status-recap',
   'jeeves-calendar',
+  'jeeves-channel-status-recap',
   'jeeves-daily-briefings',
   'jeeves-dates',
   'jeeves-email',
@@ -32,13 +32,13 @@ const EXPECTED = [
   'jeeves-jira',
   'jeeves-linear',
   'jeeves-pdf',
+  'jeeves-punch-list',
   'jeeves-scripts',
   'jeeves-slack',
   'jeeves-standing-meetings',
   'jeeves-token-metrics',
   'jeeves-transcripts',
   'jeeves-x',
-  'punch-list',
 ];
 
 /** A thin skill fits on a screen or two. */
@@ -188,6 +188,10 @@ describe('shipped skills', () => {
 
   it('ships exactly the expected skills', () => {
     expect(skills).toEqual(EXPECTED);
+  });
+
+  it('names every skill jeeves-* (its folder and frontmatter name match)', () => {
+    expect(skills.filter((name) => !name.startsWith('jeeves-'))).toEqual([]);
   });
 
   it('ships skills/ in the package', () => {

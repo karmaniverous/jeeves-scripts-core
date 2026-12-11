@@ -1,5 +1,5 @@
 ---
-name: punch-list
+name: jeeves-punch-list
 description: The instance's punch list of platform work - capability, fix or change requests for the assistant; add, tick, read items and milestones; punch-list runnables.
 metadata: { 'openclaw': { 'requires': { 'env': ['JEEVES_SCRIPTS_DIR'] } } }
 ---

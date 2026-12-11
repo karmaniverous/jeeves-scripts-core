@@ -120,7 +120,7 @@ No config file, or no token in it, fails the run. Each channel is read with the 
 
 ## Channel Status Recaps
 
-How an assistant answers "where are we", "gather context" or "summarize last progress" in a channel, from the archive this pipeline writes (#47; the `channel-status-recap` skill points here).
+How an assistant answers "where are we", "gather context" or "summarize last progress" in a channel, from the archive this pipeline writes (#47; the `jeeves-channel-status-recap` skill points here).
 
 **Rules**
 

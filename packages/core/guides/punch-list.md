@@ -180,7 +180,7 @@ To turn it on: add the block, run each runnable without `--live` (and `punch-lis
 }
 ```
 
-The `punch-list` skill tells every session how to read and add to the file.
+The `jeeves-punch-list` skill tells every session how to read and add to the file.
 
 ## Prerequisites
 
