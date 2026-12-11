@@ -2,6 +2,46 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.1] - 2026-12-11
+
+### 🚀 Features
+
+- *(admin)* Hoist disposition for the Skill Workshop review
+- *(admin)* Warn when a hoist would apply a Workshop copy over a packaged skill
+
+### 🐛 Bug Fixes
+
+- *(admin)* Hoist only to Jeeves packages; other vendors' skills have no target
+- *(admin)* Hoist lines go to Slack verbatim too; no double colon in the meanwhile note
+- *(admin)* Accept a bolded or plural hoist target
+- *(skill-review)* Worker prompt hoists only a Jeeves package's skill
+- *(skill-review)* Apply-here warning names the npm package of a plugin skill
+- *(skill-review)* A plugin skill's owner is "an OpenClaw plugin"
+- *(skill-review)* Worker prompt sends another vendor's overlapping skill to the Origins rule
+- *(skill-review)* The separate-skill exception applies only to folding into an instance-owned skill
+- *(skill-review)* Apply-here warning names OpenClaw for a bundled skill
+
+### 💼 Other
+
+- Updated dependencies
+
+### 🚜 Refactor
+
+- *(skill-review)* PackagedOrigins drops an untested first-origin rule
+
+### 📚 Documentation
+
+- *(skills)* Slim skills to rules and pointers; move procedure into guides
+- *(admin)* Keep the id-shortening rule next to "the proposal id"
+- *(guides)* Standing-meeting rules wording; gog auth list restored
+- *(guides)* Admin.md describes how an overlapping create is handled by who owns the skill
+
+### 🧪 Testing
+
+- *(admin)* Close Hoist mutation gaps; guard self-test; TSDoc
+- *(skills)* Heading guard catches "Setting up …" too
+- *(skill-review)* Split the Hoist report tests into their own file
+- *(skill-review)* Owner-label test titles match their row order
 ## [0.5.0] - 2026-12-08
 
 ### 💼 Other
@@ -12,6 +52,10 @@ All notable changes to this project will be documented in this file.
 
 - Runner tool names from jeeves-runner-openclaw 0.13.0
 - Transition wording in the dispatchers guide and the Drive spec (review)
+
+### ⚙️ Miscellaneous Tasks
+
+- Release @karmaniverous/jeeves-scripts-core v0.5.0
 ## [0.4.3] - 2026-12-05
 
 ### 🚀 Features
