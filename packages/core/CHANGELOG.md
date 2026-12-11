@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.2] - 2026-12-11
+
+### 🚀 Features
+
+- *(skills)* [**breaking**] Rename punch-list and channel-status-recap to jeeves-*
+
+### 📚 Documentation
+
+- *(skills)* Jeeves-scripts lists every domain skill
 ## [0.5.1] - 2026-12-11
 
 ### 🚀 Features
@@ -42,6 +51,10 @@ All notable changes to this project will be documented in this file.
 - *(skills)* Heading guard catches "Setting up …" too
 - *(skill-review)* Split the Hoist report tests into their own file
 - *(skill-review)* Owner-label test titles match their row order
+
+### ⚙️ Miscellaneous Tasks
+
+- Release @karmaniverous/jeeves-scripts-core v0.5.1
 ## [0.5.0] - 2026-12-08
 
 ### 💼 Other
