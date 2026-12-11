@@ -1,5 +1,5 @@
 ---
-name: channel-status-recap
+name: jeeves-channel-status-recap
 description: Recap a Slack channel's state from its archive, every status checked against Jira or GitHub ("where are we", "gather context", "summarize progress").
 metadata: { 'openclaw': { 'requires': { 'env': ['JEEVES_SCRIPTS_DIR'] } } }
 ---
