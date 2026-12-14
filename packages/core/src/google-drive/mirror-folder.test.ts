@@ -25,9 +25,9 @@ import mirrorFolderRunnable, {
 
 const flags = { live: true, full: false, allowMassDelete: false };
 
-/** A gog that answers the mirror's calls for a root with one file. */
+/** A gog that answers the mirror's calls for a root with `names` as files. */
 const fakeGog =
-  (calls: string[][]) =>
+  (calls: string[][], names = ['a.txt']) =>
   (args: string[]): string => {
     calls.push(args);
     const cmd = args.slice(4, 6).join(' ');
@@ -40,15 +40,13 @@ const fakeGog =
     if (cmd === 'drive changes') return JSON.stringify({ startPageToken: '7' });
     if (cmd === 'drive ls')
       return JSON.stringify({
-        files: [
-          {
-            id: 'F1',
-            name: 'a.txt',
-            mimeType: 'text/plain',
-            parents: ['ROOT'],
-            modifiedTime: 't',
-          },
-        ],
+        files: names.map((name, i) => ({
+          id: `F${String(i + 1)}`,
+          name,
+          mimeType: 'text/plain',
+          parents: ['ROOT'],
+          modifiedTime: 't',
+        })),
       });
     const out = args[args.indexOf('--out') + 1] ?? '';
     fs.writeFileSync(out, 'x');
@@ -79,10 +77,15 @@ describe('google-drive-mirror-folder', () => {
     expect(mirrorFolderRunnable.configSchema).toBe(mirrorFolderConfigSchema);
   });
 
-  it('skips with one line when the mirror is not configured', () => {
+  it('skips with one line when the mirror is not configured', async () => {
     const lines: string[] = [];
     const state = new FakeState();
-    mirrorFolder(flags, 'google-drive-mirror-x', {}, deps(state, lines, []));
+    await mirrorFolder(
+      flags,
+      'google-drive-mirror-x',
+      {},
+      deps(state, lines, []),
+    );
     expect(lines).toEqual([
       '[skip] google-drive-mirror-x: no mirror configured (jobs.google-drive-mirror-x.config)',
     ]);
@@ -110,12 +113,12 @@ describe('google-drive-mirror-folder', () => {
     ).toEqual({ ok: true, config: {} });
   });
 
-  it('runs read-only gog calls and ends with JR_RESULT', () => {
+  it('runs read-only gog calls and ends with JR_RESULT', async () => {
     const lines: string[] = [];
     const calls: string[][] = [];
     const state = new FakeState();
     const root = tempRoot();
-    mirrorFolder(
+    await mirrorFolder(
       flags,
       'google-drive-mirror-x',
       {
@@ -142,25 +145,35 @@ describe('google-drive-mirror-folder', () => {
     expect(process.exitCode).toBe(0);
   });
 
-  it('stops downloading on SIGTERM, deferring the rest', () => {
+  it('takes a SIGTERM that arrives mid-download before the next one, deferring the rest', async () => {
     const lines: string[] = [];
     const root = tempRoot();
-    mirrorFolder(
+    let onTerm = (): void => undefined;
+    // The signal is delivered as a macrotask while gog blocks the thread.
+    const gog = fakeGog([], ['a.txt', 'b.txt', 'c.txt']);
+    await mirrorFolder(
       flags,
       'google-drive-mirror-x',
       { rootFolderId: 'ROOT', account: 'a@x.com', localRoot: root },
       {
         ...deps(new FakeState(), lines, []),
+        client: (account) =>
+          createDriveClient(account, (args) => {
+            if (args.includes('--out')) setImmediate(onTerm);
+            return gog(args);
+          }),
         onSigterm: (handler) => {
-          handler();
+          onTerm = handler;
         },
       },
     );
     expect(lines).toContain(
       'SIGTERM: finishing the current download, then stopping',
     );
-    expect(lines).toContain('DEFERRED a.txt');
-    expect(tree(root)).toEqual([]);
+    expect(lines).toContain('NEW a.txt');
+    expect(lines).toContain('DEFERRED b.txt');
+    expect(lines).toContain('DEFERRED c.txt');
+    expect(tree(root)).toEqual(['a.txt']);
   });
 });
 

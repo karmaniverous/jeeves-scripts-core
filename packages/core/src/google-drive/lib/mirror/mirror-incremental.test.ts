@@ -16,7 +16,7 @@ import {
 } from './fake-mirror.test-helper.js';
 
 /** A mirrored sample: the drive, its state and root after one full run. */
-function mirrored() {
+async function mirrored() {
   const drive = new FakeDrive()
     .folder('A', 'Alpha', 'ROOT')
     .folder('B', 'Beta', 'A')
@@ -28,7 +28,7 @@ function mirrored() {
     .file('X1', 'x.txt', 'X');
   const state = new FakeState();
   const root = tempRoot();
-  runOnce(drive, state, root);
+  await runOnce(drive, state, root);
   drive.calls.length = 0;
   // A guard this small sample won't trip, but for the bulk-deletion test.
   const again = (o: RunOptions = {}) =>
@@ -41,19 +41,19 @@ function mirrored() {
 }
 
 describe('runMirror: incremental', () => {
-  it('reads nothing but the feed when nothing changed', () => {
-    const m = mirrored();
-    const { lines, summary } = m.again();
+  it('reads nothing but the feed when nothing changed', async () => {
+    const m = await mirrored();
+    const { lines, summary } = await m.again();
     expect(lines).toContain('MODE incremental');
     expect(lines).toContain('CHANGES 0 (0 lookups)');
     expect(m.drive.calls.filter((c) => c.startsWith('children:'))).toEqual([]);
     expect(summary).toMatchObject({ mode: 'incremental', new: 0, deleted: 0 });
   });
 
-  it('renames and moves a file locally, without a download', () => {
-    const m = mirrored();
+  it('renames and moves a file locally, without a download', async () => {
+    const m = await mirrored();
     m.drive.update('F1', { name: 'uno.txt' }).update('F2', { parent: 'B' });
-    const { summary } = m.again();
+    const { summary } = await m.again();
     expect(tree(m.root)).toEqual([
       'Alpha/Beta/three.txt',
       'Alpha/Beta/two.txt',
@@ -66,17 +66,17 @@ describe('runMirror: incremental', () => {
     });
   });
 
-  it('downloads a changed file again', () => {
-    const m = mirrored();
+  it('downloads a changed file again', async () => {
+    const m = await mirrored();
     m.drive.update('F3', { content: 'v2' });
-    expect(m.again().summary).toMatchObject({ updated: 1 });
+    expect((await m.again()).summary).toMatchObject({ updated: 1 });
     expect(m.downloads()).toEqual(['download:F3']);
   });
 
-  it('renames a folder as one directory rename, rewriting the paths under it', () => {
-    const m = mirrored();
+  it('renames a folder as one directory rename, rewriting the paths under it', async () => {
+    const m = await mirrored();
     m.drive.update('A', { name: 'Aleph' });
-    const { lines } = m.again();
+    const { lines } = await m.again();
     expect(lines).toContain('MOVE Alpha/ -> Aleph/');
     expect(tree(m.root)).toEqual([
       'Aleph/Beta/three.txt',
@@ -89,14 +89,14 @@ describe('runMirror: incremental', () => {
     });
   });
 
-  it('walks a folder moved in from outside, and deletes the files of one moved out', () => {
-    const m = mirrored();
+  it('walks a folder moved in from outside, and deletes the files of one moved out', async () => {
+    const m = await mirrored();
     m.drive.update('X', { parent: 'ROOT' });
-    m.again();
+    await m.again();
     expect(tree(m.root)).toContain('Xeno/x.txt');
     expect(m.drive.calls).toContain('children:X');
     m.drive.update('B', { parent: 'OUT' });
-    const { summary } = m.again();
+    const { summary } = await m.again();
     expect(summary.deleted).toBe(1);
     expect(tree(m.root)).not.toContain('Alpha/Beta/three.txt');
     expect(Object.keys(m.state.json('mirror:job:tree') as object)).toBeTruthy();
@@ -105,29 +105,29 @@ describe('runMirror: incremental', () => {
     });
   });
 
-  it('deletes trashed and removed files, and ignores changes outside the tree', () => {
-    const m = mirrored();
+  it('deletes trashed and removed files, and ignores changes outside the tree', async () => {
+    const m = await mirrored();
     m.drive
       .update('F1', { trashed: true })
       .remove('F2')
       .update('X1', { content: 'v2' });
-    const { summary } = m.again();
+    const { summary } = await m.again();
     expect(summary).toMatchObject({ deleted: 2, updated: 0, new: 0 });
     expect(tree(m.root)).toEqual(['Alpha/Beta/three.txt']);
   });
 
-  it('looks up items gog gives without parents, and treats a missing one as removed', () => {
-    const m = mirrored();
+  it('looks up items gog gives without parents, and treats a missing one as removed', async () => {
+    const m = await mirrored();
     m.drive.file('F4', 'four.txt', 'A');
     m.drive.update('F3', { content: 'v2' }).remove('F3');
-    const { lines } = m.again();
+    const { lines } = await m.again();
     expect(lines).toContain('CHANGES 2 (1 lookups)');
     expect(m.drive.calls).toContain('get:F4');
     expect(tree(m.root)).toContain('Alpha/four.txt');
   });
 
-  it('falls back to a full walk on a rejected token, a collision, or bulk deletions', () => {
-    const m = mirrored();
+  it('falls back to a full walk on a rejected token, a collision, or bulk deletions', async () => {
+    const m = await mirrored();
     m.state.setState(
       'google-drive',
       'mirror:job:changes',
@@ -136,33 +136,35 @@ describe('runMirror: incremental', () => {
         pageToken: '999',
       }),
     );
-    expect(m.again().lines).toContain('MODE full (token-invalid)');
+    expect((await m.again()).lines).toContain('MODE full (token-invalid)');
     m.drive.file('F5', 'ONE.TXT', 'ROOT');
-    expect(m.again().lines).toContain('MODE full (collision)');
+    expect((await m.again()).lines).toContain('MODE full (collision)');
     m.drive.remove('F5');
-    m.again();
+    await m.again();
     for (let i = 0; i < 30; i++)
       m.drive.file(`N${String(i)}`, `n${String(i)}.txt`, 'A');
-    m.again();
+    await m.again();
     for (let i = 0; i < 26; i++) m.drive.remove(`N${String(i)}`);
-    const { lines, summary } = m.again({ settings: { maxDeleteShare: 0.2 } });
+    const { lines, summary } = await m.again({
+      settings: { maxDeleteShare: 0.2 },
+    });
     expect(lines).toContain('MODE full (bulk-delete)');
     expect(summary.blockedDeletes).toHaveLength(26);
   });
 
-  it('falls back to a full walk on more than 25 deletions, guard or no guard', () => {
-    const m = mirrored();
+  it('falls back to a full walk on more than 25 deletions, guard or no guard', async () => {
+    const m = await mirrored();
     for (let i = 0; i < 30; i++)
       m.drive.file(`N${String(i)}`, `n${String(i)}.txt`, 'A');
-    m.again();
+    await m.again();
     for (let i = 0; i < 26; i++) m.drive.remove(`N${String(i)}`);
-    const { lines, summary } = m.again();
+    const { lines, summary } = await m.again();
     expect(lines).toContain('MODE full (bulk-delete)');
     expect(summary.deleted).toBe(26);
   });
 
-  it('saves the new token only once the local changes are made', () => {
-    const m = mirrored();
+  it('saves the new token only once the local changes are made', async () => {
+    const m = await mirrored();
     m.drive.update('F1', { name: 'uno.txt' });
     const seen: string[][] = [];
     const set = m.state.setState.bind(m.state);
@@ -170,32 +172,34 @@ describe('runMirror: incremental', () => {
       if (key === 'mirror:job:changes') seen.push(tree(m.root));
       set(ns, key, value);
     };
-    m.again();
+    await m.again();
     expect(seen[0]).toContain('uno.txt');
     expect(seen[0]).not.toContain('one.txt');
   });
 
-  it('falls back to a full walk when more than 1,000 items need a lookup', () => {
-    const m = mirrored();
+  it('falls back to a full walk when more than 1,000 items need a lookup', async () => {
+    const m = await mirrored();
     for (let i = 0; i < 1001; i++)
       m.drive.file(`L${String(i)}`, `l${String(i)}.txt`, 'ROOT');
-    expect(m.again({ live: false }).lines).toContain('MODE full (lookups)');
+    expect((await m.again({ live: false })).lines).toContain(
+      'MODE full (lookups)',
+    );
     expect(m.drive.calls.filter((c) => c.startsWith('get:L'))).toEqual([]);
   });
 
-  it('replays cleanly when killed after the local changes and before the save', () => {
-    const m = mirrored();
+  it('replays cleanly when killed after the local changes and before the save', async () => {
+    const m = await mirrored();
     const saved = new Map(m.state.data);
     m.drive
       .update('F1', { name: 'uno.txt' })
       .update('A', { name: 'Aleph' })
       .remove('F3');
-    m.again();
+    await m.again();
     const after = tree(m.root);
     // Roll the state back: the disk keeps this run's changes.
     m.state.data.clear();
     for (const [k, v] of saved) m.state.data.set(k, v);
-    const { summary } = m.again();
+    const { summary } = await m.again();
     expect(tree(m.root)).toEqual(after);
     expect(m.downloads()).toEqual([]);
     expect(summary).toMatchObject({ failed: 0 });
@@ -205,37 +209,37 @@ describe('runMirror: incremental', () => {
     });
   });
 
-  it('fails with ROOT-GONE when the root is removed, changing nothing', () => {
-    const m = mirrored();
+  it('fails with ROOT-GONE when the root is removed, changing nothing', async () => {
+    const m = await mirrored();
     m.drive.remove('ROOT');
-    expect(() => m.again()).toThrow(/ROOT-GONE/);
+    await expect(m.again()).rejects.toThrow(/ROOT-GONE/);
     expect(tree(m.root)).toHaveLength(3);
   });
 
-  it('fails on a feed error that is not a rejected token', () => {
-    const m = mirrored();
+  it('fails on a feed error that is not a rejected token', async () => {
+    const m = await mirrored();
     m.drive.listChanges = () => {
       throw new Error('gog drive changes list failed (exit 8): busy');
     };
-    expect(() => m.again()).toThrow(/busy/);
+    await expect(m.again()).rejects.toThrow(/busy/);
   });
 
-  it('drops pending downloads of items that left, and moves those of a renamed folder', () => {
-    const m = mirrored();
+  it('drops pending downloads of items that left, and moves those of a renamed folder', async () => {
+    const m = await mirrored();
     m.drive
       .file('P1', 'p1.txt', 'ROOT')
       .file('P2', 'p2.txt', 'B')
       .file('P3', 'p3.txt', 'A');
-    m.again({ budget: { exhausted: () => true } });
+    await m.again({ budget: { exhausted: () => true } });
     expect(
-      m.again({ live: false, budget: { exhausted: () => true } }).summary
-        .pending,
+      (await m.again({ live: false, budget: { exhausted: () => true } }))
+        .summary.pending,
     ).toBe(3);
     m.drive
       .remove('P1')
       .update('B', { parent: 'OUT' })
       .update('A', { name: 'Aleph' });
-    const { summary } = m.again({ budget: { exhausted: () => true } });
+    const { summary } = await m.again({ budget: { exhausted: () => true } });
     expect(summary.pending).toBe(1);
     expect(m.state.json('mirror:job:changes')).toMatchObject({
       pending: { P3: { path: 'Aleph/p3.txt' } },

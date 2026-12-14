@@ -28,11 +28,11 @@ const sample = () =>
     .file('G1', 'Plan', 'B', 'doc', DOC);
 
 describe('runMirror: full walk', () => {
-  it('mirrors everything on the first run, exporting Google files, and saves the state', () => {
+  it('mirrors everything on the first run, exporting Google files, and saves the state', async () => {
     const drive = sample();
     const state = new FakeState();
     const root = tempRoot();
-    const { summary, lines } = runOnce(drive, state, root);
+    const { summary, lines } = await runOnce(drive, state, root);
     expect(lines).toContain('MODE full (no-token)');
     expect(lines).toContain('WALK 3 files, 3 folders');
     expect(tree(root)).toEqual([
@@ -71,9 +71,9 @@ describe('runMirror: full walk', () => {
     );
   });
 
-  it('batches the walk by level: one listing per level, not per folder', () => {
+  it('batches the walk by level: one listing per level, not per folder', async () => {
     const drive = sample().folder('C', 'Gamma', 'ROOT');
-    runOnce(drive, new FakeState(), tempRoot());
+    await runOnce(drive, new FakeState(), tempRoot());
     expect(drive.calls.filter((c) => c.startsWith('children:'))).toEqual([
       'children:ROOT',
       'children:A,C',
@@ -81,23 +81,27 @@ describe('runMirror: full walk', () => {
     ]);
   });
 
-  it('dry run: WOULD lines, nothing written to disk or state', () => {
+  it('dry run: WOULD lines, nothing written to disk or state', async () => {
     const state = new FakeState();
     const root = tempRoot();
-    const { summary, lines } = runOnce(sample(), state, root, { live: false });
+    const { summary, lines } = await runOnce(sample(), state, root, {
+      live: false,
+    });
     expect(lines).toContain('WOULD NEW one.txt');
     expect(tree(root)).toEqual([]);
     expect(state.data.size).toBe(0);
     expect(summary).toMatchObject({ live: false, new: 3 });
   });
 
-  it('holds colliding siblings: refused, and their local copies kept', () => {
+  it('holds colliding siblings: refused, and their local copies kept', async () => {
     const drive = sample();
     const state = new FakeState();
     const root = tempRoot();
-    runOnce(drive, state, root);
+    await runOnce(drive, state, root);
     drive.file('F3', 'ONE.txt', 'ROOT');
-    const { summary, lines } = runOnce(drive, state, root, { full: true });
+    const { summary, lines } = await runOnce(drive, state, root, {
+      full: true,
+    });
     expect(
       lines.some((l) => l.startsWith('REFUSED Drive file "one.txt"')),
     ).toBe(true);
@@ -105,84 +109,88 @@ describe('runMirror: full walk', () => {
     expect(summary).toMatchObject({ deleted: 0, refused: 2 });
   });
 
-  it('fails before writing anything when a listing is incomplete', () => {
+  it('fails before writing anything when a listing is incomplete', async () => {
     const drive = sample();
     drive.listError =
       'gog drive ls did not end after 2 pages; the listing is incomplete';
     const state = new FakeState();
     const root = tempRoot();
-    expect(() => runOnce(drive, state, root)).toThrow(/incomplete/);
+    await expect(runOnce(drive, state, root)).rejects.toThrow(/incomplete/);
     expect(state.data.size).toBe(0);
     expect(tree(root)).toEqual([]);
   });
 
-  it('fails when the root is trashed or not a folder, and never deletes the mirror', () => {
+  it('fails when the root is trashed or not a folder, and never deletes the mirror', async () => {
     const drive = sample();
     const state = new FakeState();
     const root = tempRoot();
-    runOnce(drive, state, root);
+    await runOnce(drive, state, root);
     drive.update('ROOT', { trashed: true });
-    expect(() => runOnce(drive, state, root, { full: true })).toThrow(
+    await expect(runOnce(drive, state, root, { full: true })).rejects.toThrow(
       /ROOT-GONE.*trashed/,
     );
     drive.update('ROOT', { trashed: false, mimeType: 'text/plain' });
-    expect(() => runOnce(drive, state, root, { full: true })).toThrow(
+    await expect(runOnce(drive, state, root, { full: true })).rejects.toThrow(
       /not a folder/,
     );
     expect(tree(root)).toHaveLength(3);
   });
 
-  it('carries on without a start token, and goes back to incremental once one is granted', () => {
+  it('carries on without a start token, and goes back to incremental once one is granted', async () => {
     const drive = sample();
     drive.startTokenError =
       'gog drive changes start-token failed (exit 6): googleapi: Error 403: forbidden';
     const state = new FakeState();
     const root = tempRoot();
-    const first = runOnce(drive, state, root);
+    const first = await runOnce(drive, state, root);
     expect(
       first.lines.some((l) =>
         l.startsWith('INCREMENTAL-UNAVAILABLE gog drive changes'),
       ),
     ).toBe(true);
     expect(state.json('mirror:job:changes')).toMatchObject({ pageToken: null });
-    expect(runOnce(drive, state, root).lines).toContain(
+    expect((await runOnce(drive, state, root)).lines).toContain(
       'MODE full (incremental-unavailable)',
     );
     drive.startTokenError = undefined;
-    runOnce(drive, state, root);
+    await runOnce(drive, state, root);
     expect(state.json('mirror:job:changes')).toMatchObject({
       incrementalUnavailable: null,
     });
-    expect(runOnce(drive, state, root).lines).toContain('MODE incremental');
+    expect((await runOnce(drive, state, root)).lines).toContain(
+      'MODE incremental',
+    );
   });
 
-  it('does a scheduled full walk after fullWalkEveryDays, and one for --full and incremental: false', () => {
+  it('does a scheduled full walk after fullWalkEveryDays, and one for --full and incremental: false', async () => {
     const drive = sample();
     const state = new FakeState();
     const root = tempRoot();
-    runOnce(drive, state, root, { now: new Date('2026-12-01T00:00:00Z') });
-    const at = (d: string, o = {}) =>
-      runOnce(drive, state, root, { now: new Date(d), ...o }).lines;
-    expect(at('2026-12-07T23:59:59Z')).toContain('MODE incremental');
-    expect(at('2026-12-08T00:00:00Z')).toContain('MODE full (scheduled)');
-    expect(at('2026-12-08T00:00:01Z', { full: true })).toContain(
+    await runOnce(drive, state, root, {
+      now: new Date('2026-12-01T00:00:00Z'),
+    });
+    const at = async (d: string, o = {}) =>
+      (await runOnce(drive, state, root, { now: new Date(d), ...o })).lines;
+    expect(await at('2026-12-07T23:59:59Z')).toContain('MODE incremental');
+    expect(await at('2026-12-08T00:00:00Z')).toContain('MODE full (scheduled)');
+    expect(await at('2026-12-08T00:00:01Z', { full: true })).toContain(
       'MODE full (flag)',
     );
     expect(
-      at('2026-12-08T00:00:02Z', { settings: { incremental: false } }),
+      await at('2026-12-08T00:00:02Z', { settings: { incremental: false } }),
     ).toContain('MODE full (incremental-off)');
     expect(
-      at('2026-12-08T00:00:03Z', { settings: { rootFolderId: 'A' } }),
+      await at('2026-12-08T00:00:03Z', { settings: { rootFolderId: 'A' } }),
     ).toContain('MODE full (root-changed)');
   });
 
-  it('the guard blocks mass deletions, sets fullWalkDue, and --allow-mass-delete applies them', () => {
+  it('the guard blocks mass deletions, sets fullWalkDue, and --allow-mass-delete applies them', async () => {
     const drive = sample();
     const state = new FakeState();
     const root = tempRoot();
-    runOnce(drive, state, root);
+    await runOnce(drive, state, root);
     drive.update('A', { parent: 'ELSEWHERE' });
-    const blocked = runOnce(drive, state, root, { full: true });
+    const blocked = await runOnce(drive, state, root, { full: true });
     expect([...blocked.summary.blockedDeletes].sort()).toEqual([
       'Alpha/Beta/Plan.pdf',
       'Alpha/two.txt',
@@ -191,10 +199,12 @@ describe('runMirror: full walk', () => {
     expect(state.json('mirror:job:changes')).toMatchObject({
       fullWalkDue: true,
     });
-    expect(runOnce(drive, state, root, { live: false }).lines).toContain(
-      'MODE full (due)',
-    );
-    const allowed = runOnce(drive, state, root, { allowMassDelete: true });
+    expect(
+      (await runOnce(drive, state, root, { live: false })).lines,
+    ).toContain('MODE full (due)');
+    const allowed = await runOnce(drive, state, root, {
+      allowMassDelete: true,
+    });
     expect(allowed.summary).toMatchObject({ deleted: 2, blockedDeletes: [] });
     expect(tree(root)).toEqual(['one.txt']);
     expect(state.json('mirror:job:changes')).toMatchObject({
@@ -202,21 +212,26 @@ describe('runMirror: full walk', () => {
     });
   });
 
-  it('turns a guard test off with null, and trips on maxDeleteCount', () => {
+  it('turns a guard test off with null, and trips on maxDeleteCount', async () => {
     const drive = sample();
     const state = new FakeState();
     const root = tempRoot();
-    runOnce(drive, state, root);
+    await runOnce(drive, state, root);
     drive.update('A', { parent: 'ELSEWHERE' });
     const off = { maxDeleteShare: null, maxDeleteCount: 1 };
     expect(
-      runOnce(drive, state, root, { full: true, live: false, settings: off })
-        .summary.blockedDeletes,
+      (
+        await runOnce(drive, state, root, {
+          full: true,
+          live: false,
+          settings: off,
+        })
+      ).summary.blockedDeletes,
     ).toHaveLength(2);
     const loose = { maxDeleteShare: null, maxDeleteCount: 2 };
     expect(
-      runOnce(drive, state, root, { full: true, settings: loose }).summary
-        .deleted,
+      (await runOnce(drive, state, root, { full: true, settings: loose }))
+        .summary.deleted,
     ).toBe(2);
   });
 });

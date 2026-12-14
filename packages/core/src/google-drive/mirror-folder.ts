@@ -90,12 +90,12 @@ export const mirrorFolderDeps = (): MirrorFolderDeps => ({
 });
 
 /** Run one mirror job (dry run unless `--live`). */
-export function mirrorFolder(
+export async function mirrorFolder(
   flags: MirrorFolderFlags,
   jobId: string,
   config: MirrorFolderConfig,
   deps: MirrorFolderDeps,
-): void {
+): Promise<void> {
   const settings = withDefaults(config, jobId);
   if (settings === undefined) {
     deps.log(`[skip] ${jobId}: no mirror configured (jobs.${jobId}.config)`);
@@ -116,7 +116,7 @@ export function mirrorFolder(
         );
   const runner = deps.runner();
   try {
-    const summary = runMirror({
+    const summary = await runMirror({
       client: deps.client(settings.account),
       store: createMirrorStore(runner, jobId, flags.live),
       settings,
@@ -145,7 +145,6 @@ export default defineRunnable({
   name: 'google-drive/mirror-folder',
   flags: mirrorFolderFlags,
   configSchema: mirrorFolderConfigSchema,
-  run: ({ flags, jobId, config }) => {
-    mirrorFolder(flags, jobId, config, mirrorFolderDeps());
-  },
+  run: ({ flags, jobId, config }) =>
+    mirrorFolder(flags, jobId, config, mirrorFolderDeps()),
 });

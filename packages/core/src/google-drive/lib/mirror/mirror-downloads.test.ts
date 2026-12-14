@@ -28,13 +28,13 @@ const setup = () => {
 };
 
 describe('runMirror: downloads', () => {
-  it('keeps the previous copy on a failed download, retries it, and parks it after maxAttempts', () => {
+  it('keeps the previous copy on a failed download, retries it, and parks it after maxAttempts', async () => {
     const { drive, state, root } = setup();
-    runOnce(drive, state, root);
+    await runOnce(drive, state, root);
     drive.update('F1', { content: 'v2' });
     drive.failing.add('F1');
     const settings = { maxAttempts: 2 };
-    const first = runOnce(drive, state, root, { settings });
+    const first = await runOnce(drive, state, root, { settings });
     expect(first.summary).toMatchObject({ failed: 1, parked: 0, pending: 1 });
     expect(first.summary.firstErr).toBe('gog drive download (exit 1): boom');
     expect(fs.readFileSync(path.join(root, 'one.txt'), 'utf8')).toBe('v1');
@@ -43,16 +43,18 @@ describe('runMirror: downloads', () => {
       'FAILED one.txt: gog drive download (exit 1): boom',
     );
     const lastSync = state.getState('google-drive', 'mirror:job:lastSync');
-    const second = runOnce(drive, state, root, { settings });
+    const second = await runOnce(drive, state, root, { settings });
     expect(second.summary).toMatchObject({ failed: 0, parked: 1, pending: 1 });
     expect(second.lines.some((l) => l.startsWith('PARKED one.txt'))).toBe(true);
     // Parked: not tried again until it changes.
     drive.calls.length = 0;
-    runOnce(drive, state, root, { settings, full: true });
+    await runOnce(drive, state, root, { settings, full: true });
     expect(drive.calls).not.toContain('download:F1');
     drive.failing.delete('F1');
     drive.update('F1', { content: 'v3' });
-    expect(runOnce(drive, state, root, { settings }).summary).toMatchObject({
+    expect(
+      (await runOnce(drive, state, root, { settings })).summary,
+    ).toMatchObject({
       updated: 1,
       pending: 0,
     });
@@ -60,33 +62,39 @@ describe('runMirror: downloads', () => {
     expect(lastSync).not.toBeNull();
   });
 
-  it('does not advance lastSync after a failed download', () => {
+  it('does not advance lastSync after a failed download', async () => {
     const { drive, state, root } = setup();
     drive.failing.add('F2');
-    runOnce(drive, state, root);
+    await runOnce(drive, state, root);
     expect(state.getState('google-drive', 'mirror:job:lastSync')).toBeNull();
   });
 
-  it('defers downloads once the budget is spent or SIGTERM arrived, and keeps them pending', () => {
+  it('defers downloads once the budget is spent or SIGTERM arrived, and keeps them pending', async () => {
     const { drive, state, root } = setup();
     const spent = { exhausted: () => true };
-    const { summary, lines } = runOnce(drive, state, root, { budget: spent });
+    const { summary, lines } = await runOnce(drive, state, root, {
+      budget: spent,
+    });
     expect(summary).toMatchObject({ deferred: 2, pending: 2, new: 0 });
     expect(lines).toContain('DEFERRED one.txt');
     expect(tree(root)).toEqual([]);
-    const stopped = runOnce(drive, state, root, { shouldStop: () => true });
+    const stopped = await runOnce(drive, state, root, {
+      shouldStop: () => true,
+    });
     expect(stopped.summary).toMatchObject({ deferred: 2, pending: 2 });
-    expect(runOnce(drive, state, root).summary).toMatchObject({
+    expect((await runOnce(drive, state, root)).summary).toMatchObject({
       new: 2,
       pending: 0,
     });
   });
 
-  it('downloads a file whose local copy went missing', () => {
+  it('downloads a file whose local copy went missing', async () => {
     const { drive, state, root } = setup();
-    runOnce(drive, state, root);
+    await runOnce(drive, state, root);
     fs.rmSync(path.join(root, 'two.txt'));
-    expect(runOnce(drive, state, root, { full: true }).summary).toMatchObject({
+    expect(
+      (await runOnce(drive, state, root, { full: true })).summary,
+    ).toMatchObject({
       updated: 1,
     });
     expect(tree(root)).toEqual(['one.txt', 'two.txt']);
@@ -130,7 +138,7 @@ describe('mergePending', () => {
 });
 
 describe('runDownloads', () => {
-  it('checkpoints the manifest and pending downloads at most once a minute', () => {
+  it('checkpoints the manifest and pending downloads at most once a minute', async () => {
     const drive = new FakeDrive()
       .file('F1', 'one.txt', 'ROOT')
       .file('F2', 'two.txt', 'ROOT')
@@ -147,7 +155,7 @@ describe('runDownloads', () => {
         mime: 'text/plain',
       })),
     );
-    runDownloads(
+    await runDownloads(
       {
         client: {
           downloadTo: (id, out) => {

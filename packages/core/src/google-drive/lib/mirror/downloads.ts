@@ -68,12 +68,16 @@ export interface DownloadStep {
   checkpointMs?: number;
 }
 
-/** Try every pending download; `manifest` and `pending` are updated in place. */
-export function runDownloads(
+/**
+ * Try every pending download; `manifest` and `pending` are updated in
+ * place. Each download is preceded by a macrotask yield, so a SIGTERM
+ * handler can run and stop the loop after the current download.
+ */
+export async function runDownloads(
   step: DownloadStep,
   manifest: Manifest,
   pending: Pending,
-): DownloadCounts {
+): Promise<DownloadCounts> {
   const counts: DownloadCounts = {
     new: 0,
     updated: 0,
@@ -101,6 +105,8 @@ export function runDownloads(
       counts[kind === 'NEW' ? 'new' : 'updated']++;
       continue;
     }
+    // gog runs synchronously; yield so a pending SIGTERM handler can run.
+    await new Promise<void>((resolve) => setImmediate(resolve));
     if (step.shouldStop() || step.budget?.exhausted()) {
       step.log(`DEFERRED ${p.path}`);
       counts.deferred++;

@@ -186,7 +186,7 @@ function planRun(r: MirrorRun, state: MirrorState, exists: Exists): Planned {
 }
 
 /** Run the mirror once. */
-export function runMirror(r: MirrorRun): MirrorSummary {
+export async function runMirror(r: MirrorRun): Promise<MirrorSummary> {
   const { settings: s, log } = r;
   log(s.label);
   log(`Source: Drive folder ${s.rootFolderId} as ${s.account}`);
@@ -199,7 +199,7 @@ export function runMirror(r: MirrorRun): MirrorSummary {
   const { manifest, tree, changes } = p;
   const local = applyLocal({ root: r.root, live: r.live, log }, p, manifest);
   r.store.save({ manifest, tree, changes });
-  const dl = runDownloads(
+  const dl = await runDownloads(
     {
       client: r.client,
       root: r.root,

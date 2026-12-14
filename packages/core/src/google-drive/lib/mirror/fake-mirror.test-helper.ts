@@ -258,15 +258,15 @@ export interface RunOptions {
 }
 
 /** Run the mirror once over a fake Drive and state; returns its summary and log. */
-export function runOnce(
+export async function runOnce(
   drive: FakeDrive,
   state: FakeState,
   root: string,
   o: RunOptions = {},
-): { summary: MirrorSummary; lines: string[] } {
+): Promise<{ summary: MirrorSummary; lines: string[] }> {
   const lines: string[] = [];
   const live = o.live ?? true;
-  const summary = runMirror({
+  const summary = await runMirror({
     client: drive,
     store: createMirrorStore(state, 'job', live),
     settings: {
