@@ -22,9 +22,12 @@ export class TokenInvalidError extends Error {
   }
 }
 
-/** gog's not-found exit code (5), or an HTTP 404 in its output. */
+/**
+ * gog's not-found exit code (5), or the Drive API's 404 (`Error 404`).
+ * Narrow on purpose: a match deletes the item's local copy.
+ */
 export const isNotFound = (e: unknown): boolean =>
-  /failed \(exit 5\)|\b404\b/.test(getErrorMessage(e));
+  /failed \(exit 5\)|\bError 404\b/.test(getErrorMessage(e));
 
 /** A rejected page token: exit 5, or a 400 or 404 that names the token. */
 const isTokenRejection = (e: unknown): boolean => {

@@ -133,5 +133,8 @@ describe('resolveChanges', () => {
       true,
     );
     expect(isNotFound(new Error('failed (exit 1): Error 500'))).toBe(false);
+    expect(isNotFound(new Error('failed (exit 1): stalled after 404 ms'))).toBe(
+      false,
+    );
   });
 });
