@@ -130,6 +130,32 @@ describe('runRegen (live)', () => {
     expect(h.log).toContain('close');
   });
 
+  it('prices an internal id at zero and goes on; an unknown provider model still refuses (#108)', async () => {
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((l: string) => lines.push(l));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const seeing = (h: ReturnType<typeof harness>, ...ids: string[]) => {
+      h.deps.scanClaudeCode.mockImplementation((_f, _t, _c, _b, seen) => {
+        for (const id of ids) seen.add(id);
+        return { ccProcessed: 1 };
+      });
+    };
+
+    const h = harness();
+    seeing(h, 'openclaw/automation-result');
+    expect(await runRegen(args(), h.deps)).toBe(0);
+    expect(h.deps.flush).toHaveBeenCalled();
+    expect(lines).toContain(
+      '[token-metrics] internal model openclaw/automation-result priced at zero',
+    );
+
+    const u = harness();
+    seeing(u, 'openclaw/automation-result', 'acme/new-model');
+    expect(await runRegen(args(), u.deps)).toBe(1);
+    expect(u.deps.backup).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
   it('refuses unknown models before touching buckets or state', async () => {
     const h = harness();
     h.deps.knownModels = () => ({});

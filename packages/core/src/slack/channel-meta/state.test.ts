@@ -79,4 +79,28 @@ describe('hashText', () => {
     expect(hashText('a & b')).toBe(hashText(' a &amp;  b '));
     expect(hashText('a & b')).not.toBe(hashText('a and b'));
   });
+
+  it.each([
+    [
+      'a bare domain read back as a link',
+      'See <http://example.org|example.org> now',
+      'See example.org now',
+    ],
+    ['a labelled link', '<https://example.com/a?b=1|the docs>', 'the docs'],
+    ['an unlabelled link', '<https://example.com/a>', 'https://example.com/a'],
+    ['an upper-case scheme', '<HTTP://example.com|example.com>', 'example.com'],
+    [
+      'a mailto link',
+      '<mailto:jane@example.com|jane@example.com>',
+      'jane@example.com',
+    ],
+    ['a user mention', '<@U000EXAMPLE>', '<@U000EXAMPLE>'],
+    ['a channel mention', '<#C000EXAMPLE1|general>', '<#C000EXAMPLE1|general>'],
+    ['typed angle brackets', '&lt;http://x&gt;', '<http://x>'],
+  ])(
+    'unwraps Slack links to their text: %s (#106)',
+    (_what, text, normalized) => {
+      expect(normalizeSlackText(text)).toBe(normalized);
+    },
+  );
 });

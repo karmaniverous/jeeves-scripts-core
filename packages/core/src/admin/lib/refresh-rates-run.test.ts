@@ -3,18 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ModelRates } from './rate-card-schema.js';
 import { card, deps, r } from './refresh-rates-run.fixtures.js';
 import {
-  isInternalModel,
   refreshTokenRatesMain,
   runRefreshTokenRates,
 } from './refresh-rates-run.js';
-
-describe('isInternalModel', () => {
-  it('flags internal routing entries only', () => {
-    expect(isInternalModel('openclaw/delivery-mirror')).toBe(true);
-    expect(isInternalModel('clawdbot/delivery-mirror')).toBe(true);
-    expect(isInternalModel('anthropic/claude-sonnet-5')).toBe(false);
-  });
-});
 
 describe('runRefreshTokenRates', () => {
   it('writes nothing when all rates match', async () => {

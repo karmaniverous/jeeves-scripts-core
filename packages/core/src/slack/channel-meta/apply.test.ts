@@ -37,6 +37,19 @@ describe('applyField', () => {
     });
   });
 
+  it('verifies a bare domain Slack read back as a link (#106)', async () => {
+    const { client } = scriptedSlack({
+      'conversations.setPurpose': () => ({}),
+      'conversations.info': info(
+        'HOA records: <http://example.org|example.org>',
+        '',
+      ),
+    });
+    expect(
+      await applyField(client, 'C1', 'description', 'HOA records: example.org'),
+    ).toMatchObject({ ok: true, verified: true });
+  });
+
   it('sets the topic and flags a value that did not stick', async () => {
     const { client, calls } = scriptedSlack({
       'conversations.setTopic': () => ({}),

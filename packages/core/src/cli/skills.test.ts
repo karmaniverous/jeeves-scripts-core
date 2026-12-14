@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeOpenclaw } from './fake-openclaw.test-helper.js';
 import type { RunCommand } from './openclaw.js';
-import { runSkills, statusLines } from './skills.js';
+import { runSkills, statusReport } from './skills.js';
 import { skillsDirFor } from './skills-change.js';
 
 const root = path.resolve('/repo');
@@ -24,13 +24,13 @@ afterEach(() => {
   process.exitCode = undefined;
 });
 
-describe('statusLines', () => {
-  it('reports wired, missing, stale and shadowed entries', () => {
+describe('statusReport', () => {
+  it('reports wired, missing, stale and shadowed entries, and which fail the check', () => {
     const staleDir = path.join(
       path.resolve('/old'),
       'node_modules/@karmaniverous/jeeves-scripts-core/skills',
     );
-    const out = statusLines(
+    const out = statusReport(
       {
         root,
         skills: [...SKILLS, 'jeeves-slack'],
@@ -48,19 +48,28 @@ describe('statusLines', () => {
       ]),
     );
     expect(out).toEqual([
-      `skills: ${dir}`,
-      '  extraDirs: missing',
-      `  extraDirs: stale (another core skills folder: ${staleDir})`,
-      '  jeeves-email: wired',
-      '  jeeves-x: stale (JEEVES_SCRIPTS_DIR="/old")',
-      '  jeeves-slack: missing; shadowed by a openclaw-workspace skill',
+      { line: `skills: ${dir}`, ok: true },
+      { line: '  extraDirs: missing', ok: false },
+      {
+        line: `  extraDirs: stale (another core skills folder: ${staleDir})`,
+        ok: false,
+      },
+      { line: '  jeeves-email: wired', ok: true },
+      { line: '  jeeves-x: stale (JEEVES_SCRIPTS_DIR="/old")', ok: false },
+      {
+        line: '  jeeves-slack: missing; shadowed by a openclaw-workspace skill',
+        ok: false,
+      },
     ]);
   });
 
   it('notes when skill sources are unavailable', () => {
     expect(
-      statusLines({ root, skills: [], config: undefined }, new Error('nope')),
-    ).toContain('  skill sources: unavailable (nope)');
+      statusReport({ root, skills: [], config: undefined }, new Error('nope')),
+    ).toContainEqual({
+      line: '  skill sources: unavailable (nope)',
+      ok: false,
+    });
   });
 });
 
@@ -151,6 +160,124 @@ describe('runSkills', () => {
     expect(lines).toContain(
       '  jeeves-email: missing; shadowed by a openclaw-workspace skill',
     );
+  });
+
+  describe('status --check (#111)', () => {
+    const wiredConfig = () => ({
+      skills: {
+        load: { extraDirs: [dir] },
+        entries: Object.fromEntries(
+          SKILLS.map((s) => [s, { env: { JEEVES_SCRIPTS_DIR: root } }]),
+        ),
+      },
+    });
+    const extra = SKILLS.map((name) => ({ name, source: 'openclaw-extra' }));
+    const check = async (run: RunCommand) => {
+      const errors: string[] = [];
+      const code = await runSkills('status', {
+        root,
+        skills: SKILLS,
+        run,
+        log,
+        check: true,
+        error: (line) => errors.push(line),
+      });
+      return { code, errors };
+    };
+
+    it('exits 0 when every shipped skill is wired and not shadowed', async () => {
+      expect(await check(fakeOpenclaw(wiredConfig(), extra).run)).toEqual({
+        code: 0,
+        errors: [],
+      });
+      expect(lines).toContain('  jeeves-x: wired');
+    });
+
+    it('prints the same report and exits 0 without --check', async () => {
+      const errors: string[] = [];
+      expect(
+        await runSkills('status', {
+          root,
+          skills: SKILLS,
+          run: fakeOpenclaw().run,
+          log,
+          error: (line) => errors.push(line),
+        }),
+      ).toBe(0);
+      expect(lines).toContain('  extraDirs: missing');
+      expect(errors).toEqual([]);
+    });
+
+    const staleDir = path.join(
+      path.resolve('/old'),
+      'node_modules/@karmaniverous/jeeves-scripts-core/skills',
+    );
+    it.each<[string, (c: ReturnType<typeof wiredConfig>) => void, string]>([
+      [
+        'the skills folder is not in extraDirs',
+        (c) => {
+          c.skills.load.extraDirs = [];
+        },
+        '  extraDirs: missing',
+      ],
+      [
+        'another core skills folder is',
+        (c) => {
+          c.skills.load.extraDirs.push(staleDir);
+        },
+        `  extraDirs: stale (another core skills folder: ${staleDir})`,
+      ],
+      [
+        'a skill is not wired',
+        (c) => {
+          Reflect.deleteProperty(c.skills.entries, 'jeeves-x');
+        },
+        '  jeeves-x: missing',
+      ],
+      [
+        'a skill points at another repo',
+        (c) => {
+          c.skills.entries['jeeves-x'] = {
+            env: { JEEVES_SCRIPTS_DIR: '/old' },
+          };
+        },
+        '  jeeves-x: stale (JEEVES_SCRIPTS_DIR="/old")',
+      ],
+    ])(
+      'exits 1 when %s, naming the line on stderr',
+      async (_what, edit, line) => {
+        const config = wiredConfig();
+        edit(config);
+        expect(await check(fakeOpenclaw(config, extra).run)).toEqual({
+          code: 1,
+          errors: [line],
+        });
+        expect(lines).toContain(line);
+      },
+    );
+
+    it('exits 1 when a skill is shadowed', async () => {
+      const sources = [
+        { name: 'jeeves-email', source: 'openclaw-extra' },
+        { name: 'jeeves-x', source: 'openclaw-workspace' },
+      ];
+      expect(await check(fakeOpenclaw(wiredConfig(), sources).run)).toEqual({
+        code: 1,
+        errors: ['  jeeves-x: wired; shadowed by a openclaw-workspace skill'],
+      });
+    });
+
+    it('exits 1 when the skill sources cannot be read', async () => {
+      const fake = fakeOpenclaw(wiredConfig(), extra);
+      const run: RunCommand = (command, args) =>
+        args[0] === 'skills'
+          ? Promise.resolve({ code: 1, stdout: '', stderr: 'boom' })
+          : fake.run(command, args);
+      const { code, errors } = await check(run);
+      expect(code).toBe(1);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatch(/^ {2}skill sources: unavailable \(/);
+    });
   });
 
   it('exits 1 when openclaw config set fails', async () => {

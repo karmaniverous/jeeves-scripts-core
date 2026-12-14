@@ -63,11 +63,26 @@ export type JobState = z.infer<typeof stateSchema>;
 export const emptyState = (): JobState => ({ version: 1, channels: {} });
 
 /**
- * Normalise a Slack purpose/topic for comparison: entities decoded,
- * whitespace collapsed, trimmed.
+ * A link Slack made of text it stored: `<url|label>` or `<url>`, for
+ * `http`, `https` and `mailto` only, so a mention (`<@U…>`, `<#C…>`) is
+ * left alone.
+ */
+const SLACK_LINK_RE = /<((?:https?|mailto):[^|>]*)(?:\|([^>]*))?>/gi;
+
+/**
+ * Normalise a Slack purpose/topic for comparison: links unwrapped to their
+ * text (a bare domain comes back as `<http://x.org|x.org>`, #106), entities
+ * decoded, whitespace collapsed, trimmed.
  */
 export const normalizeSlackText = (text: string): string =>
-  decodeSlack(text).replace(/\s+/g, ' ').trim();
+  decodeSlack(
+    text.replace(
+      SLACK_LINK_RE,
+      (_m, url: string, label?: string) => label ?? url,
+    ),
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /** sha256 (hex) of a normalised text (the report's quiet-day key). */
 export const hashText = (text: string): string =>

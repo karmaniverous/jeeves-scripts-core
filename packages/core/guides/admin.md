@@ -10,7 +10,7 @@ Token metrics collection, session cost management, housekeeping (orphaned `.tmp`
 
 | Runnable (module) | Description |
 | --- | --- |
-| `admin-collect-token-metrics` (`collect-token-metrics.ts`) | Reads OpenClaw usage up to the last closed hour (from the agent SQLite DB on OpenClaw 2026.9+, else the legacy session transcripts), then Claude Code session logs, and writes immutable hourly rollup buckets to disk. Refuses to write when a model is missing from the rate card (records the id in `token-rates.pending.json` and triggers admin-refresh-token-rates, which adds it from OpenRouter) |
+| `admin-collect-token-metrics` (`collect-token-metrics.ts`) | Reads OpenClaw usage up to the last closed hour (from the agent SQLite DB on OpenClaw 2026.9+, else the legacy session transcripts), then Claude Code session logs, and writes immutable hourly rollup buckets to disk. Refuses to write when a provider model is missing from the rate card (records the id in `token-rates.pending.json` and triggers admin-refresh-token-rates, which adds it from OpenRouter); internal `openclaw/` and `clawdbot/` ids are priced at zero and never block it |
 | `admin-refresh-sessions` (`session-refresh.ts`) | Resets idle top-level gateway sessions (every agent's main session, channels and DMs on any channel) whose last turn carried a context at or above the threshold, through the gateway's `sessions.reset`; busy or recently active sessions are never touched. Dry run by default, `--live` to reset; shipped disabled ([below](#session-refresh)) |
 | `admin-report-token-metrics` (`report-token-metrics.ts`) | Prints the cost report for `[--from <date>] [--to <date>]` as JSON ([Querying Costs](#querying-costs)); no manifest, run on demand |
 | utility `getTokenMetrics` (`token-metrics.ts`) | Queries pre-rolled hourly buckets and aggregates them into a cost report for a time range; on the root export, never registered |
@@ -198,6 +198,7 @@ The worker picks the target by asking which change would make the content wrong.
 | `lib/openclaw-db/schema-v23-payloads.ts` | Schema-23 payload decoding and integrity checks (hot rows, cold and deleted/reset archives) |
 | `lib/claude-code-scanner.ts` | Scans Claude Code session JSONL files for Anthropic usage records |
 | `lib/rate-card.ts` | Token rate card loader and cost calculator ($/MTok) |
+| `lib/internal-models.ts` | `isInternalModel` and `offCardModels`: internal `openclaw/` and `clawdbot/` ids are priced at zero and never block collection (#108) |
 | `lib/rate-card-schema.ts` | Zod schema and validating file reader for the rate card (optional per-entry `manual` flag) |
 | `lib/rate-card-seed.ts` | Seed-if-missing: copies `config/token-rates.seed.json` into place, never overwrites |
 | `lib/refresh-rates-run.ts` | admin-refresh-token-rates orchestration: read card, fetch rates (skipping `manual` entries), apply changes, write, re-validate, prune the pending file; decides job success |

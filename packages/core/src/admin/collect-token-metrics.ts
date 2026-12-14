@@ -54,7 +54,8 @@ import { openTokenMetricsState } from './lib/token-metrics-state.js';
  * port comes from the runner's own config). Fire-and-forget: the collector
  * doesn't wait for it to complete; a refused trigger is logged.
  *
- * @param unknownModels - Model ids missing from the rate card.
+ * @param unknownModels - Provider model ids missing from the rate card
+ *   (internal ids never reach here).
  */
 function triggerRateCardRefresh(unknownModels: string[]): void {
   try {
