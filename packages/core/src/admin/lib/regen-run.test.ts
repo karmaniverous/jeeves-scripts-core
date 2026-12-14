@@ -135,12 +135,10 @@ describe('runRegen (live)', () => {
     vi.spyOn(console, 'log').mockImplementation((l: string) => lines.push(l));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const seeing = (h: ReturnType<typeof harness>, ...ids: string[]) => {
-      h.deps.scanClaudeCode.mockImplementation(
-        (_f, _t, _c, _b, seen: unknown) => {
-          for (const id of ids) (seen as Set<string>).add(id);
-          return { ccProcessed: 1 };
-        },
-      );
+      h.deps.scanClaudeCode.mockImplementation((_f, _t, _c, _b, seen) => {
+        for (const id of ids) seen.add(id);
+        return { ccProcessed: 1 };
+      });
     };
 
     const h = harness();

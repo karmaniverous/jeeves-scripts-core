@@ -25,7 +25,7 @@ For each file, the collector:
 6. Flushes buckets to disk with **merge-into** semantics — new data is added to any existing bucket file for the same hour.
 7. Saves cursor state (byte offsets + last-processed timestamps) in runner SQLite.
 
-If the collector encounters a model not in the rate card, it **refuses to write any buckets** and triggers a rate card refresh job.
+If the collector encounters a provider model not in the rate card, it **refuses to write any buckets** and triggers a rate card refresh job. Internal `openclaw/…` and `clawdbot/…` ids never block it: they are priced at zero ([below](#how-to-add-new-models-to-the-rate-card)).
 
 If `SESSIONS_DIR` is missing or holds no transcript files (OpenClaw 2026.9+ moved transcripts into its agent SQLite store), the collector logs a warning, skips OpenClaw sources, keeps collecting Claude Code, and exits 0.
 
@@ -188,7 +188,7 @@ The `refresh-token-rates.ts` job runs daily at 05:37 UTC (`timeout_seconds` 120)
 - **Bounded.** Requests run 4 at a time with a 15 s per-request timeout under a 60 s overall budget, so stalled requests can't push the job past the runner timeout before the card is written.
 - **Estimates.** Token metrics are estimates, normalized against provider billing before invoicing, so a reseller price list is accurate enough.
 
-**Internal ids need no entry.** OpenClaw's internal `openclaw/…` and `clawdbot/…` ids (`openclaw/automation-result`, `openclaw/delivery-mirror`) are priced at zero automatically, whether or not the card lists them. `admin-collect-token-metrics` and `admin-regenerate-token-metrics` count their tokens at zero cost and log each one once per run (`[token-metrics] internal model <id> priced at zero`); they never block a write or go in the pending file (#108).
+**Internal ids need no entry.** OpenClaw's internal `openclaw/…` and `clawdbot/…` ids (`openclaw/automation-result`, `openclaw/delivery-mirror`) are priced at zero automatically when the card doesn't list them (an entry on the card is used as it stands; the seed card lists `delivery-mirror` at 0). `admin-collect-token-metrics` and `admin-regenerate-token-metrics` count their tokens at zero cost and log each one once per run (`[token-metrics] internal model <id> priced at zero`); they never block a write or go in the pending file (#108).
 
 If the collector encounters an unknown provider model (one not on the card and not internal), it:
 

@@ -238,7 +238,7 @@ const buildSkillsCommand = (root: string) => {
     if (action === 'status')
       sub.option(
         '--check',
-        'exit 1 unless every shipped skill is wired and not shadowed',
+        'exit 1 unless the skills folder is wired with no stale one, the skill sources can be read, and every shipped skill is wired and not shadowed',
       );
     else sub.option('-y, --yes', 'apply without showing the change and asking');
     command.addCommand(

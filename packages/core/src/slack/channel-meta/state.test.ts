@@ -88,6 +88,7 @@ describe('hashText', () => {
     ],
     ['a labelled link', '<https://example.com/a?b=1|the docs>', 'the docs'],
     ['an unlabelled link', '<https://example.com/a>', 'https://example.com/a'],
+    ['an upper-case scheme', '<HTTP://example.com|example.com>', 'example.com'],
     [
       'a mailto link',
       '<mailto:jane@example.com|jane@example.com>',

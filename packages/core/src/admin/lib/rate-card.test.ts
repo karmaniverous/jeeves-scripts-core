@@ -154,6 +154,27 @@ describe('rate-card', () => {
       expect(costs.cacheWrite).toBeCloseTo(1.875);
     });
 
+    it('costs an internal id not on the card at zero, silently (#108)', () => {
+      vi.mocked(readJson).mockReturnValue(MOCK_RATE_CARD);
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const counts = {
+        input: 1_000_000,
+        output: 1_000_000,
+        cacheRead: 1_000_000,
+        cacheWrite: 1_000_000,
+      };
+      expect(computeCosts('openclaw/automation-result', counts)).toEqual({
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      });
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
     it('returns zero costs for unknown model', () => {
       vi.mocked(readJson).mockReturnValue(MOCK_RATE_CARD);
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);

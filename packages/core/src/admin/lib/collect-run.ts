@@ -10,8 +10,9 @@
  *    OpenClaw's whole history) only when nothing was counted before (no
  *    legacy cursor entry, no bucket holding OpenClaw usage; see
  *    fresh-openclaw-history.ts); otherwise the DB collector refuses;
- * 3. refuse to write when a model is missing from the rate card (triggers
- *    a rate refresh);
+ * 3. refuse to write when a provider model is missing from the rate card
+ *    (triggers a rate refresh); an internal id is priced at zero
+ *    (internal-models);
  * 4. name id-only Slack DMs, flush buckets, THEN save cursors.
  * The agent-DB collector (and with it node:sqlite, absent before Node
  * 22.5) is loaded only on the DB branch, so legacy hosts on older Node

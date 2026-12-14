@@ -67,7 +67,7 @@ export const emptyState = (): JobState => ({ version: 1, channels: {} });
  * `http`, `https` and `mailto` only, so a mention (`<@U…>`, `<#C…>`) is
  * left alone.
  */
-const SLACK_LINK_RE = /<((?:https?|mailto):[^|>]*)(?:\|([^>]*))?>/g;
+const SLACK_LINK_RE = /<((?:https?|mailto):[^|>]*)(?:\|([^>]*))?>/gi;
 
 /**
  * Normalise a Slack purpose/topic for comparison: links unwrapped to their
