@@ -72,7 +72,14 @@ describe('applyLocal', () => {
     );
     const read = (rel: string): string =>
       fs.readFileSync(path.join(root, rel), 'utf8');
-    expect(tree(root)).toEqual(['a.txt', 'b.txt', 'q.txt', 'r.txt']);
+    // The journal stays until the run saves its state.
+    expect(tree(root)).toEqual([
+      '.mirror-moves.json',
+      'a.txt',
+      'b.txt',
+      'q.txt',
+      'r.txt',
+    ]);
     expect([
       read('a.txt'),
       read('b.txt'),
@@ -99,7 +106,7 @@ describe('applyLocal', () => {
       },
       manifest,
     );
-    expect(tree(root)).toEqual(['a.txt', 'b.txt']);
+    expect(tree(root)).toEqual(['.mirror-moves.json', 'a.txt', 'b.txt']);
     expect(fs.readFileSync(path.join(root, 'a.txt'), 'utf8')).toBe('B');
     expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('A');
   });
@@ -138,7 +145,7 @@ describe('applyLocal', () => {
       },
       { A: entry('a.txt'), B: entry('b.txt') },
     );
-    expect(tree(root)).toEqual(['a.txt', 'b.txt']);
+    expect(tree(root)).toEqual(['.mirror-moves.json', 'a.txt', 'b.txt']);
   });
 
   it('takes a staged copy whose source is gone and no move targets', () => {
