@@ -16,6 +16,7 @@ import {
   tempRoot,
   tree,
 } from './fake-mirror.test-helper.js';
+import { stagedPath } from './staged-moves.js';
 import { type Applying, EMPTY_CHANGES } from './state.js';
 
 const write = (root: string, rel: string, text: string): void => {
@@ -261,6 +262,14 @@ describe('existsAfter', () => {
     expect(nested([{ from: 'P/A', to: 'P/B' }, PQ], 'P/B/f')('Q/B/f')).toBe(
       true,
     );
+    // The two steps of a case-only rename, after each prefix.
+    const temp = stagedPath('Docs', 'D', 'docs');
+    const caseOnly = [
+      { from: 'Docs', to: temp },
+      { from: temp, to: 'docs' },
+    ];
+    for (const disk of ['Docs/f', `${temp}/f`, 'docs/f'])
+      expect(nested(caseOnly, disk)('docs/f')).toBe(true);
     // In phase move an old path a later rename reused is not looked at.
     const reused = existsAfter((rel) => rel === 'A/z', {
       ...RECORD,
