@@ -15,6 +15,7 @@ import {
   noneReportOnly,
   reportOnlyAccounts,
 } from '../../config/report-only.test-helper.js';
+import type { GogRunner } from '../../lib/gog.js';
 import type { EmailStoreClient } from '../email-state.js';
 import {
   BACKFILL_STATE_NAMESPACE,
@@ -24,7 +25,6 @@ import {
   backfillQuery,
 } from './backfill-window.js';
 import { fetchThreadMetadata } from './email-fetch.js';
-import type { GogRunner } from './gmail-search.js';
 import { EMAIL_UPDATES_QUEUE } from './label-actions.js';
 
 const DAY = 24 * 60 * 60 * 1000;

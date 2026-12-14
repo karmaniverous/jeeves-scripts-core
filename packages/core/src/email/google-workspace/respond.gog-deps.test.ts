@@ -15,7 +15,7 @@ describe('gogRespondDeps', () => {
   it('sends with explicit recipients, never --reply-all, and cleans up the body file', () => {
     const calls: string[][] = [];
     let body = '';
-    const gog = vi.fn((args: string[]) => {
+    const gog = vi.fn((args: string[], _opts?: { retries?: number }) => {
       calls.push(args);
       const file = args[args.indexOf('--body-file') + 1] ?? '';
       body = fs.readFileSync(file, 'utf8');
@@ -42,6 +42,8 @@ describe('gogRespondDeps', () => {
       ]),
     );
     expect(args).not.toContain('--reply-all');
+    // A send is never repeated within a run (#98).
+    expect(gog.mock.calls[0]?.[1]).toEqual({ retries: 0 });
     expect(body).toBe('Hello');
     expect(fs.existsSync(args[args.indexOf('--body-file') + 1] ?? '')).toBe(
       false,

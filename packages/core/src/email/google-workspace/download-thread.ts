@@ -22,8 +22,6 @@ import type { GogRunner } from '../../lib/gog.js';
 import { getThreadsPath } from '../email-cache.js';
 import { messageRecord, messageSummary } from './message-record.js';
 
-const GOG_RETRY = { retries: 2, backoffMs: 5000 };
-
 /** What a thread download calls. */
 export interface ThreadIoDeps {
   /** gog. */
@@ -81,10 +79,14 @@ export function fetchThread(
   console.log(`Fetching full thread ${account}/${threadId}`);
   let raw: string | null;
   try {
-    raw = deps.gog(
-      ['gmail', 'thread', threadId, '--json', '--account', account],
-      GOG_RETRY,
-    );
+    raw = deps.gog([
+      'gmail',
+      'thread',
+      threadId,
+      '--json',
+      '--account',
+      account,
+    ]);
   } catch (e) {
     console.error(
       `Failed to fetch thread ${account}/${threadId}: ${getErrorMessage(e)}`,
@@ -171,10 +173,14 @@ export function downloadByIds(
     }
     try {
       console.log(`Downloading ${account}/${threadId}/${messageId}`);
-      const raw = deps.gog(
-        ['gmail', 'get', messageId, '--json', '--account', account],
-        GOG_RETRY,
-      );
+      const raw = deps.gog([
+        'gmail',
+        'get',
+        messageId,
+        '--json',
+        '--account',
+        account,
+      ]);
       if (!raw) {
         tally.failMsg++;
         thread.failed++;

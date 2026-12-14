@@ -1,10 +1,10 @@
 /**
  * @module google-drive/lib/report
  *
- * Pure reporting over a plan: the summary fields a plan determines, and
- * the per-item lines printed by every run (the dry-run output). Kept
- * apart from run-sync.ts so the orchestration reads as a flow and the
- * report is testable on its own.
+ * Pure reporting over a plan: the summary fields a plan determines, the
+ * per-item lines printed by every run (the dry-run output). Kept apart from
+ * run-sync.ts so the orchestration reads as a flow and the report is
+ * testable on its own. The end-of-run failure lines are in failure-lines.ts.
  */
 
 import type { Plan } from './plan.js';

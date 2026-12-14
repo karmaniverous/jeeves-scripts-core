@@ -208,6 +208,8 @@ How an assistant answers "where are we", "gather context" or "summarize last pro
 - `SLACK_DOMAIN_DIR` from `constants()`: `{contentDir}/slack`. The run skips (`[skip]`, exit 0) when `SLACK_DOMAIN_DIR` does not exist. Multi-workspace routing: a channel's workspace is its `teamId` in the [Slack cache](#slack-cache-state), and `siloRouting` in the instance config maps workspaces to silos (`slackWorkspaces`; [config.md](./config.md)); unmapped workspaces go to the default silo.
 - Run under jeeves-runner (or with `JR_DB_PATH` pointing at the runner DB) for read-position state.
 
+Core's manifests set no `on_failure`; to be alerted when these jobs fail, see [Failure alerts for data-pipeline jobs](./runnables.md#failure-alerts-for-data-pipeline-jobs).
+
 | Job | Schedule | Manifest |
 | --- | --- | --- |
 | `slack-poll` | Every 11 min | core `jobs/slack.json` |

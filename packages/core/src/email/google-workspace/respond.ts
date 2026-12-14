@@ -50,11 +50,10 @@ import {
 import { constants } from '../../lib/constants.js';
 import { gatewayInvoke } from '../../lib/gateway-client.js';
 import { gatewayRpc } from '../../lib/gateway-rpc.js';
-import { gogWithRetry } from '../../lib/gog.js';
+import { type GogRunner, gogWithRetry } from '../../lib/gog.js';
 import { readWorkerFinalText } from '../../lib/worker-output.js';
 import { gatewaySlackIo } from '../../lib/worker-slack/slack-io.js';
 import { defineRunnable } from '../../runnables/define-runnable.js';
-import { type GogRunner } from './gmail-search.js';
 import {
   type CandidateMessage,
   discoverCandidateThreadIds,
@@ -78,10 +77,6 @@ import {
   setMessageState,
   threadReplyCountSince,
 } from './respond/state.js';
-
-/** gog with a short retry, as the other Gmail jobs use. */
-const liveGog: GogRunner = (args) =>
-  gogWithRetry(args, { retries: 1, backoffMs: 3000 });
 
 /** What {@link emailRespond} reads and calls (seams for tests). */
 export interface EmailRespondEnv {
@@ -111,7 +106,7 @@ export const emailRespondEnv = (): EmailRespondEnv => {
   const slack = gatewaySlackIo(gatewayInvoke);
   return {
     pipeline,
-    gog: liveGog,
+    gog: gogWithRetry,
     runnerClient: getRunnerClient,
     dispatch: (task) =>
       dispatchSession(
@@ -145,21 +140,26 @@ export const gogRespondDeps = (
     const file = path.join(dir, 'body.txt');
     try {
       fs.writeFileSync(file, body);
-      gog([
-        'gmail',
-        'send',
-        '--account',
-        mailbox,
-        '--to',
-        to.join(','),
-        ...(cc.length ? ['--cc', cc.join(',')] : []),
-        ...(bcc.length ? ['--bcc', bcc.join(',')] : []),
-        '--reply-to-message-id',
-        replyToMessageId,
-        '--body-file',
-        file,
-        '--json',
-      ]);
+      gog(
+        [
+          'gmail',
+          'send',
+          '--account',
+          mailbox,
+          '--to',
+          to.join(','),
+          ...(cc.length ? ['--cc', cc.join(',')] : []),
+          ...(bcc.length ? ['--bcc', bcc.join(',')] : []),
+          '--reply-to-message-id',
+          replyToMessageId,
+          '--body-file',
+          file,
+          '--json',
+        ],
+        // A timeout or 5xx doesn't prove the mail wasn't sent: never repeat a
+        // send here; the next run retries a failed one (#98).
+        { retries: 0 },
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

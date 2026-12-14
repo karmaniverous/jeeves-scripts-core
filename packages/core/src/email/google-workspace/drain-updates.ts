@@ -97,10 +97,7 @@ interface UpdateEntry {
 
 function applyLabelUpdate(entry: UpdateEntry, gog: GogRunner): LabelChanges {
   const changes = labelChangesFor(entry.action, entry.label);
-  gog(threadModifyArgs(entry.account, entry.threadId, changes), {
-    retries: 1,
-    backoffMs: 3000,
-  });
+  gog(threadModifyArgs(entry.account, entry.threadId, changes));
   return changes;
 }
 
@@ -206,20 +203,21 @@ export function drainUpdates(deps: DrainUpdatesDeps): void {
     }
     for (const { account, label } of unique.values()) {
       try {
-        const raw = deps.gog(
-          ['gmail', 'labels', 'list', '--json', '--account', account],
-          { retries: 1, backoffMs: 3000 },
-        );
+        const raw = deps.gog([
+          'gmail',
+          'labels',
+          'list',
+          '--json',
+          '--account',
+          account,
+        ]);
         const parsed = raw
           ? (JSON.parse(raw) as { labels?: { name: string }[] })
           : {};
         const existing = (parsed.labels ?? []).map((l) => l.name);
         if (!existing.includes(label)) {
           console.log(`Creating label "${label}" for ${account}`);
-          deps.gog(['gmail', 'labels', 'create', label, '--account', account], {
-            retries: 1,
-            backoffMs: 3000,
-          });
+          deps.gog(['gmail', 'labels', 'create', label, '--account', account]);
         }
       } catch (e) {
         console.error(

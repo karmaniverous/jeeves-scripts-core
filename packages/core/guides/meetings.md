@@ -51,6 +51,8 @@ Each meeting lives in a directory under `{silo}/meetings/{meetingId}/`:
 - For Notion ingestion: `NOTION_API_KEY_PATH`, and two refs in `pipeline.refs` (see [the `pipeline` block](./config.md#the-pipeline-block)): `notion.inboxDataSourceId` (the Inbox data source `meetings-ingest-notion` queries) and `notion.archiveDatabaseId` (the database each processed page is copied into)
 - Chrome installed (for Fathom share page extraction via puppeteer-core)
 
+Core's manifests set no `on_failure`; to be alerted when these jobs fail, see [Failure alerts for data-pipeline jobs](./runnables.md#failure-alerts-for-data-pipeline-jobs).
+
 | Job                      | Schedule                           |
 | ------------------------ | ---------------------------------- |
 | `meetings-extract`       | Every 13 min                       |
@@ -67,7 +69,7 @@ Each meeting lives in a directory under `{silo}/meetings/{meetingId}/`:
 | `lib/pending-actions.ts` | Enqueues a new meeting's Gmail actions, or defers them while its account is report-only (`handleNewMeetingEmailActions`), and catches them up once it is not (see [reportOnly catch-up](#reportonly-catch-up)) |
 | `lib/package.ts` | Creates/updates meeting package directories and artifacts, manages runner-state index |
 | `lib/meetings-dirs.ts` | Discovers all meetings directories across silos via `getEntityDirs()` |
-| `lib/doc-fetch.ts` | Fetches Google Doc transcripts via `gog` CLI for meetings with `gemini_link.txt` |
+| `lib/doc-fetch.ts` | Fetches Google Doc transcripts via `gog` CLI for meetings with `gemini_link.txt`; transient errors (rate limits, 5xx, timeouts, dropped connections) are retried through `gogWithRetry`, and a Doc that still fails is recorded and tried again next run |
 | `lib/fathom-extract.ts` | Extracts transcripts from `fathom-*.html` files into `transcript.txt` |
 | `lib/fathom-share-fetch.ts` | Fetches summary/transcript from public Fathom share pages using puppeteer-core |
 | `lib/chrome-path.ts` | The Chrome/Chromium executable for puppeteer-core (`PUPPETEER_EXECUTABLE_PATH`, `CHROME_PATH`, well-known paths) |

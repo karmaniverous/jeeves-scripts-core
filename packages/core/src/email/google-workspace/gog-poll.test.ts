@@ -223,10 +223,13 @@ describe('pollGogAccount', () => {
         query: 'in:anywhere',
         max: 100,
       });
-      expect(mocks.gogWithRetry).toHaveBeenCalledWith(
-        ['search', 'me@x', 'in:anywhere', '100'],
-        { retries: 2, backoffMs: 5000 },
-      );
+      // The shared retry policy: no per-call override (#98).
+      expect(mocks.gogWithRetry).toHaveBeenCalledWith([
+        'search',
+        'me@x',
+        'in:anywhere',
+        '100',
+      ]);
       expect(events('_runs-me@x.jsonl')).toEqual([
         expect.objectContaining({
           kind: 'poll',

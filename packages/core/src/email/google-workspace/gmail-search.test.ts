@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { GogRunner } from '../../lib/gog.js';
 import {
-  type GogRunner,
   parseSearchPage,
   searchArgs,
   searchThreadPages,

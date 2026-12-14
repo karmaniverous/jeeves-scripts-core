@@ -15,6 +15,8 @@
 
 import { z } from 'zod';
 
+import type { GogRunner } from '../../lib/gog.js';
+
 const ThreadItemSchema = z.object({
   id: z.string().nullish(),
   threadId: z.string().nullish(),
@@ -85,9 +87,6 @@ export function parseSearchPage(out: string, context: string): SearchPage {
   }
   return { threads, nextPageToken: parsed.data.nextPageToken ?? '' };
 }
-
-/** Runs a gog command and returns stdout. */
-export type GogRunner = (args: string[]) => string;
 
 /** `gog gmail search` arguments for one page. */
 export function searchArgs(

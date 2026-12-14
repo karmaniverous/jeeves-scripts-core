@@ -4,7 +4,7 @@ title: Shared Library
 
 # lib/
 
-Shared infrastructure consumed by every domain: config-derived constants, CLI wrappers (`gh`, `gog`), the gateway client, worker dispatch and job-side Slack I/O, and the entity store. Configuration itself (schema, loader, getters, refs, silos, IMAP secrets) is in [config.md](./config.md). These modules are internal; the ones instance code may use are on the root export (`constants`, the date helpers, `dispatchWithSlack`, the component config readers, the `gh` helpers; see the package README).
+Shared infrastructure consumed by every domain: config-derived constants, CLI wrappers (`gh`, `gog`), the gateway client, worker dispatch and job-side Slack I/O, and the entity store. Configuration itself (schema, loader, getters, refs, silos, IMAP secrets) is in [config.md](./config.md). These modules are internal; the ones instance code may use are on the root export (`constants`, the date helpers, `dispatchWithSlack`, the component config readers, the `gh` helpers, `gogWithRetry` and `isTransientGogError`; see the package README).
 
 ## Modules
 
@@ -59,9 +59,31 @@ GitHub CLI wrappers with typed invocation. Depends on `GH_BIN`, `GH_CONFIG_DIR`.
 
 ### gog.ts
 
-Google Workspace CLI wrapper with retry. Depends on `GOG_BIN`, `GOG_CONFIG_DIR`.
+Google Workspace CLI wrapper with retry. Depends on `GOG_BIN`, `GOG_CONFIG_DIR`. `gogWithRetry`, `GogRunner`, `GogRunOptions` and `isTransientGogError` are on the root export.
 
-- `gogWithRetry(args, opts?)` — run `gog` command with retry logic for transient network errors (context deadline exceeded, timeouts). Defaults `GOG_HOME` to `GOG_CONFIG_DIR` (an existing `GOG_HOME` is kept), so gog and the scripts use the same home.
+- `gogWithRetry(args, opts?)` — run a `gog` command, retrying transient errors (below). Defaults `GOG_HOME` to `GOG_CONFIG_DIR` (an existing `GOG_HOME` is kept), so gog and the scripts use the same home. Options:
+  - `retries` — retries after the first attempt (default 3: four attempts).
+  - `backoffMs` — the first wait, doubling after each failed attempt (default 5000: waits of 5, 10 and 20 s).
+  - `timeoutMs` — kill one attempt after this many ms (spawnSync `timeout`, which fails as a retried `ETIMEDOUT`); default none.
+- **One policy.** Every core caller uses the defaults; the one exception is `email-respond`'s `gmail send`, which passes `{ retries: 0 }` because a timeout or 5xx doesn't prove the mail wasn't sent (the next run retries a failed send).
+- **The retry line.** Before each wait it writes to stderr `[gog] retry 1/3 in 5s: <subcommand> (exit <n>): <first line of gog's output, cut at 200 characters>`; the subcommand is the first two arguments that are neither flags nor flag values (`--account a@x.com drive ls` gives `drive ls`).
+- **The retry budget.** After 3 calls in one process have used up all their attempts on transient errors, later calls get one attempt only, and the runner says so once: `[gog] 3 calls failed after retries; later gog calls in this run are not retried`. A Google outage then costs a run about 105 s of waiting at most, instead of 35 s per call.
+
+### gog-errors.ts
+
+`isTransientGogError(e)` — whether a failed `gog` call is worth retrying. It reads only gog's output (the text after `failed (exit <n>): ` in a `run()` error, else the whole message), the exit code, and a spawn error's `code`; the command's arguments never count, so a folder name or `--max 500` can't make an error look transient. The first matching step decides (patterns are case-insensitive):
+
+| Step | Class | Matches | Transient |
+| --- | --- | --- | --- |
+| 1 | Auth and config | `invalid_grant`, `unauthorized_client`, `expired or revoked`, `gog auth add`, `OAuth client credentials missing`, `Error 401`, `401 Unauthorized`; exit 2, 4 or 10; spawn `ENOENT` | no |
+| 2 | Rate limit (also inside a 403) | `Error 429`, `429 Too Many Requests`, `too many requests`, `rate limit exceeded` / `rateLimitExceeded` / `userRateLimitExceeded`; exit 7 | yes |
+| 3 | Other client errors | `Error 4xx` and `4xx <reason>` except 408 and 429, `insufficientPermissions`, `dailyLimitExceeded`, `quotaExceeded`; exit 5 or 6 | no |
+| 4 | Timeouts | `context deadline exceeded`, `timed out`, `timeout` (so also Go's `TLS handshake timeout`); spawn `ETIMEDOUT` | yes |
+| 5 | Server errors | `Error 5xx`, `5xx <reason>`, `backendError`, `internalError`, `internal_failure`, `cannot fetch token: 5xx`; exit 8 | yes |
+| 6 | Connection errors | `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN`, `ENOTFOUND`, `socket hang up`, `connection reset by peer`, `no such host`, `server misbehaving`, `unexpected EOF` | yes |
+| 7 | Anything else |  | no |
+
+Auth comes first, so an `invalid_grant` or a timeout that says `run 'gog auth add'` is never retried; rate limits come before other client errors, so a Drive `403 … userRateLimitExceeded` is retried while `403 … insufficientPermissions` is not. Exit codes are gog's own (`gog schema`). `compactGogError(text)` (internal) rewrites a failed gog command in an error line to `gog <subcommand> (exit <n>): <first output line>`, keeping any text before it.
 
 ### gog-credentials.ts
 
@@ -201,6 +223,10 @@ Validated JSON file I/O, on the root export: `readJsonFile(file, schema)` parses
 ### Arguments (from `@karmaniverous/jeeves`)
 
 The one argument parser for runnables, core's and instances', on the root export (Decision 59). Core has no copy of its own (#24, jeeves#151): it imports the platform's from `@karmaniverous/jeeves` (0.8.0 and later) and keeps the same names on its root export, unchanged in behaviour: `argFlag(name, description?)`, `argValue(name, fallback?, { alias?, description? })` and `argOptional(name, { alias?, description? })` build the spec a runnable declares as `defineRunnable({ flags })`; `run` checks the arguments against it with `unknownArgs(args, spec, positionals?)` and the job reads `ctx.flags` (`parseRunnableArgs(args, spec)`), plus `positionalArgs(ctx.args, spec?)`. The convention (bare flags, `--name value` and `--name=value`, positionals) and the checks are in [runnables.md](./runnables.md#arguments).
+
+### cut.ts
+
+`cut(text, max)` — `text` cut at `max` characters, ending with `…` when it was cut; for one-line log and summary fields.
 
 ### is-record.ts
 

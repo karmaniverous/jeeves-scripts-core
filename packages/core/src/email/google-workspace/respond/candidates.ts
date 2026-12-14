@@ -5,13 +5,14 @@
  * inbox threads, enumerate every message in each thread (not just the
  * latest), and fetch the headers qualification needs for each.
  *
- * `gog` is injected (a `GogRunner`, same shape as gmail-search.ts) so
+ * `gog` is injected (a `GogRunner` from lib/gog.ts) so
  * discovery is testable without a network call.
  */
 
 import { headerValue } from '../../../lib/email.js';
 import { extractPlainBody } from '../../../lib/email-html.js';
-import { type GogRunner, searchThreadPages } from '../gmail-search.js';
+import type { GogRunner } from '../../../lib/gog.js';
+import { searchThreadPages } from '../gmail-search.js';
 import type { CandidateHeaders } from './qualify.js';
 import {
   MessageGetResponseSchema,

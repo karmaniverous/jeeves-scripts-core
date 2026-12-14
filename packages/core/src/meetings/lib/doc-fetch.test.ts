@@ -10,7 +10,6 @@ import {
   fetchDocContent,
   RATE_LIMIT_MS,
   runDocFetch,
-  type SpawnSync,
 } from './doc-fetch.js';
 
 let dir: string;
@@ -131,52 +130,37 @@ describe('runDocFetch', () => {
 });
 
 describe('fetchDocContent', () => {
-  const spawnReturning =
-    (r: Partial<ReturnType<SpawnSync>>): SpawnSync =>
-    () => ({
-      status: 0,
-      stdout: '',
-      stderr: '',
-      ...r,
-    });
-
-  it('reads the file gog reports downloading', () => {
+  it('exports through the gog runner and reads the file gog reports', () => {
     const file = path.join(dir, 'doc.txt');
     fs.writeFileSync(file, 'doc body');
-    expect(
-      fetchDocContent(
-        'D',
-        'a@x.com',
-        spawnReturning({ stdout: `path\t${file}\n` }),
-      ),
-    ).toEqual({
+    const gog = vi.fn(() => `path\t${file}\n`);
+    expect(fetchDocContent('D', 'a@x.com', gog)).toEqual({
       ok: true,
       content: 'doc body',
     });
+    expect(gog).toHaveBeenCalledWith([
+      'docs',
+      'export',
+      'D',
+      '--account',
+      'a@x.com',
+      '--format',
+      'txt',
+    ]);
   });
 
-  it('fails on a non-zero exit, an unparseable output or a spawn error', () => {
-    expect(
-      fetchDocContent(
-        'D',
-        'a',
-        spawnReturning({ status: 2, stderr: 'no access' }),
-      ),
-    ).toEqual({
-      ok: false,
-      error: 'gog docs export failed (exit 2): no access',
-    });
-    expect(
-      fetchDocContent('D', 'a', spawnReturning({ stdout: 'weird' })),
-    ).toEqual({
+  it('fails on an unparseable output or a gog error (after its retries)', () => {
+    expect(fetchDocContent('D', 'a', () => 'weird')).toEqual({
       ok: false,
       error: 'Could not parse download path from gog output',
     });
     expect(
-      fetchDocContent('D', 'a', spawnReturning({ error: new Error('ENOENT') })),
+      fetchDocContent('D', 'a', () => {
+        throw new Error('gog docs export failed (exit 6): no access');
+      }),
     ).toEqual({
       ok: false,
-      error: 'ENOENT',
+      error: 'gog docs export failed (exit 6): no access',
     });
   });
 });
