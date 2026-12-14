@@ -244,14 +244,14 @@ describe('sweepStaged', () => {
     write(root, 'd/.x.txt.ID_1-a.0123abcd.move');
     write(root, 'd/x.txt');
     write(root, '.notes.move');
-    write(root, 'D/.Mine.v.0123abcd.move');
+    write(root, 'e/.Mine.v.0123abcd.move');
     const lines: string[] = [];
-    const owned = (rel: string): boolean => rel === 'D/.Mine.v.0123abcd.move';
+    const owned = (rel: string): boolean => rel === 'e/.Mine.v.0123abcd.move';
     sweepStaged(root, owned, (l) => lines.push(l));
     expect(tree(root)).toEqual([
       '.notes.move',
-      'D/.Mine.v.0123abcd.move',
       'd/x.txt',
+      'e/.Mine.v.0123abcd.move',
     ]);
     expect(lines).toEqual(['SWEPT d/.x.txt.ID_1-a.0123abcd.move']);
     sweepStaged(path.join(root, 'missing'), owned, (l) => lines.push(l));
