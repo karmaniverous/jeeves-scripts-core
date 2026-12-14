@@ -130,9 +130,9 @@ Each entity file is a JSON object with the following structure:
 
 ## Unmatched payloads
 
-A payload no route matches is written to `{stateDir}/webhooks/linear/_unmatched/<ms>-<label>.json` (`paths.stateDir`, default `{baseDir}/state`), outside the content root, so the watcher never indexes it. Each drain run prunes that directory: files older than `retentionDays` go, then the oldest beyond `maxCount`. An event listed as noise is dropped without a file: the result line says `"entityAction":"noise"` and a debug line `[webhook] dropped noise event: <label>` is logged. Linear matches noise on the payload's `type`.
+A payload no route matches is written to `{stateDir}/webhooks/linear/_unmatched/<ms>-<label>.json` (`paths.stateDir`, default `{baseDir}/state`), outside the content root, so the watcher never indexes it. Each drain run prunes that directory: files older than `retentionDays` go, then the oldest beyond `maxCount`. An unmatched event listed as noise is dropped without a file: the result line says `"entityAction":"noise"` and `[webhook] dropped noise event: <label>` goes to stderr, so stdout keeps its one result line. Noise applies only when no route matches: a listed event that has a route is still routed. A configured noise list replaces the default; it is not added to it. Pruning never fails a delivery: a prune error is logged on stderr and the run still succeeds. Linear matches noise on the payload's `type`.
 
-The `webhooks` config block sets both, for every drain:
+The `webhooks` config block sets retention and noise, for every drain:
 
 ```jsonc
 "webhooks": {

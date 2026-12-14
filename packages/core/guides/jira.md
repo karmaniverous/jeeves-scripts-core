@@ -121,16 +121,16 @@ Each entity file is a JSON object with the following structure:
 
 ## Unmatched payloads
 
-A payload no route matches is written to `{stateDir}/webhooks/jira/_unmatched/<ms>-<label>.json` (`paths.stateDir`, default `{baseDir}/state`), outside the content root, so the watcher never indexes it. Each drain run prunes that directory: files older than `retentionDays` go, then the oldest beyond `maxCount`. An event listed as noise is dropped without a file: the result line says `"action":"noise"` and a debug line `[webhook] dropped noise event: <label>` is logged. Jira matches noise on the payload's `webhookEvent`.
+A payload no route matches is written to `{stateDir}/webhooks/jira/_unmatched/<ms>-<label>.json` (`paths.stateDir`, default `{baseDir}/state`), outside the content root, so the watcher never indexes it. Each drain run prunes that directory: files older than `retentionDays` go, then the oldest beyond `maxCount`. An unmatched event listed as noise is dropped without a file: the result line says `"action":"noise"` and `[webhook] dropped noise event: <label>` goes to stderr, so stdout keeps its one result line. Noise applies only when no route matches: a listed event that has a route is still routed. A configured noise list replaces the default; it is not added to it. Pruning never fails a delivery: a prune error is logged on stderr and the run still succeeds. Jira matches noise on the payload's `webhookEvent`.
 
-The `webhooks` config block sets both, for every drain:
+The `webhooks` config block sets retention and noise, for every drain:
 
 ```jsonc
 "webhooks": {
   "unmatched": {
     "retentionDays": 14, // default 14
     "maxCount": 5000,    // default 5000, per drain
-    "noiseEvents": { "jira": ["issue_property_set"] } // default `issue_property_set`, `issue_property_deleted`
+    "noiseEvents": { "jira": ["issue_property_set", "issue_property_deleted", "worklog_updated"] } // replaces the default `issue_property_set`, `issue_property_deleted`
   }
 }
 ```
