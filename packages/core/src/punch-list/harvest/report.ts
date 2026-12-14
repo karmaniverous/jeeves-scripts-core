@@ -22,8 +22,8 @@ const PATH_REF_RE = /^(?:watcher|meta):(.+)$/;
  */
 export const isTelemetryRef = (s: string): boolean => {
   if (RUNNER_REF_RE.test(s)) return true;
-  const m = PATH_REF_RE.exec(s);
-  return m !== null && isAbsolutePath(m[1]);
+  const target = PATH_REF_RE.exec(s)?.[1];
+  return target !== undefined && isAbsolutePath(target);
 };
 
 /** A source a report item can cite. */
