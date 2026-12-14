@@ -251,7 +251,8 @@ Shared entity persistence — upsert, backfill, and delete entity files with rev
 - `upsertEntity(domainDir, type, key, current, now, maxHistory)` — create or update entity file with reverse-diff history; returns file path
 - `backfillEntity(domainDir, type, key, current, now)` — write entity file only if it doesn't exist (historical import); returns path or null
 - `deleteEntity(domainDir, type, key)` — delete entity file; returns boolean
-- `writeUnmatched(domainDir, label, body)` — write unrecognised webhook payload to `_unmatched/` subdirectory
+- `writeUnmatched(domainDir, label, body)` — write unrecognised webhook payload to `_unmatched/` subdirectory; the drains pass `{stateDir}/webhooks/<domain>`, outside the content root
+- `pruneUnmatched(domainDir, { retentionDays, maxCount }, now)` — delete `_unmatched/` files older than `retentionDays`, then the oldest beyond `maxCount`; returns `{ deleted }`
 - `readStdinJson()` — read stdin to completion and parse as JSON; used by Event Gateway drain scripts (on the root export)
 
 Entity file structure:

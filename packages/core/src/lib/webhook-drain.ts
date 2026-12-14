@@ -2,12 +2,19 @@
  * @module lib/webhook-drain
  *
  * The shared webhook drain (Jira, Linear): one payload, routed by a
- * per-source route table, becomes an entity upsert, an entity delete or an
- * `_unmatched/` file under the source's domain directory. Pure routing
- * plus `lib/entity-store` file I/O; each source formats its own result line.
+ * per-source route table, becomes an entity upsert, an entity delete, an
+ * `_unmatched/` file under the source's unmatched directory (outside the
+ * content root), or nothing when it is known noise. Pure routing plus
+ * `lib/entity-store` file I/O; each source formats its own result line.
  */
 
-import { deleteEntity, upsertEntity, writeUnmatched } from './entity-store.js';
+import type { UnmatchedSettings } from '../config/webhooks.js';
+import {
+  deleteEntity,
+  pruneUnmatched,
+  upsertEntity,
+  writeUnmatched,
+} from './entity-store.js';
 
 /** A webhook payload. */
 export type WebhookBody = Record<string, unknown>;
@@ -35,6 +42,10 @@ export interface DrainRoute {
 export interface DrainTarget {
   /** The source's domain directory (`{silo}/jira`, `{silo}/linear`). */
   domainDir: string;
+  /** Where unmatched payloads go (`{stateDir}/webhooks/<domain>`), never indexed. */
+  unmatchedDir: string;
+  /** The event is known noise: if no route matches, drop it without a file. */
+  noise?: boolean;
   /** History entries kept per entity. */
   maxHistory: number;
   /** ISO timestamp recorded on the entity. */
@@ -55,14 +66,16 @@ export type DrainOutcome =
       key: string | number;
       deleted: boolean;
     }
-  | { kind: 'unmatched' };
+  | { kind: 'unmatched' }
+  | { kind: 'noise' };
 
 const isMissing = (id: unknown): boolean =>
   id === undefined || id === null || id === '';
 
 /**
- * Persist one payload: through `route` when the event has one, else as an
- * `_unmatched/<label>` file.
+ * Persist one payload: through `route` when the event has one; else drop it
+ * when `noise` is set (logged at debug level), or write it as an
+ * `_unmatched/<label>` file under `unmatchedDir`.
  *
  * @throws When the routed entity has no key (`route.missing`).
  */
@@ -73,7 +86,11 @@ export function applyDrainRoute(
   target: DrainTarget,
 ): DrainOutcome {
   if (!route) {
-    writeUnmatched(target.domainDir, unmatchedLabel, body);
+    if (target.noise) {
+      console.debug(`[webhook] dropped noise event: ${unmatchedLabel}`);
+      return { kind: 'noise' };
+    }
+    writeUnmatched(target.unmatchedDir, unmatchedLabel, body);
     return { kind: 'unmatched' };
   }
   const entity = route.entity(body);
@@ -106,3 +123,26 @@ export const objectField =
       ? (value as Record<string, unknown>)
       : undefined;
   };
+
+/**
+ * Drain one payload as a source's drain does: {@link applyDrainRoute} with
+ * the source's unmatched settings (`noise` when the source's noise list
+ * holds `noiseKey`, the payload field each source names its events by),
+ * then prune the unmatched payloads once.
+ */
+export function drainPayload(
+  route: DrainRoute | undefined,
+  body: WebhookBody,
+  unmatchedLabel: string,
+  noiseKey: string,
+  target: Omit<DrainTarget, 'unmatchedDir' | 'noise'>,
+  unmatched: UnmatchedSettings,
+): DrainOutcome {
+  const outcome = applyDrainRoute(route, body, unmatchedLabel, {
+    ...target,
+    unmatchedDir: unmatched.dir,
+    noise: unmatched.noiseEvents.includes(noiseKey),
+  });
+  pruneUnmatched(unmatched.dir, unmatched, new Date(target.now));
+  return outcome;
+}

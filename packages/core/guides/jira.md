@@ -29,7 +29,7 @@ flowchart TD
   drain -->|"version_*"| version["version/id.json"]
   drain -->|"sprint_*"| sprint["sprint/id.json"]
   drain -->|"board_*"| board["board/id.json"]
-  drain -->|unrecognised| unmatched["_unmatched/ts-event.json"]
+  drain -->|unrecognised| unmatched["{stateDir}/webhooks/jira/_unmatched/ts-event.json\n(or dropped as noise)"]
 
   backfill["backfill.ts\n(one-time, manual)"] -->|"REST API /search/jql"| issue
 
@@ -75,8 +75,6 @@ Supporting modules in `lib/`:
     2001.json
     ...
   _fields.json                ← custom field name map (written by refresh-fields)
-  _unmatched/                 ← raw payloads for events not yet routed
-    1718800000000-unknown_event.json
 ```
 
 ### Entity Key Extraction
@@ -120,6 +118,24 @@ Each entity file is a JSON object with the following structure:
 ```
 
 **Reverse-diff model:** `history` entries are JSON patches that transform the **current** snapshot back to the **previous** state. Apply patches in order from newest to oldest to reconstruct any prior state.
+
+## Unmatched payloads
+
+A payload no route matches is written to `{stateDir}/webhooks/jira/_unmatched/<ms>-<label>.json` (`paths.stateDir`, default `{baseDir}/state`), outside the content root, so the watcher never indexes it. Each drain run prunes that directory: files older than `retentionDays` go, then the oldest beyond `maxCount`. An event listed as noise is dropped without a file: the result line says `"action":"noise"` and a debug line `[webhook] dropped noise event: <label>` is logged. Jira matches noise on the payload's `webhookEvent`.
+
+The `webhooks` config block sets both, for every drain:
+
+```jsonc
+"webhooks": {
+  "unmatched": {
+    "retentionDays": 14, // default 14
+    "maxCount": 5000,    // default 5000, per drain
+    "noiseEvents": { "jira": ["issue_property_set"] } // default `issue_property_set`, `issue_property_deleted`
+  }
+}
+```
+
+**Upgrading from before 0.6.0.** Earlier versions wrote unmatched payloads to `_unmatched/` inside the domain directory, where they were indexed and never removed. Core doesn't move or delete them. Once the instance runs 0.6.0, delete `<domain dir>/_unmatched/` by hand; the watcher removes the deleted files' points itself. Then check that a `watcher_scan` under that old path counts 0.
 
 ## Webhook Setup
 

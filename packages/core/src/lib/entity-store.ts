@@ -195,6 +195,41 @@ export function writeUnmatched(
   );
 }
 
+/** How long, and how many, unmatched payloads are kept. */
+export interface UnmatchedRetention {
+  /** Days a payload is kept. */
+  retentionDays: number;
+  /** Most payloads kept. */
+  maxCount: number;
+}
+
+/**
+ * Prune the `_unmatched/` subdirectory of `domainDir` (the directory
+ * {@link writeUnmatched} writes to): delete every file older than
+ * `retentionDays`, then the oldest beyond `maxCount`. One directory read;
+ * a missing directory deletes nothing.
+ */
+export function pruneUnmatched(
+  domainDir: string,
+  opts: UnmatchedRetention,
+  now: Date,
+): { deleted: number } {
+  const dir = path.join(domainDir, '_unmatched');
+  if (!fs.existsSync(dir)) return { deleted: 0 };
+  const cutoff = now.getTime() - opts.retentionDays * 86_400_000;
+  const files = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => {
+      const file = path.join(dir, e.name);
+      return { file, mtime: fs.statSync(file).mtimeMs };
+    })
+    .sort((a, b) => b.mtime - a.mtime);
+  const doomed = files.filter((f, i) => f.mtime < cutoff || i >= opts.maxCount);
+  for (const f of doomed) fs.rmSync(f.file, { force: true });
+  return { deleted: doomed.length };
+}
+
 /**
  * Read all of stdin and parse as JSON. Used by Event Gateway drain scripts
  * that receive webhook payloads piped from jeeves-server.
