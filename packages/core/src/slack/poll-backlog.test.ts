@@ -221,4 +221,25 @@ describe('pollSlack backlogs', () => {
     );
     expect(console.error).not.toHaveBeenCalled();
   });
+
+  it('does not try another token after a permanent error on a later page (#87)', async () => {
+    fs.mkdirSync(deps().slackDir, { recursive: true });
+    const byOther: string[] = [];
+    api['conversations.history'] = (q, token) => {
+      if (q.get('channel') !== 'C1') return { ok: true, messages: [] };
+      if (token === 'xb') byOther.push(q.get('oldest') ?? '');
+      return q.get('oldest') === '1'
+        ? {
+            ok: true,
+            messages: [{ ts: '100.1', user: 'U1', text: 'hi' }],
+            has_more: true,
+          }
+        : { ok: false, error: 'not_in_channel' };
+    };
+    await pollSlack(
+      deps({ tokens: () => ({ default: 'xoxb-test', work: 'xb' }) }),
+    );
+    expect(runner().state.get('slack|lastTs-C1')).toBe('100.1');
+    expect(byOther).toEqual([]);
+  });
 });

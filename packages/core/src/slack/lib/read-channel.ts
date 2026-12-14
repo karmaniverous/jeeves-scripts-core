@@ -33,6 +33,8 @@ export interface ChannelRun {
   advance: (ts: string) => void;
   /** Epoch ms after which no further message is started. */
   deadline: number;
+  /** Called once the first history page has come back, before anything is written (token fallback, #87). */
+  started?: () => void;
   /** Stop before the first top-level message at or after this ts (unset: read to the end). */
   before?: string;
   now: () => number;
@@ -81,6 +83,7 @@ export async function pollChannel(
   let position = run.oldest;
   for (;;) {
     const page = await fetchHistoryPage(channelId, position, token);
+    if (position === run.oldest) run.started?.();
     if (started === 0 && page.messages.length > 0)
       await refreshParticipants(channelId, channelInfo, token);
     for (const msg of page.messages) {

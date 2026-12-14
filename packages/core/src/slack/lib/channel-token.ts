@@ -89,6 +89,8 @@ export const TOKEN_ERROR_CODES = [
   'token_expired',
   'missing_scope',
   'not_allowed_token_type',
+  'team_access_not_granted',
+  'no_permission',
 ] as const;
 
 const TOKEN_ERRORS: ReadonlySet<string> = new Set(TOKEN_ERROR_CODES);
@@ -105,20 +107,23 @@ const isTokenError = (err: unknown): err is SlackApiError =>
  * result is returned; a failed attempt puts the old tag and `teamId` back
  * and logs `FALLBACK`.
  *
- * Only an access error moves on to the next token: a permanent one (the
- * channel) or a token-level one ({@link TOKEN_ERROR_CODES}). Both come on a
- * token's first call, before anything is written or a read position
- * advanced, so a retry can't duplicate or skip a message. Any other error
- * (transient, a store failure, backfill's own) ends the read with it, so a
- * channel isn't counted toward `unreachable` on a transient error. When no
- * token reads it, the first (tagged-account) error is re-thrown.
+ * `read` calls `started` once its first history page has come back, before
+ * it writes anything. Only an access error before that moves on to the next
+ * token: a permanent one (the channel) or a token-level one
+ * ({@link TOKEN_ERROR_CODES}), so a retry can't duplicate, skip or split a
+ * message across silos. An error after it ends the read with that error (a
+ * fallback token that got that far keeps the new tag, since it can read the
+ * channel). Any other error (transient, a store failure, backfill's own)
+ * ends the read with it, so a channel isn't counted toward `unreachable` on
+ * a transient error. When no token reads it, the first (tagged-account)
+ * error is re-thrown.
  */
 export async function readWithTokenFallback<T>(
   channelId: string,
   channelInfo: ChannelInfo,
   tokensByAccount: Record<string, string>,
   teams: Record<string, string>,
-  read: (token: string) => Promise<T>,
+  read: (token: string, started: () => void) => Promise<T>,
 ): Promise<T> {
   const token = await resolveChannelToken(
     channelId,
@@ -126,23 +131,37 @@ export async function readWithTokenFallback<T>(
     tokensByAccount,
     teams,
   );
+  // Set by `read` (through `start`) once its first page has come back; read
+  // through a function, as `read` changes it behind the type checker's back.
+  let startedFlag = false;
+  const start = (): void => {
+    startedFlag = true;
+  };
+  const started = (): boolean => startedFlag;
   try {
-    return await read(token);
+    return await read(token, start);
   } catch (first) {
     const code = permanentHistoryErrorCode(first);
-    if (code === undefined) throw first;
+    if (code === undefined || started()) throw first;
     const old = { account: channelInfo._account, teamId: channelInfo.teamId };
+    const retag = (account: string): void => {
+      console.log(
+        `RETAG ${channelId} (${channelInfo.name}): ${String(old.account)} -> ${account} (fallback after ${code})`,
+      );
+    };
     for (const [account, other] of Object.entries(tokensByAccount)) {
       if (account === old.account) continue;
       channelInfo._account = account;
       delete channelInfo.teamId;
       try {
-        const result = await read(other);
-        console.log(
-          `RETAG ${channelId} (${channelInfo.name}): ${String(old.account)} -> ${account} (fallback after ${code})`,
-        );
+        const result = await read(other, start);
+        retag(account);
         return result;
       } catch (err) {
+        if (started()) {
+          retag(account);
+          throw err;
+        }
         channelInfo._account = old.account;
         if (old.teamId === undefined) delete channelInfo.teamId;
         else channelInfo.teamId = old.teamId;

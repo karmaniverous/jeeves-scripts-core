@@ -152,14 +152,14 @@ export async function backfillHistory(
   const client = deps.runner();
   try {
     const saved = flags.before ? undefined : readProgress(client, channelId);
-    // A token that can't read the channel (#87) fails on the workspace
-    // lookup or the first page; the next token is tried and re-tags it.
+    // A token that can't read the channel (#87) fails on the first page;
+    // the next token is tried and re-tags it.
     const { written, more } = await readWithTokenFallback(
       channelId,
       info,
       tokens,
       teams,
-      async (token) => {
+      async (token, started) => {
         const channelDir = await resolveChannelDir(
           channelId,
           info,
@@ -184,6 +184,7 @@ export async function backfillHistory(
           userMap: userNames(loadUserCache()),
           oldest: start,
           before,
+          started,
           advance: (ts) => {
             client.setState(
               BACKFILL_STATE_NAMESPACE,

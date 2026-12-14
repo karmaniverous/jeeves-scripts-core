@@ -131,6 +131,37 @@ describe('readWithTokenFallback', () => {
     expect(info).toMatchObject({ _account: 'work', teamId: 'Twork' });
   });
 
+  it('does not fall back from an error after the tagged token’s first page', async () => {
+    const info = channel({ _account: 'work', teamId: 'Twork' });
+    const read = vi.fn((_t: string, started: () => void) => {
+      started();
+      return Promise.reject(gone);
+    });
+    await expect(
+      readWithTokenFallback('C1', info, tokens, {}, read),
+    ).rejects.toBe(gone);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a fallback token’s tag and stops when it fails after its first page', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const info = channel({ _account: 'work', teamId: 'Twork' });
+    const read = vi.fn((t: string, started: () => void) => {
+      if (t === 'xoxb-work') return Promise.reject(gone);
+      started();
+      return Promise.reject(revoked());
+    });
+    await expect(
+      readWithTokenFallback('C1', info, tokens, {}, read),
+    ).rejects.toMatchObject({ code: 'invalid_auth' });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(info._account).toBe('default');
+    expect(info.teamId).toBeUndefined();
+    expect(console.log).toHaveBeenCalledWith(
+      'RETAG C1 (general): work -> default (fallback after not_in_channel)',
+    );
+  });
+
   it('restores a missing teamId as missing', async () => {
     const info = channel({ _account: 'work' });
     const read = () => Promise.reject(gone);

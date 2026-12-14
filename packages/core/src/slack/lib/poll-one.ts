@@ -102,7 +102,7 @@ export async function pollOne(
       info,
       ctx.tokensByAccount,
       ctx.teams,
-      (token) =>
+      (token, started) =>
         pollChannel({
           channelId: id,
           channelInfo: info,
@@ -111,6 +111,7 @@ export async function pollOne(
           userMap: ctx.userMap,
           oldest: oldest ?? HISTORY_FLOOR,
           advance,
+          started,
           deadline: Math.min(
             now() + config.backfillBudgetSeconds * 1000,
             ctx.runDeadline,
