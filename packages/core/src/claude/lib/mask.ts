@@ -32,8 +32,10 @@ const SECRET_NAME = String.raw`(?:[A-Z0-9]+_)*(?:KEY|TOKEN|SECRET|PASSWORD|PASSW
 /** The rules, most specific first. */
 const RULES: readonly Rule[] = [
   {
+    // To the END marker, else to the end of the JSON string (or line): it
+    // never leaves one string, and a truncated block is masked too.
     kind: 'private-key',
-    re: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+    re: /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[^"\\]|\\.)*?(?:-----END [A-Z ]*PRIVATE KEY-----|(?=\\?")|$)/g,
   },
   {
     kind: 'url-credentials',

@@ -67,6 +67,36 @@ describe('maskSecrets', () => {
     expect(counts[kind]).toBe(1);
   });
 
+  it('masks a private key only inside one JSON string', () => {
+    const raw = JSON.stringify({
+      a: ['grep "-----BEGIN PRIVATE KEY-----" -r .'],
+      b: 'see -----END PRIVATE KEY----- here',
+    });
+    const { text, counts } = maskSecrets(raw);
+    expect(JSON.parse(text)).toEqual({
+      a: ['grep "[REDACTED:private-key]" -r .'],
+      b: 'see -----END PRIVATE KEY----- here',
+    });
+    expect(counts).toEqual({ 'private-key': 1 });
+  });
+
+  it('masks a private key with no END marker to the end of its string', () => {
+    const raw = JSON.stringify({
+      a: 'head -3 key.pem\n-----BEGIN EC PRIVATE KEY-----\nMHcCAQEE\nAoGBAL',
+      b: 'kept',
+    });
+    expect(JSON.parse(maskSecrets(raw).text)).toEqual({
+      a: 'head -3 key.pem\n[REDACTED:private-key]',
+      b: 'kept',
+    });
+  });
+
+  it('masks a private key with no END marker to the end of a non-JSON line', () => {
+    expect(maskSecrets('x -----BEGIN PRIVATE KEY-----\nMIIabc').text).toBe(
+      'x [REDACTED:private-key]',
+    );
+  });
+
   it('masks an authorization header given as a JSON field', () => {
     const raw = JSON.stringify({
       headers: { authorization: 'Basic dXNlcjpwYXNz' },
