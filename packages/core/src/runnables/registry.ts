@@ -41,6 +41,7 @@ export interface RegistryEntry {
 export const coreDomains: readonly string[] = [
   'admin',
   'calendar',
+  'claude',
   'convert',
   'dispatchers',
   'email',

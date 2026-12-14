@@ -16,6 +16,7 @@ A runnable id is the public contract: runner jobs run `node $JEEVES_SCRIPTS_DIR/
 | --- | --- | --- |
 | `admin` | `admin-check-qdrant-health`, `admin-collect-token-metrics`, `admin-refresh-sessions` (dry unless `--live`; [admin](./admin.md#session-refresh); shipped disabled), `admin-refresh-token-rates`, `admin-review-skill-proposals`, `admin-sweep-orphaned-tmp` | `admin-regenerate-token-metrics`, `admin-report-token-metrics` |
 | `calendar` | `calendar-poll` |  |
+| `claude` |  | `claude-drain` (run by jeeves-server's claude routes; [claude](./claude.md)) |
 | `convert` |  | `convert-docx-to-md`, `convert-pdf-to-md`, `convert-pdf-to-png` ([convert](./convert.md#runnables)) |
 | `email` | `email-poll`, `email-download`, `email-drain-updates`, `email-backfill-historical`, `email-respond` | `email-apply-labels`, `email-inventory` |
 | `github` | `github-sync-repos`, `github-sync-issues`, `github-watch`, `github-build-registry`, `github-poll-collabs`, `github-drain-collabs`, `github-sync-files` |  |

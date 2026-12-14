@@ -16,6 +16,7 @@
 
 import { z } from 'zod';
 
+import { claudeSchema } from './claude-schema.js';
 import { integrationsSchema } from './integrations-schema.js';
 import { jobsSchema } from './jobs-schema.js';
 import { librarySchema } from './library-schema.js';
@@ -74,6 +75,8 @@ export const configObjectSchema = z.object({
   people: peopleSchema.default({}),
   /** Public repo subdirectories mirrored into the content tree (`library-sync-mirrors`). */
   library: librarySchema.default({ mirrors: [] }),
+  /** Where `claude-drain` files Claude transcripts and records; absent: it skips. */
+  claude: claudeSchema.optional(),
   /** The instance's daily punch list (`punch-list-*`); absent: both runnables skip. */
   punchList: punchListSchema.optional(),
   /** Where `transcripts-fetch-video` files and caches transcripts. */

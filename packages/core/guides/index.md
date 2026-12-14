@@ -7,6 +7,7 @@ children:
   - ./lib.md
   - ./admin.md
   - ./calendar.md
+  - ./claude.md
   - ./convert.md
   - ./dispatchers.md
   - ./email.md
@@ -41,6 +42,7 @@ Hand-written references for `@karmaniverous/jeeves-scripts-core`: the framework 
 
 - [Admin](./admin.md): Token metrics, rate card, session refresh, housekeeping (`.tmp` sweep, Qdrant health)
 - [Calendar](./calendar.md): Google Calendar polling
+- [Claude](./claude.md): Claude Code transcripts and Claude's records filed from jeeves-server
 - [Convert](./convert.md): DOCX and PDF to Markdown, PDF pages to PNG, reading PDFs from a session
 - [Dispatchers](./dispatchers.md): Task-file dispatchers and job-side Slack I/O
 - [Email](./email.md): Gmail (gog) and IMAP polling, download, backfills
