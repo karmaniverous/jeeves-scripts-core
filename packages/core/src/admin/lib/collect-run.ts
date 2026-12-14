@@ -25,6 +25,7 @@ import {
 } from '../../lib/constants.js';
 import type { CursorState, HourlyBucket } from '../types/token-metrics.js';
 import { isFreshOpenClawHistory } from './fresh-openclaw-history.js';
+import { internalModelLine, offCardModels } from './internal-models.js';
 import type { CollectOpenClawParams } from './openclaw-db/collect-openclaw.js';
 import type { DbCursorState } from './openclaw-db/db-cursor.js';
 import type { ScanResult } from './session-scanner.js';
@@ -142,8 +143,11 @@ export async function runCollect(deps: CollectDeps): Promise<number> {
       `${TAG} Claude Code: ${String(ccProcessed)} files processed, ${String(ccSkipped)} skipped`,
     );
 
-    const known = deps.knownModels();
-    const unknownModels = [...seenModels].filter((m) => !(m in known));
+    const { internal, unknown: unknownModels } = offCardModels(
+      seenModels,
+      deps.knownModels(),
+    );
+    for (const id of internal) console.log(internalModelLine(id));
     if (unknownModels.length > 0) {
       console.error(
         `${TAG} Unknown models — refusing to write buckets:`,

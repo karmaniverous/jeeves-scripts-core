@@ -29,6 +29,7 @@ import {
 import type { CursorState, HourlyBucket } from '../types/token-metrics.js';
 import type { CCScanOptions } from './claude-code-session-scan.js';
 import { enumHours, resetCursorsForRange } from './hour-range.js';
+import { internalModelLine, offCardModels } from './internal-models.js';
 import type { DbCursorState } from './openclaw-db/db-cursor.js';
 import { parseDbCursorState } from './openclaw-db/db-cursor.js';
 import type { DbScanOptions } from './openclaw-db/db-scanner.js';
@@ -130,8 +131,8 @@ async function scanRange(
   console.log(
     `${TAG} OpenClaw DB schema ${String(oc.schemaVersion)}: ${String(oc.transcriptsProcessed)} transcripts, ${String(oc.usageCounted)} usage events; Claude Code: ${String(cc.ccProcessed)} files`,
   );
-  const known = deps.knownModels();
-  const unknown = [...seenModels].filter((m) => !(m in known));
+  const { internal, unknown } = offCardModels(seenModels, deps.knownModels());
+  for (const id of internal) console.log(internalModelLine(id));
   return unknown.length > 0
     ? `Unknown models — refusing to write buckets: ${unknown.join(', ')}`
     : null;

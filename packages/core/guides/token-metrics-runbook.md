@@ -188,7 +188,9 @@ The `refresh-token-rates.ts` job runs daily at 05:37 UTC (`timeout_seconds` 120)
 - **Bounded.** Requests run 4 at a time with a 15 s per-request timeout under a 60 s overall budget, so stalled requests can't push the job past the runner timeout before the card is written.
 - **Estimates.** Token metrics are estimates, normalized against provider billing before invoicing, so a reseller price list is accurate enough.
 
-If the collector encounters an unknown model, it:
+**Internal ids need no entry.** OpenClaw's internal `openclaw/…` and `clawdbot/…` ids (`openclaw/automation-result`, `openclaw/delivery-mirror`) are priced at zero automatically, whether or not the card lists them. `admin-collect-token-metrics` and `admin-regenerate-token-metrics` count their tokens at zero cost and log each one once per run (`[token-metrics] internal model <id> priced at zero`); they never block a write or go in the pending file (#108).
+
+If the collector encounters an unknown provider model (one not on the card and not internal), it:
 
 1. Refuses to write any buckets for that run.
 2. Records the unknown model ids in the pending file, `token-rates.pending.json` next to the card (a JSON array of ids).
@@ -230,4 +232,8 @@ Add `"manual": true` to an entry to maintain its prices by hand. `admin-refresh-
 }
 ```
 
-After adding a model manually, restart the collector or wait for its next scheduled run. If the model is listed in `token-rates.pending.json`, the next refresh run clears it once it finds the model on the card.
+After adding a model manually, check it (#104):
+
+1. `node bin/jeeves-scripts.js run admin-refresh-token-rates --dry-run` reports no failures and no pending model it can't price.
+2. The same without `--dry-run` writes the card and clears the model from `token-rates.pending.json`.
+3. The next `admin-collect-token-metrics` run (or one run now) is `ok` and writes buckets.

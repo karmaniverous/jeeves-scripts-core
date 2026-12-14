@@ -113,6 +113,23 @@ describe('rate-card', () => {
 
       warnSpy.mockRestore();
     });
+
+    it('prices an internal id at zero without a warning (#108)', () => {
+      vi.mocked(readJson).mockReturnValue(MOCK_RATE_CARD);
+      const warnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+
+      expect(getModelRates('openclaw/automation-result')).toEqual({
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      });
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      warnSpy.mockRestore();
+    });
   });
 
   describe('computeCosts', () => {
