@@ -20,6 +20,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   applyConfigEdits,
@@ -30,11 +31,7 @@ import {
   parseConfigPath,
   type PathEdit,
 } from '../config/edit.js';
-import {
-  CONFIG_PATH_ENV,
-  resetConfig,
-  resolveConfig,
-} from '../config/loader.js';
+import { resetConfig, resolveConfig } from '../config/loader.js';
 import {
   instanceConfigCheck,
   type InstanceConfigCheckDeps,
@@ -139,7 +136,8 @@ export const configEditMany = async (
     ...applied.flatMap((a) => describeConfigEdit(a.keys, a)),
   ];
   const doc = applied.at(-1)?.doc;
-  if (JSON.stringify(doc) === JSON.stringify(before))
+  // Key order doesn't count: unset and set back again is no change.
+  if (isDeepStrictEqual(doc, before))
     return {
       ok: true,
       lines: [...lines, 'unchanged: nothing written'],
@@ -150,7 +148,6 @@ export const configEditMany = async (
   const temp = `${target}.${String(process.pid)}.tmp`;
   const named = (text: string) => text.split(temp).join(target);
   fs.writeFileSync(temp, `${JSON.stringify(doc, null, 2)}\n`);
-  const savedEnv = process.env[CONFIG_PATH_ENV];
   let renamed = false;
   try {
     resetConfig();
@@ -203,10 +200,6 @@ export const configEditMany = async (
     };
   } finally {
     if (!renamed) fs.rmSync(temp, { force: true });
-    if (savedEnv === undefined)
-      Reflect.deleteProperty(process.env, CONFIG_PATH_ENV);
-    else process.env[CONFIG_PATH_ENV] = savedEnv;
-    resetConfig();
   }
 };
 

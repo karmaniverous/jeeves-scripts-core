@@ -154,7 +154,7 @@ JEEVES_SCRIPTS_CONFIG=/tmp/alt.json node bin/jeeves-scripts.js run admin-refresh
 
 The CLI is also importable from `@karmaniverous/jeeves-scripts-core/cli`: `main({ root?, argv? })` runs it and resolves the exit code (the launcher calls it), and `buildProgram({ root })` returns the Commander program without parsing, for tests and wrappers. It is outside the root export (and the TypeDoc API reference, which covers the root export); `src/cli/index.ts` documents both.
 
-The registration check `config check` runs is on the root export: `instanceConfigCheck(root, configPath?, deps?)` resolves to `{ ok, configPath?, source?, errors, warnings }`. It runs core's checks, loads the instance plugin and registers its runnables, the instance manifests and every job's merged config, as `config check` does. An instance's own tests call it in-process, with no launcher start-up:
+The registration check `config check` runs is on the root export: `instanceConfigCheck(root, configPath?, deps?)` resolves to `{ ok, configPath?, source?, errors, warnings }`. It runs core's checks, loads the instance plugin and registers its runnables, the instance manifests and every job's merged config, as `config check` does. It puts `JEEVES_SCRIPTS_CONFIG` and the config root back as they were and forgets the cached config and the plugin's `local` block, so an instance's own tests can call it in-process with a temporary config, with no launcher start-up:
 
 ```ts
 import { instanceConfigCheck } from '@karmaniverous/jeeves-scripts-core';

@@ -5,9 +5,18 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { CONFIG_PATH_ENV, resetConfig } from '../config/loader.js';
+import {
+  CONFIG_PATH_ENV,
+  getLoadedConfigSource,
+  resetConfig,
+  ROOT_ENV,
+} from '../config/loader.js';
 import { defineRunnable } from '../runnables/define-runnable.js';
-import { definePlugin, resetLocalConfig } from '../runnables/plugin.js';
+import {
+  definePlugin,
+  localConfig,
+  resetLocalConfig,
+} from '../runnables/plugin.js';
 import { instanceConfigCheck } from './config-check.js';
 import { loadPlugin, PLUGIN_FILE } from './load-plugin.js';
 
@@ -103,6 +112,33 @@ describe('instanceConfigCheck', () => {
       },
     });
     expect(seen).toBe(path.join(root, 'jeeves-scripts.json'));
+  });
+
+  it('leaves no state behind: env, config root, cached config and local block (#93)', async () => {
+    writeConfig({ local: { channel: 'C0' } });
+    process.env[CONFIG_PATH_ENV] = '/elsewhere/config.json';
+    process.env[ROOT_ENV] = '/elsewhere';
+    const result = await instanceConfigCheck(
+      root,
+      path.join(root, 'jeeves-scripts.json'),
+      {
+        loadPlugin: pluginWithSchema,
+      },
+    );
+    expect(result.ok).toBe(true);
+    expect(process.env[CONFIG_PATH_ENV]).toBe('/elsewhere/config.json');
+    expect(process.env[ROOT_ENV]).toBe('/elsewhere');
+    expect(getLoadedConfigSource()).toBeNull();
+    expect(() => localConfig()).toThrow('no local block was parsed');
+    Reflect.deleteProperty(process.env, ROOT_ENV);
+
+    // Unset before: unset after.
+    Reflect.deleteProperty(process.env, CONFIG_PATH_ENV);
+    await instanceConfigCheck(root, undefined, {
+      loadPlugin: pluginWithSchema,
+    });
+    expect(process.env[CONFIG_PATH_ENV]).toBeUndefined();
+    expect(process.env[ROOT_ENV]).toBeUndefined();
   });
 
   /** A plugin registering these runnables. */

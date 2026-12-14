@@ -12,7 +12,8 @@
  */
 
 import { configCheck, type ConfigCheckResult } from '../config/check.js';
-import { CONFIG_PATH_ENV } from '../config/loader.js';
+import { CONFIG_PATH_ENV, resetConfig, ROOT_ENV } from '../config/loader.js';
+import { resetLocalConfig } from '../runnables/plugin.js';
 import { type ListOptions, registerWithManifests } from './list.js';
 import { loadPlugin } from './load-plugin.js';
 import type { RegisterOptions } from './run.js';
@@ -33,6 +34,11 @@ export interface InstanceConfigCheckDeps extends RegisterOptions {
  * as `run` and `list` pin it: modules the plugin imports resolve the same
  * file.
  *
+ * Leaves no state behind: `JEEVES_SCRIPTS_CONFIG` and the config root are
+ * put back as they were, and the cached config and the plugin's `local`
+ * block are forgotten, so an instance's own tests can call it with a
+ * temporary config (#93).
+ *
  * @param root - Instance repo root.
  * @param configPath - Explicit config file (`--config`), else resolved
  *   from `JEEVES_SCRIPTS_CONFIG` or the root.
@@ -42,19 +48,30 @@ export const instanceConfigCheck = async (
   configPath?: string,
   deps: InstanceConfigCheckDeps = { loadPlugin },
 ): Promise<ConfigCheckResult> => {
-  const result = configCheck({ root, configPath });
-  if (!result.ok) return result;
-  if (result.configPath) process.env[CONFIG_PATH_ENV] = result.configPath;
+  const saved = [CONFIG_PATH_ENV, ROOT_ENV].map(
+    (name) => [name, process.env[name]] as const,
+  );
   try {
-    await registerWithManifests(root, deps);
-  } catch (e) {
-    return {
-      ok: false,
-      configPath: result.configPath,
-      source: result.source,
-      errors: [e instanceof Error ? e.message : String(e)],
-      warnings: result.warnings,
-    };
+    const result = configCheck({ root, configPath });
+    if (!result.ok) return result;
+    if (result.configPath) process.env[CONFIG_PATH_ENV] = result.configPath;
+    try {
+      await registerWithManifests(root, deps);
+    } catch (e) {
+      return {
+        ok: false,
+        configPath: result.configPath,
+        source: result.source,
+        errors: [e instanceof Error ? e.message : String(e)],
+        warnings: result.warnings,
+      };
+    }
+    return result;
+  } finally {
+    for (const [name, value] of saved)
+      if (value === undefined) Reflect.deleteProperty(process.env, name);
+      else process.env[name] = value;
+    resetConfig();
+    resetLocalConfig();
   }
-  return result;
 };
