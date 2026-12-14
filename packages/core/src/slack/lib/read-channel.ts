@@ -81,9 +81,11 @@ export async function pollChannel(
   let written = 0;
   let started = 0;
   let position = run.oldest;
+  let firstPage = true;
   for (;;) {
     const page = await fetchHistoryPage(channelId, position, token);
-    if (position === run.oldest) run.started?.();
+    if (firstPage) run.started?.();
+    firstPage = false;
     if (started === 0 && page.messages.length > 0)
       await refreshParticipants(channelId, channelInfo, token);
     for (const msg of page.messages) {

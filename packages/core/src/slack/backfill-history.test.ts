@@ -230,4 +230,29 @@ describe('slack-backfill-history validation and restarts (#61 review)', () => {
     expect(readers).toEqual(['Bearer xa', 'Bearer xb']);
     expect(progress()).toBeUndefined();
   });
+
+  it('does not try another token after a permanent error on a later page (#87)', async () => {
+    await seed(30, 10);
+    fake().calls.length = 0;
+    let pages = 0;
+    api['conversations.history'] = (_q, token) =>
+      token === 'xa' && pages++ === 0
+        ? {
+            ok: true,
+            messages: [{ ts: '100.000001', user: 'U1', text: 'old' }],
+            has_more: true,
+          }
+        : { ok: false, error: 'not_in_channel' };
+    await expect(
+      backfillHistory(
+        { channel: 'C1' },
+        backfillDeps({ tokens: () => ({ default: 'xa', work: 'xb' }) }),
+      ),
+    ).rejects.toMatchObject({ code: 'not_in_channel' });
+    const readers = fake()
+      .calls.filter((c) => c.url.pathname === '/api/conversations.history')
+      .map((c) => c.headers.authorization);
+    expect(readers).toEqual(['Bearer xa', 'Bearer xa']);
+    expect(progress()).toContain('100.000001');
+  });
 });

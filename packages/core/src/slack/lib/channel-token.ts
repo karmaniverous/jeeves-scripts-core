@@ -104,8 +104,8 @@ const isTokenError = (err: unknown): err is SlackApiError =>
  * every other configured token in turn, with the channel tagged to that
  * account and its `teamId` cleared (so the workspace is looked up with the
  * token that reads it). The first to succeed keeps the new tag and its
- * result is returned; a failed attempt puts the old tag and `teamId` back
- * and logs `FALLBACK`.
+ * result is returned; an attempt that fails before its first page puts the
+ * old tag and `teamId` back and logs `FALLBACK`.
  *
  * `read` calls `started` once its first history page has come back, before
  * it writes anything. Only an access error before that moves on to the next
