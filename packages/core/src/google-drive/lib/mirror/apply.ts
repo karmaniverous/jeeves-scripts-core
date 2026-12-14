@@ -10,7 +10,7 @@
  * just drops its entry. A dry run logs `WOULD …` lines and touches nothing.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -60,10 +60,20 @@ function rename(from: string, to: string): void {
   fs.renameSync(from, to);
 }
 
-/** A staged move source's name: `.<base>.<itemId>.move` beside it. */
-const STAGED = /^\..+\.[\w-]+\.move$/;
-const stagedPath = (from: string, id: string): string =>
-  path.join(path.dirname(from), `.${path.basename(from)}.${id}.move`);
+/** A staged move source: `.<base>.<itemId>.<tag>.move` beside it. */
+const STAGED = /^\..+\.[\w-]+\.[0-9a-f]{8}\.move$/;
+/**
+ * The staged name of item `id`'s copy at `from`. The tag hashes the
+ * copy's `modifiedTime`, so a copy staged by a killed run is taken back
+ * only while it is still the version the manifest records.
+ */
+const stagedPath = (from: string, id: string, modifiedTime: string): string => {
+  const tag = createHash('sha256').update(modifiedTime).digest('hex');
+  return path.join(
+    path.dirname(from),
+    `.${path.basename(from)}.${id}.${tag.slice(0, 8)}.move`,
+  );
+};
 
 /**
  * Move every source that another move targets to its staged name first,
@@ -72,30 +82,36 @@ const stagedPath = (from: string, id: string): string =>
  * file at its old path is then another item's, already moved there.
  */
 function stageSources(
-  moves: readonly { id: string; from: string; to: string }[],
+  moves: readonly { from: string; to: string; staged: string }[],
 ): void {
   const key = (p: string): string => p.toLowerCase();
   const targets = new Set(moves.map((m) => key(m.to)));
   for (const m of moves) {
     if (m.from === m.to || !targets.has(key(m.from))) continue;
-    const staged = stagedPath(m.from, m.id);
-    if (fs.existsSync(staged) || !fs.existsSync(m.from)) continue;
-    fs.renameSync(m.from, staged);
+    if (fs.existsSync(m.staged) || !fs.existsSync(m.from)) continue;
+    fs.renameSync(m.from, m.staged);
   }
 }
 
 /**
- * Remove staged move sources (`.<base>.<itemId>.move`) a killed run left
- * under `root` that no move took back. Run after a full walk's moves.
+ * Remove staged move sources (`.<base>.<itemId>.<tag>.move`) a killed
+ * run left under `root` that no move took back, never a path `owned`
+ * says the mirror holds (a Drive file may have such a name). Run after a
+ * full walk's moves.
  */
-export function sweepStaged(root: string, log: (line: string) => void): void {
+export function sweepStaged(
+  root: string,
+  owned: (rel: string) => boolean,
+  log: (line: string) => void,
+): void {
   const walk = (dir: string): void => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, e.name);
+      const rel = path.relative(root, abs).split(path.sep).join('/');
       if (e.isDirectory()) walk(abs);
-      else if (STAGED.test(e.name)) {
+      else if (STAGED.test(e.name) && !owned(rel)) {
         fs.rmSync(abs, { force: true });
-        log(`SWEPT ${path.relative(root, abs).split(path.sep).join('/')}`);
+        log(`SWEPT ${rel}`);
       }
     }
   };
@@ -139,18 +155,23 @@ export function applyLocal(
     emptied.push(path.dirname(abs));
     counts.deleted++;
   }
-  const moves: (Move & { abs: { from: string; to: string } })[] = [];
+  const moves: (Move & {
+    abs: { from: string; to: string; staged: string };
+  })[] = [];
   for (const m of changes.moves) {
     const from = inside(m.from, 'move');
     const to = inside(m.to, 'move');
+    const mtime = manifest[m.id]?.modifiedTime ?? '';
     if (from !== undefined && to !== undefined)
-      moves.push({ ...m, abs: { from, to } });
+      moves.push({
+        ...m,
+        abs: { from, to, staged: stagedPath(from, m.id, mtime) },
+      });
   }
-  if (t.live) stageSources(moves.map((m) => ({ id: m.id, ...m.abs })));
+  if (t.live) stageSources(moves.map((m) => m.abs));
   for (const m of moves) {
-    const { from, to } = m.abs;
+    const { from, to, staged } = m.abs;
     t.log(`${would}MOVE ${m.from} -> ${m.to}`);
-    const staged = stagedPath(from, m.id);
     if (t.live) rename(fs.existsSync(staged) ? staged : from, to);
     const entry = manifest[m.id];
     if (entry !== undefined) manifest[m.id] = { ...entry, path: m.to };

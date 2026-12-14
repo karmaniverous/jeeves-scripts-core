@@ -144,6 +144,8 @@ export function planIncremental(
       if (under(p.path)) Reflect.deleteProperty(pending, id);
     for (const [id, g] of Object.entries(folders))
       if (under(g.path)) Reflect.deleteProperty(folders, id);
+    for (let i = held.length - 1; i >= 0; i--)
+      if (under(held[i] ?? '')) held.splice(i, 1);
     // Files planned into it (by a walk earlier in this batch) leave too.
     const left = new Set<string>();
     plan.downloads = plan.downloads.filter((d) => {

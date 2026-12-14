@@ -76,13 +76,37 @@ describe('runMirror: full walk', () => {
     const state = new FakeState();
     const root = tempRoot();
     await runOnce(drive, state, root);
-    fs.writeFileSync(path.join(root, '.x.txt.F9.move'), 'x');
+    fs.writeFileSync(path.join(root, '.x.txt.F9.0123abcd.move'), 'x');
     expect((await runOnce(drive, state, root)).lines).not.toContain(
-      'SWEPT .x.txt.F9.move',
+      'SWEPT .x.txt.F9.0123abcd.move',
     );
     const { lines } = await runOnce(drive, state, root, { full: true });
-    expect(lines).toContain('SWEPT .x.txt.F9.move');
-    expect(fs.existsSync(path.join(root, '.x.txt.F9.move'))).toBe(false);
+    expect(lines).toContain('SWEPT .x.txt.F9.0123abcd.move');
+    expect(fs.existsSync(path.join(root, '.x.txt.F9.0123abcd.move'))).toBe(
+      false,
+    );
+  });
+
+  it('never sweeps a mirrored file, pending download or held path named like a staged copy', async () => {
+    const name = '.notes.v2.0123abcd.move';
+    const drive = sample()
+      .file('S1', name, 'ROOT')
+      .file('S2', name, 'A')
+      .file('S3', name.toUpperCase(), 'A')
+      .file('S4', `.p.${name}`, 'ROOT');
+    drive.failing.add('S4');
+    const state = new FakeState();
+    const root = tempRoot();
+    await runOnce(drive, state, root);
+    fs.writeFileSync(path.join(root, `.p.${name}`), 'stale');
+    fs.writeFileSync(path.join(root, 'Alpha', name), 'held');
+    for (let i = 0; i < 2; i++) {
+      const { lines } = await runOnce(drive, state, root, { full: true });
+      expect(lines.filter((l) => l.startsWith('SWEPT'))).toEqual([]);
+    }
+    expect(tree(root)).toEqual(
+      expect.arrayContaining([name, `.p.${name}`, `Alpha/${name}`]),
+    );
   });
 
   it('batches the walk by level: one listing per level, not per folder', async () => {

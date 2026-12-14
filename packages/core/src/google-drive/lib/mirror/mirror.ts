@@ -22,7 +22,7 @@ import { mergePending, runDownloads } from './downloads.js';
 import { isFolder } from './items.js';
 import { type FullReason, fullWalkReason, tryIncremental } from './mode.js';
 import { resolveInside } from './paths.js';
-import { type Exists, guardTrips, planFull } from './plan-full.js';
+import { type Exists, guardTrips, isHeld, planFull } from './plan-full.js';
 import type { DirMove } from './plan-incremental.js';
 import type { Budget } from './run-limits.js';
 import type {
@@ -198,7 +198,16 @@ export async function runMirror(r: MirrorRun): Promise<MirrorSummary> {
   const p = planRun(r, r.store.load(), exists);
   const { manifest, tree, changes } = p;
   const local = applyLocal({ root: r.root, live: r.live, log }, p, manifest);
-  if (r.live && p.mode === 'full') sweepStaged(r.root, log);
+  if (r.live && p.mode === 'full') {
+    const paths = [
+      ...Object.values(manifest).map((e) => e.path),
+      ...Object.values(changes.pending).map((e) => e.path),
+    ];
+    const ownedPaths = new Set(paths);
+    const owned = (rel: string): boolean =>
+      ownedPaths.has(rel) || isHeld(rel, tree.held);
+    sweepStaged(r.root, owned, log);
+  }
   r.store.save({ manifest, tree, changes });
   const dl = await runDownloads(
     {

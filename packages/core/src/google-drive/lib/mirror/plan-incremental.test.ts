@@ -119,7 +119,7 @@ describe('planIncremental', () => {
     });
   });
 
-  it('removes a removed folder and its files, keeps held ones, and ignores unknown folders outside', () => {
+  it('removes a removed folder with its files and held paths, and ignores unknown folders outside', () => {
     const r = plan(
       [{ id: 'A', gone: true }, folder('O', 'Other', 'ELSEWHERE')],
       {
@@ -129,9 +129,13 @@ describe('planIncremental', () => {
       },
     );
     expect(r).toMatchObject({
-      deletes: [{ id: 'F', path: 'A/f.txt' }],
+      deletes: [
+        { id: 'F', path: 'A/f.txt' },
+        { id: 'H', path: 'A/held/h.txt' },
+      ],
       pending: { K: pend('k.txt') },
     });
+    expect('fallback' in r || r.tree.held).toEqual([]);
     expect('fallback' in r || Object.keys(r.pending)).toEqual(['K']);
     expect('fallback' in r || Object.keys(r.tree.folders)).toEqual(['R']);
   });

@@ -85,7 +85,7 @@ describe('applyLocal', () => {
     const root = tempRoot();
     // Killed after staging B and moving A onto b.txt.
     write(root, 'b.txt', 'A');
-    write(root, '.b.txt.B.move', 'B');
+    write(root, '.b.txt.B.e3b98a4d.move', 'B'); // tag of modifiedTime 't'
     const manifest = { A: entry('a.txt'), B: entry('b.txt') };
     applyLocal(
       { root, live: true, log: () => undefined },
@@ -102,6 +102,23 @@ describe('applyLocal', () => {
     expect(tree(root)).toEqual(['a.txt', 'b.txt']);
     expect(fs.readFileSync(path.join(root, 'a.txt'), 'utf8')).toBe('B');
     expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('A');
+  });
+
+  it('never takes back a staged copy of an older version', () => {
+    const root = tempRoot();
+    write(root, 'a.txt', 'A-v2');
+    write(root, '.a.txt.A.e3b98a4d.move', 'A-v1'); // tag of modifiedTime 't'
+    applyLocal(
+      { root, live: true, log: () => undefined },
+      {
+        dirMoves: [],
+        deletes: [],
+        moves: [{ id: 'A', from: 'a.txt', to: 'c.txt' }],
+      },
+      { A: { ...entry('a.txt'), modifiedTime: 't2' } },
+    );
+    expect(fs.readFileSync(path.join(root, 'c.txt'), 'utf8')).toBe('A-v2');
+    expect(tree(root)).toEqual(['.a.txt.A.e3b98a4d.move', 'c.txt']);
   });
 
   it('adopts a move already made and drops the entry of a missing file', () => {
@@ -206,14 +223,20 @@ describe('downloadOne', () => {
 describe('sweepStaged', () => {
   it('removes staged move sources left anywhere under the root, and nothing else', () => {
     const root = tempRoot();
-    write(root, 'd/.x.txt.ID_1-a.move');
+    write(root, 'd/.x.txt.ID_1-a.0123abcd.move');
     write(root, 'd/x.txt');
     write(root, '.notes.move');
+    write(root, 'D/.Mine.v.0123abcd.move');
     const lines: string[] = [];
-    sweepStaged(root, (l) => lines.push(l));
-    expect(tree(root)).toEqual(['.notes.move', 'd/x.txt']);
-    expect(lines).toEqual(['SWEPT d/.x.txt.ID_1-a.move']);
-    sweepStaged(path.join(root, 'missing'), (l) => lines.push(l));
+    const owned = (rel: string): boolean => rel === 'D/.Mine.v.0123abcd.move';
+    sweepStaged(root, owned, (l) => lines.push(l));
+    expect(tree(root)).toEqual([
+      '.notes.move',
+      'D/.Mine.v.0123abcd.move',
+      'd/x.txt',
+    ]);
+    expect(lines).toEqual(['SWEPT d/.x.txt.ID_1-a.0123abcd.move']);
+    sweepStaged(path.join(root, 'missing'), owned, (l) => lines.push(l));
     expect(lines).toHaveLength(1);
   });
 });
