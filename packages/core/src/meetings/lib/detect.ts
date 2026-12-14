@@ -143,7 +143,7 @@ export function isMeetingish(
  * its recaps but holds no meeting (#30).
  */
 const READ_AI_SETUP_RE =
-  /^((re|fwd?|fw):\s*)*quick setup before your\b.*\bmeeting/i;
+  /^((re|fwd?):\s*)*quick setup before your\b.*\bmeeting/i;
 
 /**
  * Detect meeting source from email metadata and body content.

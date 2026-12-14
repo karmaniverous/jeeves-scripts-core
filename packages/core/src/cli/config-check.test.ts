@@ -45,10 +45,12 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'jsc-config-check-'));
   fs.writeFileSync(path.join(root, PLUGIN_FILE), '');
   Reflect.deleteProperty(process.env, CONFIG_PATH_ENV);
+  Reflect.deleteProperty(process.env, ROOT_ENV);
   resetConfig();
 });
 
 afterEach(() => {
+  Reflect.deleteProperty(process.env, ROOT_ENV);
   resetLocalConfig();
   resetConfig();
   if (saved === undefined) Reflect.deleteProperty(process.env, CONFIG_PATH_ENV);

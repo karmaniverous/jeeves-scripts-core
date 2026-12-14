@@ -140,6 +140,16 @@ describe('CLI verb failures and exit codes', () => {
     expect(errors).toContain('bad');
   });
 
+  it('config set --help shows the pairs (#93)', async () => {
+    const out = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    await cli('config', 'set', '--help');
+    expect(out.mock.calls.map(([c]) => String(c)).join('')).toContain(
+      'Usage: jeeves-scripts config set <path> <value> [<path> <value>...] [options]',
+    );
+  });
+
   it('config set: an odd number of arguments is a usage error before anything runs (#93)', async () => {
     await expect(cli('config', 'set', 'a.b', '1', 'c.d')).resolves.toBe(1);
     expect(errors).toContain(

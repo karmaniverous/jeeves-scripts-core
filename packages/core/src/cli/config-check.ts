@@ -34,9 +34,10 @@ export interface InstanceConfigCheckDeps extends RegisterOptions {
  * as `run` and `list` pin it: modules the plugin imports resolve the same
  * file.
  *
- * Leaves no state behind: `JEEVES_SCRIPTS_CONFIG` and the config root are
- * put back as they were, and the cached config and the plugin's `local`
- * block are forgotten, so an instance's own tests can call it with a
+ * Leaves no state of its own behind: `JEEVES_SCRIPTS_CONFIG` and the config
+ * root are put back as they were, and the cached config and the plugin's
+ * `local` block are cleared (not restored: a caller that had parsed one
+ * parses it again), so an instance's own tests can call it with a
  * temporary config (#93).
  *
  * @param root - Instance repo root.
