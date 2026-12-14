@@ -235,11 +235,15 @@ const buildSkillsCommand = (root: string) => {
     string,
   ][]) {
     const sub = new Command(action).description(description);
-    if (action !== 'status')
-      sub.option('-y, --yes', 'apply without showing the change and asking');
+    if (action === 'status')
+      sub.option(
+        '--check',
+        'exit 1 unless every shipped skill is wired and not shadowed',
+      );
+    else sub.option('-y, --yes', 'apply without showing the change and asking');
     command.addCommand(
-      sub.action(async (options: { yes?: boolean }) => {
-        const code = await runSkills(action, { root, yes: options.yes });
+      sub.action(async (options: { yes?: boolean; check?: boolean }) => {
+        const code = await runSkills(action, { root, ...options });
         if (code !== 0) process.exitCode = code;
       }),
     );

@@ -198,6 +198,7 @@ The worker picks the target by asking which change would make the content wrong.
 | `lib/openclaw-db/schema-v23-payloads.ts` | Schema-23 payload decoding and integrity checks (hot rows, cold and deleted/reset archives) |
 | `lib/claude-code-scanner.ts` | Scans Claude Code session JSONL files for Anthropic usage records |
 | `lib/rate-card.ts` | Token rate card loader and cost calculator ($/MTok) |
+| `lib/internal-models.ts` | `isInternalModel` and `offCardModels`: internal `openclaw/` and `clawdbot/` ids are priced at zero and never block collection (#108) |
 | `lib/rate-card-schema.ts` | Zod schema and validating file reader for the rate card (optional per-entry `manual` flag) |
 | `lib/rate-card-seed.ts` | Seed-if-missing: copies `config/token-rates.seed.json` into place, never overwrites |
 | `lib/refresh-rates-run.ts` | admin-refresh-token-rates orchestration: read card, fetch rates (skipping `manual` entries), apply changes, write, re-validate, prune the pending file; decides job success |
