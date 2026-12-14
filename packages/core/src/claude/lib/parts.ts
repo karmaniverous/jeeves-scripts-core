@@ -123,7 +123,7 @@ export const dropStaleParts = (threadParts: string, now: number): string[] => {
       const of = readPart(path.join(dir, first))?.of ?? '?';
       removeParts(dir);
       dropped.push(
-        `[claude-drain] dropped incomplete line ${agent}/${offset} (${String(files.length)} of ${String(of)} parts)`,
+        `[claude-drain] dropped stale parts of line ${agent}/${offset} (${String(files.length)} of ${String(of)}): never assembled, or resent after the line was filed`,
       );
     }
   return dropped;

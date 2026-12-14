@@ -69,7 +69,7 @@ describe('parts', () => {
     age(fresh, now - STALE_PARTS_MS);
     fs.mkdirSync(partsDir(thread, 'main', 20));
     expect(dropStaleParts(thread, now)).toEqual([
-      '[claude-drain] dropped incomplete line agent-1/0 (1 of 3 parts)',
+      '[claude-drain] dropped stale parts of line agent-1/0 (1 of 3): never assembled, or resent after the line was filed',
     ]);
     expect(fs.existsSync(old)).toBe(false);
     expect(fs.existsSync(fresh)).toBe(true);
@@ -91,7 +91,7 @@ describe('parts', () => {
       p === gone ? false : real(p),
     );
     expect(dropStaleParts(thread, now)).toEqual([
-      '[claude-drain] dropped incomplete line main/0 (1 of ? parts)',
+      '[claude-drain] dropped stale parts of line main/0 (1 of ?): never assembled, or resent after the line was filed',
     ]);
   });
 

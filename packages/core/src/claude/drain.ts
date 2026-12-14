@@ -37,7 +37,7 @@ export interface ClaudeDrainDeps {
   readBody: () => Promise<unknown>;
   /** The current time (ms). */
   now: () => number;
-  /** The result line and notes (stdout). */
+  /** The result line (stdout). */
   log: (line: string) => void;
   /** Skips and refusals (stderr). */
   warn: (line: string) => void;

@@ -131,7 +131,7 @@ describe('claudeDrain lines', () => {
     await run([rec({ type: 'user' })]);
     expect(fs.existsSync(stale)).toBe(false);
     expect(err).toContain(
-      '[claude-drain] dropped incomplete line main/0 (1 of 2 parts)',
+      '[claude-drain] dropped stale parts of line main/0 (1 of 2): never assembled, or resent after the line was filed',
     );
   });
 
