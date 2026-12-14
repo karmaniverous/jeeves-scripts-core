@@ -169,5 +169,14 @@ describe('claudeDrain', () => {
     await run(part);
     expect(files()).toEqual([MAIN]);
     expect(read(MAIN)).toEqual(filedEnvelope.valid.byKey);
+    expect(
+      fs.existsSync(
+        path.join(
+          threadPartsDir(partsRoot, root, INSIDER, SESSION_ID),
+          'main',
+          '4096',
+        ),
+      ),
+    ).toBe(false);
   });
 });
