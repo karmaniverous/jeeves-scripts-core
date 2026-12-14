@@ -96,6 +96,30 @@ describe('googleDriveSync', () => {
     expect(runner.closed()).toBe(true);
   });
 
+  it('prints ENUM-ERROR and GUARD lines after the plan lines, directly before JR_RESULT (#97)', async () => {
+    const d = deps({
+      runSyncs: (syncs, _r, options) => {
+        options.log(syncs[0]?.account ?? '', 'NEW some/file.md');
+        return Promise.resolve(
+          syncs.map((s) => ({
+            ...emptySummary(s.account, options.live),
+            enumerationErrors: ['list member drives: boom'],
+            guard: { tripped: true, reason: 'mass-deletion', blocked: 1 },
+            blockedDeletes: ['Root/a.md'],
+          })),
+        );
+      },
+    });
+    await googleDriveSync(flagsOf(['--account', 'a@example.com']), d);
+    expect(logs.slice(-4)).toEqual([
+      '[a@example.com] NEW some/file.md',
+      '[a@example.com] ENUM-ERROR list member drives: boom',
+      '[a@example.com] GUARD mass-deletion blocked=1: Root/ files=1 dirs=0',
+      expect.stringMatching(/^JR_RESULT:.*firstErr=/),
+    ]);
+    expect(process.exitCode).toBe(2);
+  });
+
   it('resets ledger state, saying what it would reset in a dry run', async () => {
     await googleDriveSync(flagsOf(['--reset-state']), deps());
     expect(logs).toEqual([

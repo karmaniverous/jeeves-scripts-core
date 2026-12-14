@@ -7,6 +7,9 @@
  * (spec §6.4).
  */
 
+import { compactGogError } from '../../lib/gog-errors.js';
+import { cut } from './report.js';
+
 export interface SyncSummary {
   account: string;
   live: boolean;
@@ -71,6 +74,17 @@ export function emptySummary(account: string, live: boolean): SyncSummary {
   };
 }
 
+/** First-error field length cap. */
+const FIRST_ERR_MAX = 160;
+
+/** `firstErr="<first compacted error>"` (quotes made `'`), or nothing. */
+function firstErr(errors: readonly string[]): string {
+  const first = errors[0];
+  if (first === undefined) return '';
+  const text = cut(compactGogError(first), FIRST_ERR_MAX).replace(/"/g, "'");
+  return `firstErr="${text}"`;
+}
+
 /** Compact one-line metadata for `JR_RESULT`. */
 export function compactMeta(summaries: SyncSummary[]): string {
   return summaries
@@ -95,6 +109,7 @@ export function compactMeta(summaries: SyncSummary[]): string {
           ? `enumErr=${String(s.enumerationErrors.length)}`
           : '',
         s.heldLocks.length ? `locks=${String(s.heldLocks.length)}` : '',
+        firstErr(s.enumerationErrors),
       ]
         .filter(Boolean)
         .join(' '),

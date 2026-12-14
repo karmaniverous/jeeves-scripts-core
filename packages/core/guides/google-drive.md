@@ -201,9 +201,14 @@ JR_DB_PATH=… node bin/jeeves-scripts.js run google-drive-sync --live
 
 `runner_trigger_job` (`runner_trigger` on earlier runners) always runs with the manifest's `args` (`--live`), so there is no runner-side dry run.
 
-**Run report.** Per-item lines are sparse; every run ends with one line the runner stores: `JR_RESULT:{"meta":"<account> live shares=4 files=12 queue=0u/10n/0p done=10 failed=0 left=0 del=0f/0m moved=0 seeded=7"}` (`queue` = updates/new/parked; `left` = items deferred by the budget; `GUARD=…` appears when the guard tripped; `held=N` when moves were held back by enumeration errors).
+**Run report.** Per-item lines are sparse; every run ends with one line the runner stores: `JR_RESULT:{"meta":"<account> live shares=4 files=12 queue=0u/10n/0p done=10 failed=0 left=0 del=0f/0m moved=0 seeded=7"}` (`queue` = updates/new/parked; `left` = items deferred by the budget; `GUARD=…` appears when the guard tripped; `held=N` when moves were held back by enumeration errors; `enumErr=N firstErr="<first error>"` when enumeration had errors, the first error compacted and cut at 160 characters, so `runner_runs` shows the cause). Directly before it, a run that had enumeration errors or a tripped guard says why, per account, within the runner's last 100 stdout lines:
 
-**Exit codes.** Non-zero fires the job's `on_failure` alert and is reserved for what needs a human: invalid config, auth or enumeration failure (crash, exit 1), and a **tripped mass-deletion guard or enumeration errors** (exit 2). Parked items, unresolved paths, held locks and skips are warnings in the summary (exit 0).
+- `[<account>] ENUM-ERROR <context>: <reason>[ (+n more like it)]`: one line per distinct error (errors that differ only in Drive ids are grouped), a failed gog command shortened to `gog <subcommand> (exit <n>): <first line of its output>`, each line cut at 300 characters, at most 20, then `ENUM-ERROR … <n> more distinct errors`.
+- `[<account>] GUARD <reason> blocked=<n>: <root>/ files=<f> dirs=<d>`: the blocked deletions by identity or shared-drive root, largest first, at most 10, then `… <n> more roots`.
+
+The full lists stay in the `run:<account>` state.
+
+**Exit codes.** Non-zero fires the job's `on_failure` alert (core sets none; see [Failure alerts](./runnables.md#failure-alerts-for-data-pipeline-jobs)) and is reserved for what needs a human: invalid config, auth or enumeration failure (crash, exit 1), and a **tripped mass-deletion guard or enumeration errors** (exit 2). Parked items, unresolved paths, held locks and skips are warnings in the summary (exit 0).
 
 **Timeouts.** The job has `timeout_seconds: 720`. On `SIGTERM` the script takes no new queue items and finishes the current one; ledger records are written per item (and per move), and only when they change (an idle run writes nothing), so a hard kill loses at most the in-flight item. The planner trusts the disk over the ledger: a recorded copy that's missing is downloaded again, and a copy already at its new path is adopted rather than moved. Native text keeps a UTF-8 BOM if it has one.
 
@@ -217,6 +222,8 @@ JR_DB_PATH=… node bin/jeeves-scripts.js run google-drive-sync --live
 - **Enumeration errors hold moves:** a run with any enumeration error (a failed folder listing, or a failed path or drive-name lookup) also moves nothing. A copy whose desired path changed stays put and its pending update waits (`HOLD` line, `heldMoves` in the summary); the next clean run moves it. Without this, a failed lookup would make every item in a share look relocated.
 
 ## Jobs
+
+Core's manifests set no `on_failure`; to be alerted when these jobs fail, see [Failure alerts for data-pipeline jobs](./runnables.md#failure-alerts-for-data-pipeline-jobs).
 
 | Job                 | Schedule     | Manifest                      |
 | ------------------- | ------------ | ----------------------------- |
@@ -233,8 +240,8 @@ JR_DB_PATH=… node bin/jeeves-scripts.js run google-drive-sync --live
 | `unauthorized_client` / 403 on Drive or Sheets | DWD grant missing a scope gog requests (step 2): `gog auth services` lists them |
 | Files land flat under an email root | Owner outside `pathResolution.domains`, or impersonation off. Check `pathResolved` in frontmatter and `unresolvedShares` in the run state. A denied or failed impersonation shows up as an enumeration error instead (below) |
 | Shared-drive root named `shared-drive - <tag>` | Drive name unreadable as the sharer: sharer external and no `sharedDriveFallbackIdentity` |
-| `GUARD=mass-deletion` / exit 2 | Review the blocked deletions (`runner_query_state google-drive run:<account>`); if intended, run once with `--live --allow-mass-delete` |
-| `GUARD=enumeration-error` or `held=N` / exit 2 | A folder listing, path lookup or drive-name lookup failed; see `enumerationErrors` in the run state. Deletions and moves resume when enumeration is clean. A lookup that fails every run (e.g. DWD revoked for that owner) holds that share until fixed or the owner's domain is removed from `pathResolution.domains` |
+| `GUARD=mass-deletion` / exit 2 | The run's `GUARD` lines break the blocked deletions down by root; review them in full (`runner_query_state google-drive run:<account>`); if intended, run once with `--live --allow-mass-delete` |
+| `GUARD=enumeration-error` or `held=N` / exit 2 | A folder listing, path lookup or drive-name lookup failed; the run's `ENUM-ERROR` lines and `firstErr` say which and why (full list: `enumerationErrors` in the run state). Transient gog errors are retried before they count ([lib](./lib.md#gog-errorsts)). Deletions and moves resume when enumeration is clean. A lookup that fails every run (e.g. DWD revoked for that owner) holds that share until fixed or the owner's domain is removed from `pathResolution.domains` |
 | `invalid googleDrive block` | The block failed validation (only this job stops; the message names the field). `syncs[].budget is no longer supported` → move it to the top-level `googleDrive.budget` |
 | Item never updates | `runner_query_collection google-drive files:<account>` → check `skipped`, `parked`, `lastError`, `retryAfter` |
 | `locks=N` in the summary | A `.meta/.lock` younger than `lockStaleMinutes` blocked a directory removal; it's retried next run. A stuck lock can be cleared with `meta_unlock` |

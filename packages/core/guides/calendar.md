@@ -44,6 +44,8 @@ Calendar accounts are the entries of `pipeline.accounts` in the instance config 
 - Each account must have its own credential (checked by `lib/calendar-accounts.ts` before polling): a `tokenFile` account needs the OAuth client, and a `serviceAccount: "auto"` account needs that mailbox's own `sa-*.json`; an unrelated credential does not count. An instance with only service-account mailboxes and no OAuth client works for its `serviceAccount` accounts.
 - Accounts missing their credential are logged as `[credentials]` errors, the other accounts are still polled, and then the run fails (non-zero exit). So a run with calendar accounts configured but neither an OAuth client nor any matching service-account registration fails rather than skipping. With no calendar accounts configured the run skips (exit 0).
 
+Core's manifests set no `on_failure`; to be alerted when these jobs fail, see [Failure alerts for data-pipeline jobs](./runnables.md#failure-alerts-for-data-pipeline-jobs).
+
 | Job             | Schedule     | Manifest                  |
 | --------------- | ------------ | ------------------------- |
 | `calendar-poll` | Every 17 min | core `jobs/calendar.json` |

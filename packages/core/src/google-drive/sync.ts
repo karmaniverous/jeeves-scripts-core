@@ -41,6 +41,7 @@ import {
 import { createRunBudget } from './lib/execute.js';
 import { createLedgerStore } from './lib/ledger.js';
 import { runSyncs, selectSyncs } from './lib/orchestrate.js';
+import { errorLines, guardLines } from './lib/report.js';
 import { compactMeta, exitCodeFor } from './lib/summary.js';
 
 /** The flags `google-drive-sync` accepts. */
@@ -174,6 +175,11 @@ async function sync(
     },
   });
 
+  // Why the run failed, last before JR_RESULT so the runner's stdout tail
+  // keeps it after thousands of plan lines (#97).
+  for (const s of summaries)
+    for (const line of [...errorLines(s.enumerationErrors), ...guardLines(s)])
+      console.log(`[${s.account}] ${line}`);
   console.log(`JR_RESULT:${JSON.stringify({ meta: compactMeta(summaries) })}`);
   process.exitCode = exitCodeFor(summaries);
 }
