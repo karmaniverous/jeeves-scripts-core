@@ -122,12 +122,26 @@ export function gogFailureLine(
   return `${gogSubcommand(args)} (exit ${exit}): ${first}`;
 }
 
-/** The first two non-flag arguments (`drive ls`, `gmail send`). */
-export const gogSubcommand = (args: readonly string[]): string =>
-  args
-    .filter((a) => !a.startsWith('-'))
-    .slice(0, 2)
-    .join(' ');
+/** gog flags that take no value; any other `--flag` without `=` takes the next argument. */
+const BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
+  '--json',
+  '--readonly',
+  '--no-input',
+  '--overwrite',
+  '--all',
+  '--plain',
+]);
+
+/** The first two arguments that are neither flags nor flag values (`drive ls`, `gmail send`). */
+export function gogSubcommand(args: readonly string[]): string {
+  const words: string[] = [];
+  for (let i = 0; i < args.length && words.length < 2; i++) {
+    const a = args[i] ?? '';
+    if (!a.startsWith('-')) words.push(a);
+    else if (!a.includes('=') && !BOOLEAN_FLAGS.has(a)) i++;
+  }
+  return words.join(' ');
+}
 
 /**
  * Rewrite `[Error: ]<path>/gog <args…> failed (exit N): <output>` to

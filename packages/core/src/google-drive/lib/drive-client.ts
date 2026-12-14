@@ -11,7 +11,7 @@
  * spawning gog.
  */
 
-import { type GogRunOptions, gogWithRetry } from '../../lib/gog.js';
+import { type GogRunner, gogWithRetry } from '../../lib/gog.js';
 import {
   DownloadResultSchema,
   type DriveFile,
@@ -24,7 +24,7 @@ import {
 } from './types.js';
 
 /** Executes gog with fully-built args, returning stdout. */
-export type GogExec = (args: string[], opts?: GogRunOptions) => string;
+export type GogExec = GogRunner;
 
 /** Per-call timeouts; unset means none (google-drive-sync passes none). */
 export interface DriveClientOptions {

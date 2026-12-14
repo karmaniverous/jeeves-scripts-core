@@ -60,6 +60,7 @@ describe('isTransientGogError', () => {
     ['Error 429', failed('googleapi: Error 429: Too many requests'), true],
     ['429 Too Many Requests', failed('429 Too Many Requests'), true],
     ['exit 7 (rate limited)', failed('slow down', 7), true],
+    ['bare too many requests', failed('too many requests'), true],
     // 3. Other client errors: never retried.
     [
       'insufficientPermissions',
@@ -76,6 +77,11 @@ describe('isTransientGogError', () => {
     ['quotaExceeded', failed('quotaExceeded'), false],
     ['Error 404', failed('googleapi: Error 404: File not found: 1AbC'), false],
     ['400 Bad Request', failed('400 Bad Request'), false],
+    ['403 Forbidden', failed('403 Forbidden'), false],
+    ['404 Not Found', failed('404 Not Found'), false],
+    ['409 Conflict', failed('409 Conflict'), false],
+    ['410 Gone', failed('410 Gone'), false],
+    ['412 Precondition Failed', failed('412 Precondition Failed'), false],
     ['exit 5 (not found)', failed('nothing', 5), false],
     ['exit 6 (permission denied)', failed('denied', 6), false],
     // 4. Timeouts.
@@ -85,6 +91,7 @@ describe('isTransientGogError', () => {
       true,
     ],
     ['timed out', failed('request timed out'), true],
+    ['a bare timeout', failed('timeout'), true],
     ['a spawn timeout (ETIMEDOUT)', spawnError('ETIMEDOUT'), true],
     [
       '408 is not a client error',
@@ -101,6 +108,7 @@ describe('isTransientGogError', () => {
     ['502 Bad Gateway', failed('502 Bad Gateway'), true],
     ['backendError', failed('googleapi: backendError'), true],
     ['internal_failure', failed('internal_failure'), true],
+    ['internalError', failed('googleapi: Error: internalError'), true],
     ['exit 8 (retryable)', failed('try again', 8), true],
     // 6. Connection errors.
     [
@@ -115,6 +123,12 @@ describe('isTransientGogError', () => {
     ],
     ['Node ECONNRESET', failed('ECONNRESET'), true],
     ['unexpected EOF', failed('unexpected EOF'), true],
+    ['socket hang up', failed('socket hang up'), true],
+    ['server misbehaving', failed('lookup x: server misbehaving'), true],
+    ['EAI_AGAIN', failed('getaddrinfo EAI_AGAIN oauth2.googleapis.com'), true],
+    ['ENOTFOUND', failed('getaddrinfo ENOTFOUND oauth2.googleapis.com'), true],
+    ['ETIMEDOUT in the output', failed('connect ETIMEDOUT 1.2.3.4:443'), true],
+    ['TLS handshake timeout', failed('net/http: TLS handshake timeout'), true],
     // 7. Anything else, and arguments never count.
     ['an unknown error', failed('something odd'), false],
     [
@@ -147,6 +161,26 @@ describe('gogFailureLine', () => {
     );
     expect(gogFailureLine(['x'], 'plain')).toBe('x (exit error): plain');
   });
+
+  it('skips flag values before the subcommand (buildGogArgs shape)', () => {
+    expect(
+      gogFailureLine(
+        [
+          '--readonly',
+          '--no-input',
+          '--account',
+          'a@x.com',
+          'drive',
+          'raw',
+          'ID',
+        ],
+        failed('boom', 1),
+      ),
+    ).toBe('drive raw (exit 1): boom');
+    expect(
+      gogFailureLine(['--account=a@x.com', 'gmail', 'send'], failed('x')),
+    ).toBe('gmail send (exit 1): x');
+  });
 });
 
 describe('compactGogError', () => {
@@ -169,6 +203,14 @@ describe('compactGogError', () => {
     expect(
       isTransientGogError(new Error('gog docs export failed (exit null): ')),
     ).toBe(false);
+  });
+
+  it('names the subcommand after flag values', () => {
+    expect(
+      compactGogError(
+        'export 1AbC: Error: /opt/gog --readonly --no-input --account a@x.com drive export 1AbC failed (exit 8): busy',
+      ),
+    ).toBe('export 1AbC: gog drive export (exit 8): busy');
   });
 
   it('leaves other text alone', () => {

@@ -66,7 +66,7 @@ Google Workspace CLI wrapper with retry. Depends on `GOG_BIN`, `GOG_CONFIG_DIR`.
   - `backoffMs` — the first wait, doubling after each failed attempt (default 5000: waits of 5, 10 and 20 s).
   - `timeoutMs` — kill one attempt after this many ms (spawnSync `timeout`, which fails as a retried `ETIMEDOUT`); default none.
 - **One policy.** Every core caller uses the defaults; the one exception is `email-respond`'s `gmail send`, which passes `{ retries: 0 }` because a timeout or 5xx doesn't prove the mail wasn't sent (the next run retries a failed send).
-- **The retry line.** Before each wait it writes to stderr `[gog] retry 1/3 in 5s: <subcommand> (exit <n>): <first line of gog's output, cut at 200 characters>`; the subcommand is the first two non-flag arguments.
+- **The retry line.** Before each wait it writes to stderr `[gog] retry 1/3 in 5s: <subcommand> (exit <n>): <first line of gog's output, cut at 200 characters>`; the subcommand is the first two arguments that are neither flags nor flag values (`--account a@x.com drive ls` gives `drive ls`).
 - **The retry budget.** After 3 calls in one process have used up all their attempts on transient errors, later calls get one attempt only, and the runner says so once: `[gog] 3 calls failed after retries; later gog calls in this run are not retried`. A Google outage then costs a run about 105 s of waiting at most, instead of 35 s per call.
 
 ### gog-errors.ts
@@ -223,6 +223,10 @@ Validated JSON file I/O, on the root export: `readJsonFile(file, schema)` parses
 ### Arguments (from `@karmaniverous/jeeves`)
 
 The one argument parser for runnables, core's and instances', on the root export (Decision 59). Core has no copy of its own (#24, jeeves#151): it imports the platform's from `@karmaniverous/jeeves` (0.8.0 and later) and keeps the same names on its root export, unchanged in behaviour: `argFlag(name, description?)`, `argValue(name, fallback?, { alias?, description? })` and `argOptional(name, { alias?, description? })` build the spec a runnable declares as `defineRunnable({ flags })`; `run` checks the arguments against it with `unknownArgs(args, spec, positionals?)` and the job reads `ctx.flags` (`parseRunnableArgs(args, spec)`), plus `positionalArgs(ctx.args, spec?)`. The convention (bare flags, `--name value` and `--name=value`, positionals) and the checks are in [runnables.md](./runnables.md#arguments).
+
+### cut.ts
+
+`cut(text, max)` — `text` cut at `max` characters, ending with `…` when it was cut; for one-line log and summary fields.
 
 ### is-record.ts
 

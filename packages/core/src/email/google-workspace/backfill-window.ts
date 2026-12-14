@@ -25,6 +25,7 @@
 import type { RunnerClient } from '@karmaniverous/jeeves-runner';
 
 import type { ReportOnlyPolicy } from '../../config/index.js';
+import type { GogRunner } from '../../lib/gog.js';
 import {
   type EmailStoreClient,
   getThreadState,
@@ -37,11 +38,7 @@ import {
   classifyCandidates,
   computeLabelsToApply,
 } from './email-triage.js';
-import {
-  type GogRunner,
-  searchThreadPages,
-  type ThreadSummary,
-} from './gmail-search.js';
+import { searchThreadPages, type ThreadSummary } from './gmail-search.js';
 import { enqueueLabelActions } from './label-actions.js';
 
 /** Runner state namespace for backfill cursors. */

@@ -203,7 +203,7 @@ JR_DB_PATH=… node bin/jeeves-scripts.js run google-drive-sync --live
 
 **Run report.** Per-item lines are sparse; every run ends with one line the runner stores: `JR_RESULT:{"meta":"<account> live shares=4 files=12 queue=0u/10n/0p done=10 failed=0 left=0 del=0f/0m moved=0 seeded=7"}` (`queue` = updates/new/parked; `left` = items deferred by the budget; `GUARD=…` appears when the guard tripped; `held=N` when moves were held back by enumeration errors; `enumErr=N firstErr="<first error>"` when enumeration had errors, the first error compacted and cut at 160 characters, so `runner_runs` shows the cause). Directly before it, a run that had enumeration errors or a tripped guard says why, per account, within the runner's last 100 stdout lines:
 
-- `[<account>] ENUM-ERROR <context>: <reason>[ (+n more like it)]`: one line per distinct error (errors that differ only in Drive ids are grouped), a failed gog command shortened to `gog <subcommand> (exit <n>): <first line of its output>`, each line cut at 300 characters, at most 20, then `ENUM-ERROR … <n> more distinct errors`.
+- `[<account>] ENUM-ERROR <context>: <reason>[ (+n more like it)]`: one line per distinct error (errors that differ only in Drive ids are grouped), a failed gog command shortened to `gog <subcommand> (exit <n>): <first line of its output>`, each line, account prefix included, cut at 300 characters, at most 20, then `ENUM-ERROR … <n> more distinct errors (run state run:<account>, enumerationErrors)` with the account filled in.
 - `[<account>] GUARD <reason> blocked=<n>: <root>/ files=<f> dirs=<d>`: the blocked deletions by identity or shared-drive root, largest first, at most 10, then `… <n> more roots`.
 
 The full lists stay in the `run:<account>` state.
@@ -260,6 +260,7 @@ Core's manifests set no `on_failure`; to be alerted when these jobs fail, see [F
 | `lib/orchestrate.ts` | `selectSyncs` (config + `--account`/`--domains`), oldest-first rotation, per-sync run state |
 | `lib/run-sync.ts` | One sync end to end: enumerate → prepare → plan → (live) apply, queue, prune, seed |
 | `lib/report.ts` | Plan → summary fields and the per-item `MOVE`/`DELETE`/`NEW`/… lines |
+| `lib/failure-lines.ts` | The end-of-run `ENUM-ERROR` and `GUARD` lines that say why a run failed |
 | `lib/seed-metas.ts` | Which share dirs get a `.meta/`, with which steer |
 | `lib/config.ts` | Zod schema and loader for the `googleDrive` block (`loadGoogleDriveConfig()`); `resolveTargetDir()` |
 | `lib/drive-client.ts` | Read-only gog wrappers (`buildGogArgs` hard-codes `--readonly`); batched child listing |

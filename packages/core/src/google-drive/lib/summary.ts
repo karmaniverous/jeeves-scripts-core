@@ -7,8 +7,8 @@
  * (spec §6.4).
  */
 
+import { cut } from '../../lib/cut.js';
 import { compactGogError } from '../../lib/gog-errors.js';
-import { cut } from './report.js';
 
 export interface SyncSummary {
   account: string;
