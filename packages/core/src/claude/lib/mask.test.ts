@@ -97,6 +97,48 @@ describe('maskSecrets', () => {
     );
   });
 
+  it.each([
+    [
+      'curl -H "Authorization: abc123def"',
+      'curl -H "Authorization: [REDACTED:authorization]"',
+    ],
+    ['authorization=Token abc', 'authorization=Token [REDACTED:authorization]'],
+  ])(
+    'masks an authorization value in a header or after a scheme: %s',
+    (secret, masked) => {
+      expect(content(maskSecrets(line(secret)).text)).toBe(masked);
+    },
+  );
+
+  it.each([
+    'const authorization = req.headers.authorization;',
+    'interface H { authorization: string; }',
+  ])('leaves code that names authorization alone: %s', (code) => {
+    expect(maskSecrets(line(code))).toEqual({ text: line(code), counts: {} });
+  });
+
+  it('masks a bare authorization value in a JSON field', () => {
+    expect(maskSecrets('{"authorization":"abc123"}').text).toBe(
+      '{"authorization":"[REDACTED:authorization]"}',
+    );
+  });
+
+  it('masks a whole quoted .env value, spaces and all', () => {
+    expect(content(maskSecrets(line('API_KEY="abc def" next')).text)).toBe(
+      'API_KEY=[REDACTED:env] next',
+    );
+  });
+
+  it("masks a data string that is not an attachment's base64", () => {
+    const raw = '{"data":"AKIAABCDEFGHIJKLMNOP"}';
+    expect(maskSecrets(raw).text).toBe('{"data":"[REDACTED:aws-access-key]"}');
+  });
+
+  it("leaves an attachment's base64 data whole", () => {
+    const raw = `{"source":{"type":"base64","media_type":"image/png","data":"AKIAABCDEFGHIJKLMNOP"}}`;
+    expect(maskSecrets(raw)).toEqual({ text: raw, counts: {} });
+  });
+
   it('masks an authorization header given as a JSON field', () => {
     const raw = JSON.stringify({
       headers: { authorization: 'Basic dXNlcjpwYXNz' },
@@ -109,15 +151,15 @@ describe('maskSecrets', () => {
 
   it('leaves a base64 data string whole, and ordinary text byte for byte', () => {
     const data = `${'A'.repeat(8)}/AKIAABCDEFGHIJKLMNOP==`;
-    const raw = `{"type":"user","content":[{"source":{"data":"${data}"}},{"text":"caf\\u00e9 1.0 MONKEY=banana"}]}`;
+    const raw = `{"type":"user","content":[{"source":{"type":"base64","data":"${data}"}},{"text":"caf\\u00e9 1.0 MONKEY=banana"}]}`;
     expect(maskSecrets(raw)).toEqual({ text: raw, counts: {} });
   });
 
   it('masks around a data string', () => {
-    const raw = `{"a":"ghp_${'f'.repeat(30)}","data":"QUJD","b":"ghp_${'g'.repeat(30)}"}`;
+    const raw = `{"a":"ghp_${'f'.repeat(30)}","type":"base64","data":"QUJD","b":"ghp_${'g'.repeat(30)}"}`;
     const { text, counts } = maskSecrets(raw);
     expect(text).toBe(
-      '{"a":"[REDACTED:github]","data":"QUJD","b":"[REDACTED:github]"}',
+      '{"a":"[REDACTED:github]","type":"base64","data":"QUJD","b":"[REDACTED:github]"}',
     );
     expect(counts).toEqual({ github: 2 });
   });

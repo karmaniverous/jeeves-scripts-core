@@ -6,7 +6,7 @@
  * token formats, `Authorization` headers and `.env`-style assignments. A
  * match becomes `[REDACTED:<kind>]`, which needs no JSON escaping, so the
  * line stays valid JSON and otherwise byte for byte. An attachment's base64
- * `data` string is never touched. Pure.
+ * `data` string (next to `"type":"base64"`) is never touched. Pure.
  */
 
 /** Text that replaces a masked value. */
@@ -22,8 +22,11 @@ const V = String.raw`[^\s"\\]`;
 interface Rule {
   kind: string;
   re: RegExp;
-  /** The masked text for a match (default: the whole match is replaced). */
-  replace?: (match: string, ...groups: string[]) => string;
+  /**
+   * The masked text for a match (default: the whole match is replaced), or
+   * `undefined` to keep the match as it is.
+   */
+  replace?: (match: string, ...groups: string[]) => string | undefined;
 }
 
 /** An upper-case variable name with a secret word as one of its `_` parts. */
@@ -51,8 +54,12 @@ const RULES: readonly Rule[] = [
       String.raw`(\bauthorization\b(?:\\?")?\s*[:=]\s*(?:\\?")?\s*)((?:bearer|basic|token)\s+)?${V}+`,
       'gi',
     ),
-    replace: (_m, head, scheme = '') =>
-      `${head}${scheme}${redacted('authorization')}`,
+    // A bare value only in a header (`Authorization:`) or a quoted field, so
+    // code such as `const authorization = ...` is left alone.
+    replace: (_m, head = '', scheme = '') =>
+      scheme || head.includes('"') || /^Authorization\s*:/.test(head)
+        ? `${head}${scheme}${redacted('authorization')}`
+        : undefined,
   },
   {
     kind: 'aws-access-key',
@@ -79,15 +86,19 @@ const RULES: readonly Rule[] = [
   {
     kind: 'env',
     re: new RegExp(
-      String.raw`((?:^|\s|\\n|\\t|;|")(?:export\s+)?${SECRET_NAME}=)(?:\\")?${V}+(?:\\")?`,
+      String.raw`((?:^|\s|\\n|\\t|;|")(?:export\s+)?${SECRET_NAME}=)(?:\\"(?:[^"\\]|\\[^"])*\\"|${V}+)`,
       'g',
     ),
     replace: (_m, head) => `${head}${redacted('env')}`,
   },
 ];
 
-/** An attachment's base64 payload, left whole. */
-const BASE64_DATA = /"data"\s*:\s*"[A-Za-z0-9+/=]*"/g;
+/**
+ * An attachment's base64 payload (a `data` string after `"type":"base64"` and
+ * any other plain string fields of the same source), left whole.
+ */
+const BASE64_DATA =
+  /"type"\s*:\s*"base64"(?:\s*,\s*"\w+"\s*:\s*"[^"\\]*")*\s*,\s*"data"\s*:\s*"[A-Za-z0-9+/=]*"/g;
 
 /** What {@link maskSecrets} returns. */
 export interface Masked {
@@ -102,9 +113,11 @@ const maskSpan = (span: string, counts: Record<string, number>): string =>
   RULES.reduce(
     (text, { kind, re, replace }) =>
       text.replace(re, (...args: unknown[]) => {
-        counts[kind] = (counts[kind] ?? 0) + 1;
         const [match, ...rest] = args as string[];
-        return replace ? replace(match!, ...rest) : redacted(kind);
+        const masked = replace ? replace(match!, ...rest) : redacted(kind);
+        if (masked === undefined) return match!;
+        counts[kind] = (counts[kind] ?? 0) + 1;
+        return masked;
       }),
     span,
   );
