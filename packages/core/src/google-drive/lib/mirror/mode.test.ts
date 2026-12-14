@@ -11,6 +11,7 @@ const state = (
 ): MirrorState => ({
   manifest: {},
   lastSync: null,
+  applying: null,
   tree: { rootFolderId, driveId: null, walkedAt: 't', folders: {}, held: [] },
   changes: {
     ...EMPTY_CHANGES,

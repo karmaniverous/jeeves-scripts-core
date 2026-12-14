@@ -18,6 +18,7 @@ describe('createMirrorStore', () => {
       lastSync: null,
       tree: null,
       changes: EMPTY_CHANGES,
+      applying: null,
     });
   });
 
@@ -25,21 +26,37 @@ describe('createMirrorStore', () => {
     const state = new FakeState();
     const store = createMirrorStore(state, 'j', true);
     const manifest = { F: { path: 'a', modifiedTime: 't', mime: 'm' } };
-    store.save({ manifest, tree, changes: EMPTY_CHANGES, lastSync: 'now' });
+    const applying = {
+      phase: 'move' as const,
+      dirMoves: [{ from: 'x', to: 'y' }],
+      deletes: ['d'],
+      moves: [{ from: 'a', to: 'b', staged: null }],
+      state: { manifest, tree, changes: EMPTY_CHANGES },
+    };
+    store.save({
+      manifest,
+      tree,
+      changes: EMPTY_CHANGES,
+      applying,
+      lastSync: 'now',
+    });
     expect([...state.data.keys()]).toEqual([
       'google-drive/mirror:j:manifest',
       'google-drive/mirror:j:tree',
       'google-drive/mirror:j:changes',
+      'google-drive/mirror:j:applying',
       'google-drive/mirror:j:lastSync',
     ]);
     expect(store.load()).toEqual({
       manifest,
       tree,
       changes: EMPTY_CHANGES,
+      applying,
       lastSync: 'now',
     });
-    store.save({ manifest: {} });
+    store.save({ manifest: {}, applying: null });
     expect(state.json('mirror:j:manifest')).toEqual({});
+    expect(store.load().applying).toBeNull();
   });
 
   it('never writes in a dry run, and rejects malformed state', () => {

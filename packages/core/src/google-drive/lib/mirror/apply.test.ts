@@ -3,14 +3,44 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { applyLocal, downloadOne } from './apply.js';
+import {
+  downloadOne,
+  finishLocal,
+  type LocalChanges,
+  type LocalTarget,
+  planLocal,
+} from './apply.js';
 import { tempRoot, tree } from './fake-mirror.test-helper.js';
+import { EMPTY_CHANGES, type Manifest } from './state.js';
 
 const write = (root: string, rel: string, text = rel): void => {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
   fs.writeFileSync(path.join(root, rel), text);
 };
 const entry = (p: string) => ({ path: p, modifiedTime: 't', mime: 'm' });
+
+/** Plan local changes and, when live, make them, as a run does. */
+function applyLocal(t: LocalTarget, c: LocalChanges, manifest: Manifest) {
+  const { steps, counts } = planLocal(t, c, manifest);
+  if (t.live)
+    finishLocal(
+      t.root,
+      {
+        phase: 'apply',
+        ...steps,
+        state: { manifest, tree: TREE, changes: EMPTY_CHANGES },
+      },
+      () => undefined,
+    );
+  return counts;
+}
+const TREE = {
+  rootFolderId: 'R',
+  driveId: null,
+  walkedAt: 't',
+  folders: {},
+  held: [],
+};
 
 describe('applyLocal', () => {
   it('renames directories, deletes, moves and prunes emptied directories', () => {
@@ -72,14 +102,7 @@ describe('applyLocal', () => {
     );
     const read = (rel: string): string =>
       fs.readFileSync(path.join(root, rel), 'utf8');
-    // The journal stays until the run saves its state.
-    expect(tree(root)).toEqual([
-      '.mirror-moves.json',
-      'a.txt',
-      'b.txt',
-      'q.txt',
-      'r.txt',
-    ]);
+    expect(tree(root)).toEqual(['a.txt', 'b.txt', 'q.txt', 'r.txt']);
     expect([
       read('a.txt'),
       read('b.txt'),
@@ -88,45 +111,25 @@ describe('applyLocal', () => {
     ]).toEqual(['B', 'A', 'P', 'Q']);
   });
 
-  it('finishes a swap a killed run left half done, from the staged copy', () => {
-    const root = tempRoot();
-    // Killed after staging B and moving A onto b.txt.
-    write(root, 'b.txt', 'A');
-    write(root, '.b.txt.B.e3b98a4d.move', 'B'); // tag of modifiedTime 't'
-    const manifest = { A: entry('a.txt'), B: entry('b.txt') };
-    applyLocal(
-      { root, live: true, log: () => undefined },
+  it('stages only a source another move targets, whatever its case', () => {
+    const { steps } = planLocal(
+      { root: tempRoot(), live: true, log: () => undefined },
       {
         dirMoves: [],
         deletes: [],
         moves: [
-          { id: 'A', from: 'a.txt', to: 'b.txt' },
-          { id: 'B', from: 'b.txt', to: 'a.txt' },
+          { id: 'A', from: 'a.txt', to: 'B.txt' },
+          { id: 'B', from: 'b.txt', to: 'c.txt' },
+          { id: 'C', from: 'd/C.txt', to: 'd/c.txt' },
         ],
       },
-      manifest,
+      { A: entry('a.txt'), B: entry('b.txt'), C: entry('d/C.txt') },
     );
-    expect(tree(root)).toEqual(['.mirror-moves.json', 'a.txt', 'b.txt']);
-    expect(fs.readFileSync(path.join(root, 'a.txt'), 'utf8')).toBe('B');
-    expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('A');
-  });
-
-  it('takes a staged copy over a file at its source that a killed run moved there, keeping both', () => {
-    const root = tempRoot();
-    // X staged, Z moved onto f, killed; Z then left the tree in Drive.
-    write(root, 'f', 'Z-bytes');
-    write(root, '.f.X.e3b98a4d.move', 'X-bytes');
-    applyLocal(
-      { root, live: true, log: () => undefined },
-      {
-        dirMoves: [],
-        deletes: [{ id: 'Z', path: 'h' }],
-        moves: [{ id: 'X', from: 'f', to: 'g' }],
-      },
-      { X: entry('f'), Z: entry('h') },
-    );
-    expect(tree(root)).toEqual(['f', 'g']);
-    expect(fs.readFileSync(path.join(root, 'g'), 'utf8')).toBe('X-bytes');
+    expect(steps.moves.map((m) => m.staged)).toEqual([
+      null,
+      '.b.txt.B.e3b98a4d.move',
+      'd/.C.txt.C.e3b98a4d.move',
+    ]);
   });
 
   it('swaps two files with the same bytes, keeping both', () => {
@@ -145,54 +148,19 @@ describe('applyLocal', () => {
       },
       { A: entry('a.txt'), B: entry('b.txt') },
     );
-    expect(tree(root)).toEqual(['.mirror-moves.json', 'a.txt', 'b.txt']);
+    expect(tree(root)).toEqual(['a.txt', 'b.txt']);
   });
 
-  it('takes a staged copy whose source is gone and no move targets', () => {
+  it('leaves a directory rename whose target exists to the file moves', () => {
     const root = tempRoot();
-    write(root, '.f.X.e3b98a4d.move', 'X-bytes');
+    write(root, 'a/x.txt');
+    write(root, 'e/y.txt');
     applyLocal(
       { root, live: true, log: () => undefined },
-      { dirMoves: [], deletes: [], moves: [{ id: 'X', from: 'f', to: 'g' }] },
-      { X: entry('f') },
+      { dirMoves: [{ from: 'a', to: 'e' }], deletes: [], moves: [] },
+      {},
     );
-    expect(tree(root)).toEqual(['g']);
-    expect(fs.readFileSync(path.join(root, 'g'), 'utf8')).toBe('X-bytes');
-  });
-
-  it('drops a same-version leftover at the source when a staged copy is taken', () => {
-    const root = tempRoot();
-    write(root, 'x/f.txt', 'current');
-    write(root, 'x/.f.txt.A.e3b98a4d.move', 'current');
-    applyLocal(
-      { root, live: true, log: () => undefined },
-      {
-        dirMoves: [],
-        deletes: [],
-        moves: [{ id: 'A', from: 'x/f.txt', to: 'z/f.txt' }],
-      },
-      { A: entry('x/f.txt') },
-    );
-    expect(tree(root)).toEqual(['z/f.txt']);
-    expect(fs.readFileSync(path.join(root, 'z/f.txt'), 'utf8')).toBe('current');
-  });
-
-  it('never takes back a staged copy of an older version', () => {
-    const root = tempRoot();
-    write(root, 'a.txt', 'A-v2');
-    write(root, '.a.txt.A.e3b98a4d.move', 'A-v1'); // tag of modifiedTime 't'
-    applyLocal(
-      { root, live: true, log: () => undefined },
-      {
-        dirMoves: [],
-        deletes: [],
-        moves: [{ id: 'A', from: 'a.txt', to: 'c.txt' }],
-      },
-      { A: { ...entry('a.txt'), modifiedTime: 't2' } },
-    );
-    expect(fs.readFileSync(path.join(root, 'c.txt'), 'utf8')).toBe('A-v2');
-    // Left for the full-walk sweep.
-    expect(tree(root)).toEqual(['.a.txt.A.e3b98a4d.move', 'c.txt']);
+    expect(tree(root)).toEqual(['a/x.txt', 'e/y.txt']);
   });
 
   it('adopts a move already made and drops the entry of a missing file', () => {

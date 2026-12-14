@@ -1,15 +1,14 @@
 /**
  * @module google-drive/lib/mirror/apply
  *
- * The local side of a mirror run: directory renames, deletions, moves,
- * empty-directory pruning and one download. Every path is resolved inside
- * the mirror root or refused. A download goes to a unique temp file beside
- * its target and is renamed over it, so a failed one leaves the previous
- * copy intact. Applying a change twice is harmless: a move whose source is
- * gone and whose target exists is adopted, a swap or chain resumes from
- * its staged copies and journal (see `staged-moves`), and deleting a
- * missing file just drops its entry. A dry run logs `WOULD …` lines and
- * touches nothing.
+ * The local side of a mirror run, as a write-ahead record: plan the
+ * directory renames, deletions and moves (resolving every path inside the
+ * mirror root or refusing it), record them with the state they lead to,
+ * then make them in two idempotent phases (renames, deletions and staging;
+ * then moves) and prune emptied directories. A run killed partway leaves
+ * the record, and the next run finishes it before planning. Also one
+ * download, through a temp file renamed over its target. A dry run logs
+ * `WOULD …` lines and touches nothing.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -21,24 +20,17 @@ import { exportFormat } from './items.js';
 import { resolveInside } from './paths.js';
 import type { Deletion, Download, Move } from './plan-full.js';
 import type { DirMove } from './plan-incremental.js';
-import {
-  key,
-  moveKey,
-  sameBytes,
-  type StagedMove,
-  stagedPath,
-  stageMoves,
-} from './staged-moves.js';
-import type { Manifest } from './state.js';
+import { key, stagedPath } from './staged-moves.js';
+import type { Applying, Manifest } from './state.js';
 
-/** What {@link applyLocal} changes. */
+/** What {@link planLocal} plans. */
 export interface LocalChanges {
   dirMoves: readonly DirMove[];
   deletes: readonly Deletion[];
   moves: readonly Move[];
 }
 
-/** Counts of what was applied. */
+/** Counts of what was planned. */
 export interface LocalCounts {
   deleted: number;
   moved: number;
@@ -52,6 +44,63 @@ export interface LocalTarget {
   log: (line: string) => void;
 }
 
+/** The disk steps of {@link Applying}. */
+export type LocalSteps = Pick<Applying, 'dirMoves' | 'deletes' | 'moves'>;
+
+/**
+ * Plan the local changes: log each, refuse any path outside the root, and
+ * update `manifest` to match. Touches no file.
+ */
+export function planLocal(
+  t: LocalTarget,
+  changes: LocalChanges,
+  manifest: Manifest,
+): { steps: LocalSteps; counts: LocalCounts } {
+  const counts: LocalCounts = { deleted: 0, moved: 0, refused: 0 };
+  const steps: LocalSteps = { dirMoves: [], deletes: [], moves: [] };
+  const would = t.live ? '' : 'WOULD ';
+  const inside = (rel: string, action: string): boolean => {
+    if (resolveInside(t.root, rel) !== undefined) return true;
+    t.log(`REFUSED ${action} ${rel}: outside the mirror root`);
+    counts.refused++;
+    return false;
+  };
+  for (const m of changes.dirMoves) {
+    if (!inside(m.from, 'move') || !inside(m.to, 'move')) continue;
+    t.log(`${would}MOVE ${m.from}/ -> ${m.to}/`);
+    steps.dirMoves.push({ from: m.from, to: m.to });
+  }
+  for (const d of changes.deletes) {
+    if (!inside(d.path, 'delete')) continue;
+    t.log(`${would}DELETE ${d.path}`);
+    steps.deletes.push(d.path);
+    Reflect.deleteProperty(manifest, d.id);
+    counts.deleted++;
+  }
+  const moves = changes.moves.filter(
+    (m) => inside(m.from, 'move') && inside(m.to, 'move'),
+  );
+  const targets = new Set(moves.map((m) => key(m.to)));
+  for (const m of moves) {
+    t.log(`${would}MOVE ${m.from} -> ${m.to}`);
+    const entry = manifest[m.id];
+    const staged = targets.has(key(m.from))
+      ? stagedPath(m.from, m.id, entry?.modifiedTime ?? '')
+      : null;
+    steps.moves.push({ from: m.from, to: m.to, staged });
+    if (entry !== undefined) manifest[m.id] = { ...entry, path: m.to };
+    counts.moved++;
+  }
+  return { steps, counts };
+}
+
+/** Move `from` to `to` when `from` is there (a killed run may have moved it). */
+function rename(from: string, to: string): void {
+  if (!fs.existsSync(from)) return;
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(from, to);
+}
+
 /** Remove empty directories from `dir` up to (not including) `root`. */
 function prune(root: string, dir: string): void {
   const base = path.resolve(root);
@@ -63,92 +112,35 @@ function prune(root: string, dir: string): void {
   }
 }
 
-/** Move `from` to `to`, adopting a move a killed run already made. */
-function rename(from: string, to: string): void {
-  if (!fs.existsSync(from)) return;
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.renameSync(from, to);
-}
-
 /**
- * Apply directory renames, deletions and moves to the disk (when live)
- * and to `manifest` (always), then prune emptied directories.
+ * Make recorded local changes under `root`, from the phase `a` reached:
+ * `apply` (directory renames, deletions, staging every source another
+ * move targets), then `persist` the `move` phase, then the moves, then
+ * prune. Each phase can be run again after a kill: within `apply` no file
+ * reaches a path it reads, and within `move` every source (a staged copy,
+ * or a path no move targets) is gone once moved.
  */
-export function applyLocal(
-  t: LocalTarget,
-  changes: LocalChanges,
-  manifest: Manifest,
-): LocalCounts {
-  const counts: LocalCounts = { deleted: 0, moved: 0, refused: 0 };
-  const startManifest = JSON.stringify(manifest);
-  const would = t.live ? '' : 'WOULD ';
-  const emptied: string[] = [];
-  const inside = (rel: string, action: string): string | undefined => {
-    const abs = resolveInside(t.root, rel);
-    if (abs === undefined) {
-      t.log(`REFUSED ${action} ${rel}: outside the mirror root`);
-      counts.refused++;
-    }
-    return abs;
-  };
-  for (const m of changes.dirMoves) {
-    const from = inside(m.from, 'move');
-    const to = inside(m.to, 'move');
-    if (from === undefined || to === undefined) continue;
-    t.log(`${would}MOVE ${m.from}/ -> ${m.to}/`);
-    if (t.live && !fs.existsSync(to)) rename(from, to);
-    emptied.push(path.dirname(from));
+export function finishLocal(
+  root: string,
+  a: Applying,
+  persist: (a: Applying) => void,
+): void {
+  const at = (rel: string): string => path.join(root, rel);
+  if (a.phase === 'apply') {
+    for (const m of a.dirMoves)
+      if (!fs.existsSync(at(m.to))) rename(at(m.from), at(m.to));
+    for (const d of a.deletes) fs.rmSync(at(d), { force: true });
+    for (const m of a.moves)
+      if (m.staged !== null) rename(at(m.from), at(m.staged));
+    persist({ ...a, phase: 'move' });
   }
-  for (const d of changes.deletes) {
-    const abs = inside(d.path, 'delete');
-    if (abs === undefined) continue;
-    t.log(`${would}DELETE ${d.path}`);
-    if (t.live) fs.rmSync(abs, { force: true });
-    Reflect.deleteProperty(manifest, d.id);
-    emptied.push(path.dirname(abs));
-    counts.deleted++;
-  }
-  const moves: (Move & { abs: StagedMove })[] = [];
-  for (const m of changes.moves) {
-    const from = inside(m.from, 'move');
-    const to = inside(m.to, 'move');
-    if (from === undefined || to === undefined) continue;
-    const mtime = manifest[m.id]?.modifiedTime ?? '';
-    const staged = stagedPath(from, m.id, mtime);
-    moves.push({ ...m, abs: { id: m.id, from, to, staged } });
-  }
-  const targets = new Set(moves.map((m) => key(m.abs.to)));
-  const done = t.live
-    ? stageMoves(
-        t.root,
-        startManifest,
-        moves.map((m) => m.abs),
-        targets,
-      )
-    : new Set<string>();
-  for (const m of moves) {
-    const { from, to, staged } = m.abs;
-    t.log(`${would}MOVE ${m.from} -> ${m.to}`);
-    if (t.live && !done.has(moveKey(m.abs))) {
-      // A staged copy is this item's recorded version (its tag says so);
-      // the file at `from` may be another item's that a killed run moved
-      // there. So the staged copy wins, and `from` goes only when it is
-      // no move's target and the same bytes (a leftover); otherwise it is
-      // kept, and said so.
-      const useStaged = fs.existsSync(staged);
-      if (useStaged && !targets.has(key(from)) && fs.existsSync(from)) {
-        if (sameBytes(from, staged)) fs.rmSync(from);
-        else t.log(`KEPT ${m.from}: not this item's recorded copy`);
-      }
-      rename(useStaged ? staged : from, to);
-    }
-    const entry = manifest[m.id];
-    if (entry !== undefined) manifest[m.id] = { ...entry, path: m.to };
-    emptied.push(path.dirname(from));
-    counts.moved++;
-  }
-  if (t.live) for (const dir of emptied) prune(t.root, dir);
-  return counts;
+  for (const m of a.moves) rename(at(m.staged ?? m.from), at(m.to));
+  const left = [
+    ...a.dirMoves.map((m) => m.from),
+    ...a.deletes,
+    ...a.moves.map((m) => m.from),
+  ];
+  for (const rel of left) prune(root, path.dirname(at(rel)));
 }
 
 /**

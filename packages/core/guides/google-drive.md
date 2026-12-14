@@ -296,7 +296,7 @@ How it differs from `google-drive-sync`:
 | --- | --- | --- |
 | Scope | everything shared to an account | one folder tree, by id |
 | Output | Markdown for the index, frontmatter, tagged names, `.meta/` seeding | exact files and Google exports, Drive names |
-| State | runner collection `files:<account>`, per item | four keys per job (below) |
+| State | runner collection `files:<account>`, per item | five keys per job (below) |
 | Guard | deletions over **both** a fraction and a count | deletions over **either** threshold |
 | Instances | one runnable, many accounts in one block | one job per mirror |
 
@@ -351,8 +351,9 @@ Runner state, namespace `google-drive`, keyed by the job id:
 | `mirror:<jobId>:lastSync` | When the last run with no failed download and no tripped guard ended |
 | `mirror:<jobId>:tree` | The parent-id cache: `rootFolderId`, `driveId`, `walkedAt`, `folders` (`{ [folderId]: { parent, path } }`, the root at `""`), `held` (paths kept for a name collision) |
 | `mirror:<jobId>:changes` | `pageToken`, `driveId`, `lastFullWalkAt`, `fullWalkDue`, `incrementalUnavailable`, `pending` (downloads not yet done: `{ path, modifiedTime, mime, attempts, lastError, parked }`) |
+| `mirror:<jobId>:applying` | `null`, or the local changes a run recorded and has not saved yet: `phase` (`apply`, then `move`), `dirMoves`, `deletes`, `moves` (`{ from, to, staged }`), and the `state` they lead to |
 
-A dry run reads the state and writes none of it, so it never consumes changes. To start a mirror over, delete its four keys; the next run is a full walk.
+A dry run reads the state and writes none of it, so it never consumes changes. To start a mirror over, delete its keys; the next run is a full walk.
 
 ### Modes
 
@@ -361,7 +362,7 @@ A run is a **full walk** (`MODE full (<reason>)`) when: `--full` (`flag`); `incr
 - **Full walk:** reads the root (`gog drive raw`; a root that is trashed or not a folder fails the run with `ROOT-GONE` and changes nothing), asks for a start page token (`gog drive changes start-token`, with `--drive` for a shared drive), then lists the tree breadth-first, 25 parents a call (`WALK <files> files, <folders> folders`). Siblings whose names collide case-insensitively are all refused (`REFUSED …`) and their paths held: their local copies are kept. An incomplete listing (a page token that repeats, or more than 1,000 pages) fails the run before anything changes. New, changed or missing files are downloaded; a file whose path alone changed is renamed locally; files no longer in the tree are deleted.
 - **Incremental:** `gog drive changes list --all` from the saved token, reduced to the last change per item. gog's entries carry no `parents`, so each changed item is looked up (`gog drive raw … --fields id,name,mimeType,parents,trashed,modifiedTime,driveId`); a lookup that finds nothing counts as removed. Items are placed through the parent-id cache: a file or folder that left the tree (removed, trashed, or moved out) is deleted with everything under it; a folder that entered is walked; a rename or move within the tree renames the local file or directory, with no download. A new path collides when, case ignored, another item, a pending download or a held path already has it.
 
-Renames are applied after the directory renames and deletions; a file renamed onto a path another file is leaving (a swap, or a chain of renames) is first moved to a staged name beside it (`.<name>.<itemId>.<tag>.move`, the tag a hash of the copy's `modifiedTime`), so no file is overwritten before it moves. A journal in the mirror root (`.mirror-moves.json`, removed once the run's state is saved) lists the staged moves, so a run killed partway finishes them from the staged copies next time, while those are still the recorded version, and does not redo a move it already made. If a different file now sits at a staged move's source, the mirror keeps it and logs `KEPT <path>`; nothing removes it, since the mirror no longer tracks that path. A full walk removes any staged file left over (`SWEPT <path>`), never a path the mirror holds.
+Renames are applied after the directory renames and deletions; a file renamed onto a path another file is leaving (a swap, or a chain of renames) is first moved to a staged name beside it (`.<name>.<itemId>.<tag>.move`, the tag a hash of the copy's `modifiedTime`), so no file is overwritten before it moves. Before touching the disk, a live run records its local changes, with the state they lead to, in `mirror:<jobId>:applying`, and clears it when it saves that state. A run killed partway (`RECOVER the local changes of a killed run`) is finished by the next one from where it stopped, before that run plans anything, so whatever changed in Drive meanwhile is planned from what is on disk. A full walk removes any staged file left over (`SWEPT <path>`), never a path the mirror holds.
 
 If the change feed can't be read (an account that can read the folder but is not a member of its shared drive gets a 403), the run logs `INCREMENTAL-UNAVAILABLE <reason>` and does full walks until a later full walk gets a token.
 

@@ -3,8 +3,8 @@
  *
  * One run of a Drive folder mirror: choose the mode, plan (a full walk
  * against the manifest, or the change feed through the parent-id cache),
- * apply the local changes, save the state, then download within the
- * budget and save again. A full walk asks for the start token before it
+ * apply the local changes (first finishing any a killed run recorded),
+ * save the state, then download within the budget and save again. A full walk asks for the start token before it
  * lists, reads the root (a root that is not a readable folder fails the
  * run before anything changes), and decides the mass-deletion guard.
  * Every failure before the apply step throws, so nothing is written.
@@ -16,7 +16,7 @@ import { getErrorMessage } from '@karmaniverous/jeeves';
 
 import { compactGogError } from '../../../lib/gog-errors.js';
 import type { DriveClient } from '../drive-client.js';
-import { applyLocal } from './apply.js';
+import { finishLocal, planLocal } from './apply.js';
 import type { MirrorSettings } from './config.js';
 import { mergePending, runDownloads } from './downloads.js';
 import { isFolder } from './items.js';
@@ -25,7 +25,7 @@ import { resolveInside } from './paths.js';
 import { type Exists, guardTrips, isHeld, planFull } from './plan-full.js';
 import type { DirMove } from './plan-incremental.js';
 import type { Budget } from './run-limits.js';
-import { clearJournal, sweepStaged } from './staged-moves.js';
+import { sweepStaged } from './staged-moves.js';
 import type {
   ChangesState,
   Manifest,
@@ -186,6 +186,23 @@ function planRun(r: MirrorRun, state: MirrorState, exists: Exists): Planned {
   return planFullWalk(r, state, exists);
 }
 
+/**
+ * Finish the local changes a killed run recorded (logs `RECOVER`) and plan
+ * from the state they lead to; a dry run only plans from it. The record
+ * stays until this run saves (finishing it again is harmless).
+ */
+function recover(r: MirrorRun, state: MirrorState): MirrorState {
+  const a = state.applying;
+  if (a === null) return state;
+  r.log(`${r.live ? '' : 'WOULD '}RECOVER the local changes of a killed run`);
+  if (r.live) {
+    finishLocal(r.root, a, (next) => {
+      r.store.save({ applying: next });
+    });
+  }
+  return { ...state, ...a.state, applying: null };
+}
+
 /** Run the mirror once. */
 export async function runMirror(r: MirrorRun): Promise<MirrorSummary> {
   const { settings: s, log } = r;
@@ -196,11 +213,25 @@ export async function runMirror(r: MirrorRun): Promise<MirrorSummary> {
     const abs = resolveInside(r.root, rel);
     return abs !== undefined && fs.existsSync(abs);
   };
-  const p = planRun(r, r.store.load(), exists);
+  const p = planRun(r, recover(r, r.store.load()), exists);
   const { manifest, tree, changes } = p;
-  const local = applyLocal({ root: r.root, live: r.live, log }, p, manifest);
-  r.store.save({ manifest, tree, changes });
-  if (r.live) clearJournal(r.root);
+  const { steps, counts: local } = planLocal(
+    { root: r.root, live: r.live, log },
+    p,
+    manifest,
+  );
+  if (r.live) {
+    const applying = {
+      phase: 'apply' as const,
+      ...steps,
+      state: { manifest, tree, changes },
+    };
+    r.store.save({ applying });
+    finishLocal(r.root, applying, (next) => {
+      r.store.save({ applying: next });
+    });
+  }
+  r.store.save({ manifest, tree, changes, applying: null });
   if (r.live && p.mode === 'full') {
     const paths = [
       ...Object.values(manifest).map((e) => e.path),

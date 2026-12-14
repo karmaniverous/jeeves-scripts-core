@@ -2,10 +2,12 @@
  * @module google-drive/lib/mirror/state
  *
  * The mirror's runner state (namespace `google-drive`, keys
- * `mirror:<jobId>:manifest | lastSync | tree | changes`), with Zod schemas
- * read at the boundary. A dry run's store reads and never writes, so a
- * dry run consumes no changes. Writes go in a fixed order (manifest, tree,
- * changes, lastSync), so a run killed between them replays cleanly.
+ * `mirror:<jobId>:manifest | lastSync | tree | changes | applying`), with
+ * Zod schemas read at the boundary. A dry run's store reads and never
+ * writes, so a dry run consumes no changes. Writes go in a fixed order
+ * (manifest, tree, changes, applying, lastSync), so a run killed between
+ * them replays cleanly. `applying` is the write-ahead record of a run's
+ * local changes (see `apply`).
  */
 
 import { z } from 'zod';
@@ -80,12 +82,40 @@ export const EMPTY_CHANGES: ChangesState = {
   pending: {},
 };
 
+/**
+ * A run's local changes, recorded before any is made, with the state they
+ * lead to. Paths are relative to the mirror root. `phase` is `apply`
+ * until directory renames, deletions and staging are done, then `move`.
+ */
+export const applyingSchema = z.object({
+  phase: z.enum(['apply', 'move']),
+  dirMoves: z.array(z.object({ from: z.string(), to: z.string() })),
+  deletes: z.array(z.string()),
+  /** File moves; `staged` is where a source another move targets goes first. */
+  moves: z.array(
+    z.object({
+      from: z.string(),
+      to: z.string(),
+      staged: z.string().nullable(),
+    }),
+  ),
+  state: z.object({
+    manifest: manifestSchema,
+    tree: treeSchema,
+    changes: changesSchema,
+  }),
+});
+/** A run's recorded local changes. */
+export type Applying = z.infer<typeof applyingSchema>;
+
 /** Everything a run reads. */
 export interface MirrorState {
   manifest: Manifest;
   lastSync: string | null;
   tree: Tree | null;
   changes: ChangesState;
+  /** Local changes a killed run recorded and may not have finished. */
+  applying: Applying | null;
 }
 
 /** The runner calls the store uses. */
@@ -124,6 +154,7 @@ export function createMirrorStore(
       lastSync: client.getState(NAMESPACE, stateKey(jobId, 'lastSync')),
       tree: read('tree', treeSchema),
       changes: read('changes', changesSchema) ?? { ...EMPTY_CHANGES },
+      applying: read('applying', applyingSchema.nullable()),
     }),
     save: (parts) => {
       if (!live) return;
@@ -137,6 +168,13 @@ export function createMirrorStore(
             JSON.stringify(value),
           );
       }
+      // `null` clears it.
+      if (parts.applying !== undefined)
+        client.setState(
+          NAMESPACE,
+          stateKey(jobId, 'applying'),
+          JSON.stringify(parts.applying),
+        );
       if (parts.lastSync !== undefined)
         client.setState(NAMESPACE, stateKey(jobId, 'lastSync'), parts.lastSync);
     },
