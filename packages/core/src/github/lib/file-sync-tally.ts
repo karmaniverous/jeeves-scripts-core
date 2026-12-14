@@ -56,22 +56,28 @@ export const tallyFile = (
     tally.failures.push(`${repo}: ${target} write failed`);
 };
 
-/** The closing summary line. */
-export const summaryLine = ({
-  rulesetsCreated,
-  rulesetsFailed,
-  files: f,
-}: SyncTally): string =>
-  [
+/**
+ * The closing summary line. On a dry run (`live` false) the counts of what
+ * would be written read `would-created`/`would-updated`; `skipped`,
+ * `protected` and `failed` describe the repos as they are, so they keep
+ * their names.
+ */
+export const summaryLine = (
+  { rulesetsCreated, rulesetsFailed, files: f }: SyncTally,
+  live: boolean,
+): string => {
+  const p = live ? '' : 'would-';
+  return [
     `[${SYNC_FILES_ID}] done:`,
-    `rulesets created=${String(rulesetsCreated)}`,
+    `rulesets ${p}created=${String(rulesetsCreated)}`,
     `failed=${String(rulesetsFailed)}`,
-    `files created=${String(f.created)}`,
-    `updated=${String(f.updated)}`,
+    `files ${p}created=${String(f.created)}`,
+    `${p}updated=${String(f.updated)}`,
     `skipped=${String(f.skipped)}`,
     `protected=${String(f.protected)}`,
     `failed=${String(f.failed)}`,
   ].join(' ');
+};
 
 /** The one error a run with failures ends in, naming every failure. */
 export const failuresError = ({ failures }: SyncTally): Error =>

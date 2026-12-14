@@ -150,7 +150,7 @@ With `files` or `owners` unset or empty the run logs `[skip] jobs['github-sync-f
 
 ### Dry run and `--live`
 
-Without `--live` the run logs `[github-sync-files] DRY RUN: pass --live to write`, reads everything, logs each ruleset and file it would create or update, and writes nothing; the summary counts what it would do. Review a dry run (`jeeves-scripts run github-sync-files`), then enable the job with a delta: `"enabled": true, "args": ["--live"]`.
+Without `--live` the run logs `[github-sync-files] DRY RUN: pass --live to write`, reads everything, logs each ruleset and file it would create or update once (`[file] would create <target> in <owner/repo>`, `[ruleset] would create for <owner/repo>`), and writes nothing. Its summary labels those counts as what it would do: `done: rulesets would-created=N failed=N files would-created=N would-updated=N skipped=N protected=N failed=N`. `skipped`, `protected` and `failed` keep their names, since they describe the repos as they are whether or not `--live` was passed (#80). Review a dry run (`jeeves-scripts run github-sync-files`), then enable the job with a delta: `"enabled": true, "args": ["--live"]`.
 
 ### The acting account
 
@@ -163,7 +163,7 @@ For each owner in order, the run lists its repos (100 a page until a short page)
 1. **Ruleset** (when configured and the owner wants it): `GET /repos/<repo>/rulesets`. A failed call is logged as `rulesets API unavailable`; a ruleset with the configured `name` is left alone; otherwise the ruleset is created (`POST`).
 2. **Each file:** `GET /repos/<repo>/contents/<target>?ref=<default branch>`. The file's `sha` there is compared with the git blob SHA of the source (`sha1` of `blob <length>\0<bytes>`), so a file over 1 MB, which the Contents API returns without `content`, compares too. Identical: skipped. Different, or missing (HTTP 404 only): written with `PUT` (with the current `sha` when updating), counted `created` or `updated`. Any other failed read (a 403, a rate limit, a 5xx) fails that repo; the file is never written blind. A refusal with HTTP 409 naming a pull request (the branch only accepts changes through a PR) is counted `protected`, not a failure.
 
-A failed listing, a refused ruleset create, a failed read or write, or any error inside one repo is logged and recorded, and the run goes on to the next repo or owner. At the end it logs `[github-sync-files] done: rulesets created=N failed=N files created=N updated=N skipped=N protected=N failed=N`. With no failure it records `last-run` in runner state `github-sync-files`; with any, it fails with one error naming every failure (`github-sync-files: N failure(s); last-run not recorded: ...`) and leaves `last-run` alone. A repeat run with nothing changed writes nothing and records `last-run`.
+A failed listing, a refused ruleset create, a failed read or write, or any error inside one repo is logged and recorded, and the run goes on to the next repo or owner. At the end a live run logs `[github-sync-files] done: rulesets created=N failed=N files created=N updated=N skipped=N protected=N failed=N` (a dry run, `would-created` and `would-updated`). With no failure it records `last-run` in runner state `github-sync-files`; with any, it fails with one error naming every failure (`github-sync-files: N failure(s); last-run not recorded: ...`) and leaves `last-run` alone. A repeat run with nothing changed writes nothing and records `last-run`.
 
 ## Key Files
 

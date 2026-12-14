@@ -122,6 +122,19 @@ describe('github-sync-files', () => {
     );
   });
 
+  it('a dry run logs each file once and labels the counts it would write (#80)', () => {
+    const x = world();
+    syncAll(x.settings({ live: false }), x.deps);
+    const lines = vi.mocked(console.log).mock.calls.map(([l]) => String(l));
+    expect(lines.filter((l) => l.startsWith('  [file] '))).toEqual([
+      `  [file] would create ${TARGET} in ${ACCOUNT}/new`,
+      `  [file] would update ${TARGET} in ${ORG}/stale`,
+    ]);
+    expect(lines).toContain(
+      '[github-sync-files] done: rulesets would-created=1 failed=0 files would-created=1 would-updated=1 skipped=1 protected=0 failed=0',
+    );
+  });
+
   it('compares by git blob SHA: a binary file that matches is skipped, one that differs is written', () => {
     const bytes = Buffer.from([0, 255, 10, 13, 128]);
     const x = world((call) =>
