@@ -12,6 +12,7 @@
  */
 
 import { slackBotTokens } from '../../lib/openclaw-config.js';
+import { SlackApiError } from '../../lib/slack-client.js';
 import { teamToAccount as invert } from './account-teams.js';
 import type { ChannelInfo } from './channel-info.js';
 import { permanentHistoryErrorCode } from './channel-status.js';
@@ -82,8 +83,10 @@ export async function resolveChannelToken(
  * account and its `teamId` cleared (so the workspace is looked up with the
  * token that reads it). The first to succeed keeps the new tag and its
  * result is returned; a failed attempt puts the old tag and `teamId` back.
- * A fallback attempt failing with a non-permanent error re-throws it; every
- * token failing permanently re-throws the first (tagged-account) error.
+ * A fallback attempt failing with anything but a Slack error re-throws it
+ * at once. When no token reads it, the first transient Slack error from a
+ * fallback token is re-thrown (so the channel isn't counted toward
+ * `unreachable`), else the first (tagged-account) error.
  *
  * A permanent `conversations.history` error surfaces on the first page,
  * before anything is written or a read position advanced, so a retry can't
@@ -109,6 +112,7 @@ export async function readWithTokenFallback<T>(
   } catch (first) {
     if (!isPermanent(first)) throw first;
     const old = { account: channelInfo._account, teamId: channelInfo.teamId };
+    let transient: unknown;
     for (const [account, other] of Object.entries(tokensByAccount)) {
       if (account === old.account) continue;
       channelInfo._account = account;
@@ -124,11 +128,15 @@ export async function readWithTokenFallback<T>(
         channelInfo._account = old.account;
         if (old.teamId === undefined) delete channelInfo.teamId;
         else channelInfo.teamId = old.teamId;
-        // Only another permanent error moves on to the next token; anything
-        // else (a store failure, a transient error) is this read's answer.
-        if (!isPermanent(err)) throw err;
+        // Anything but a Slack error (a store failure, backfill's own error)
+        // is this read's answer. A Slack error may be about the token, not
+        // the channel, so the next token is still tried.
+        if (!(err instanceof SlackApiError)) throw err;
+        if (!isPermanent(err)) transient ??= err;
       }
     }
-    throw first;
+    // Permanent on every token counts against the channel; a transient
+    // error on any token does not.
+    throw transient ?? first;
   }
 }

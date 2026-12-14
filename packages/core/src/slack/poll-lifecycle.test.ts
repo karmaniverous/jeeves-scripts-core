@@ -220,14 +220,16 @@ describe('pollSlack fallback re-tag placement and store failures', () => {
   it('aborts the run on a store failure while the other account’s loop finishes', async () => {
     fs.mkdirSync(deps().slackDir, { recursive: true });
     api['conversations.list'] = (_q, token) =>
-      token === 'xa' ? listing('C1')() : listing('C4')();
+      token === 'xa' ? listing('C1')() : listing('C4', 'C5')();
     api['conversations.history'] = (q) => ({
       ok: true,
       messages: [{ ts: '100.1', user: 'U1', text: q.get('channel') }],
     });
     const client = runner().client;
     const setState = client.setState.bind(client);
+    let usedAfterClose = false;
     client.setState = (ns, key, value) => {
+      usedAfterClose ||= runner().closed();
       if (key === 'lastTs-C1') throw new Error('disk full');
       setState(ns, key, value);
     };
@@ -236,8 +238,10 @@ describe('pollSlack fallback re-tag placement and store failures', () => {
         deps({ now: () => NOW, tokens: () => ({ default: 'xa', work: 'xb' }) }),
       ),
     ).rejects.toBeInstanceOf(CursorStoreError);
-    expect(runner().state.get('slack|lastTs-C4')).toBe('100.1');
+    expect(runner().state.get('slack|lastTs-C5')).toBe('100.1');
     expect(loadChannelCache().C4?.lastPolledAt).toBeUndefined();
+    // The client closes only once every account's loop has settled.
+    expect(usedAfterClose).toBe(false);
   });
 });
 

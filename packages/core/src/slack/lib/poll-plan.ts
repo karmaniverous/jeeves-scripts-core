@@ -49,8 +49,8 @@ export function planPoll(
   accounts: readonly string[],
 ): PollPlan {
   // An untagged channel, or one tagged to an account no longer configured,
-  // is read with the first token (lib/channel-token), so it joins that
-  // account's paced loop.
+  // is usually read with the first token (lib/channel-token), so it joins
+  // that account's paced loop.
   const first = accounts[0] ?? 'default';
   const configured = new Set(accounts);
   const byAccount = new Map<string, string[]>();
