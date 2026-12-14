@@ -47,7 +47,7 @@ const githubCalls = (x: SyncFilesWorld) =>
 const asPrototype = (line: string) =>
   line
     .replace('[github-sync-files]', '[copilot-review-sync]')
-    .replace(' files created=', ' instructions created=');
+    .replace(/ files (would-)?created=/, ' instructions $1created=');
 
 const summary = () =>
   vi
@@ -72,8 +72,9 @@ describe('github-sync-files matches the prototype on the same input', () => {
     expect(githubCalls(w)).toEqual(
       PROTOTYPE_CALLS.filter((c) => !/ -X (POST|PUT) /.test(c)),
     );
+    // The same counts; a dry run labels what it would write (#80).
     expect(summary()).toEqual([
-      '[copilot-review-sync] done: rulesets created=1 failed=0 instructions created=1 updated=1 skipped=1 protected=0 failed=0',
+      '[copilot-review-sync] done: rulesets would-created=1 failed=0 instructions would-created=1 would-updated=1 skipped=1 protected=0 failed=0',
     ]);
   });
 

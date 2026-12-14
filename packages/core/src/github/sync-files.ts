@@ -103,7 +103,8 @@ function syncRepo(
     for (const file of files) {
       const outcome = syncFile(deps, repo, file, live);
       tallyFile(tally, name, file.target, outcome);
-      if (outcome === 'created' || outcome === 'updated')
+      // A dry run's `would <verb>` line already came from `syncFile`.
+      if (live && (outcome === 'created' || outcome === 'updated'))
         console.log(`  [file] ${outcome} ${file.target} in ${name}`);
     }
   } catch (e) {
@@ -194,7 +195,7 @@ export function syncAll(
     const tally = newTally();
     for (const owner of settings.owners)
       syncOwner(deps, { ...settings, account }, owner, files, tally);
-    console.log(summaryLine(tally));
+    console.log(summaryLine(tally, settings.live));
     if (tally.failures.length > 0) throw failuresError(tally);
     client.setState(SYNC_FILES_ID, 'last-run', deps.now());
   } finally {

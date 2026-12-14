@@ -104,21 +104,23 @@ describe('github-sync-files', () => {
     for (const dir of dirs) expect(fs.existsSync(dir)).toBe(false);
   });
 
-  it('writes nothing without --live and logs what it would do', () => {
+  it('a dry run writes nothing, logs each ruleset and file once, and labels the counts it would write (#80)', () => {
     const x = world();
     syncAll(x.settings({ live: false }), x.deps);
     expect(x.writes()).toEqual([]);
-    expect(console.log).toHaveBeenCalledWith(
+    const lines = vi.mocked(console.log).mock.calls.map(([l]) => String(l));
+    expect(lines).toContain(
       '[github-sync-files] DRY RUN: pass --live to write',
     );
-    expect(console.log).toHaveBeenCalledWith(
+    expect(lines.filter((l) => l.startsWith('  [ruleset] '))).toEqual([
       `  [ruleset] would create for ${ACCOUNT}/new`,
-    );
-    expect(console.log).toHaveBeenCalledWith(
-      `  [file] would update ${TARGET} in ${ORG}/stale`,
-    );
-    expect(console.log).toHaveBeenCalledWith(
+    ]);
+    expect(lines.filter((l) => l.startsWith('  [file] '))).toEqual([
       `  [file] would create ${TARGET} in ${ACCOUNT}/new`,
+      `  [file] would update ${TARGET} in ${ORG}/stale`,
+    ]);
+    expect(lines).toContain(
+      '[github-sync-files] done: rulesets would-created=1 failed=0 files would-created=1 would-updated=1 skipped=1 protected=0 failed=0',
     );
   });
 
