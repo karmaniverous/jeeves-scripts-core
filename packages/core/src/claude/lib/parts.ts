@@ -2,15 +2,18 @@
  * @module claude/lib/parts
  *
  * A long log line arrives in parts, possibly out of order and in parallel
- * runs (Claude plugin spec Decision 46). Each part is staged under
- * `<thread dir>/.parts/<agentId | main>/<offset>/<index>`; the run that finds
- * every part assembles the line and removes the set. A set older than 7
- * days that never completed is dropped, with one log line.
+ * runs (Claude plugin spec Decision 46). Each part is staged, unmasked,
+ * under the state directory, outside the Claude root (which jeeves-server
+ * serves), in a folder per root, participant, thread, agent and line offset
+ * ({@link partsDir}). The run that finds every part assembles the line and
+ * removes the set. A set older than 7 days that never completed is dropped,
+ * with one log line.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { lineHash, segment } from './names.js';
 import { writeAtomic } from './write.js';
 
 /** How long an incomplete set of parts is kept. */
@@ -22,12 +25,24 @@ interface StagedPart {
   text: string;
 }
 
-/** Where one line's parts are staged. */
+/**
+ * Where a thread's parts are staged: keyed by the Claude root too, so two
+ * roots on one install never share a set.
+ */
+export const threadPartsDir = (
+  partsRoot: string,
+  root: string,
+  participant: string,
+  thread: string,
+): string =>
+  path.join(partsRoot, lineHash(root), segment(participant), segment(thread));
+
+/** Where one line's parts are staged, under {@link threadPartsDir}. */
 export const partsDir = (
-  threadDir: string,
+  threadParts: string,
   agent: string,
   offset: number,
-): string => path.join(threadDir, '.parts', agent, String(offset));
+): string => path.join(threadParts, agent, String(offset));
 
 /** Read a staged part; `undefined` when it is missing or unreadable. */
 const readPart = (file: string): StagedPart | undefined => {
@@ -71,15 +86,15 @@ export const removeParts = (dir: string): void => {
 };
 
 /**
- * Drop every incomplete set under `<thread dir>/.parts` whose newest part
- * is older than {@link STALE_PARTS_MS}.
+ * Drop every incomplete set of a thread whose newest part is older than
+ * {@link STALE_PARTS_MS}.
  *
- * @param threadDir - The thread's folder.
+ * @param threadParts - The thread's parts folder ({@link threadPartsDir}).
  * @param now - The current time (ms).
  * @returns One log line per set dropped.
  */
-export const dropStaleParts = (threadDir: string, now: number): string[] => {
-  const root = path.join(threadDir, '.parts');
+export const dropStaleParts = (threadParts: string, now: number): string[] => {
+  const root = threadParts;
   const dropped: string[] = [];
   const list = (dir: string): string[] =>
     fs.existsSync(dir)

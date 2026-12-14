@@ -9,10 +9,12 @@
  * filesystem fails, so the server retries. Prints one JSON result line.
  */
 
+import path from 'node:path';
+
 import { argValue, type ParsedArgs } from '@karmaniverous/jeeves';
 
 import { isAbsolutePath } from '../config/absolute-path.js';
-import { loadConfig } from '../config/index.js';
+import { derivePaths, loadConfig } from '../config/index.js';
 import { readStdinJson } from '../lib/entity-store.js';
 import { defineRunnable } from '../runnables/define-runnable.js';
 import { isTranscript, readEvent } from './lib/events.js';
@@ -29,6 +31,8 @@ export const claudeDrainFlags = {
 export interface ClaudeDrainDeps {
   /** `claude.root`, if configured. */
   configuredRoot: () => string | undefined;
+  /** Where long lines' parts are staged: `<stateDir>/claude/parts`. */
+  partsRoot: () => string;
   /** The event (default: stdin). */
   readBody: () => Promise<unknown>;
   /** The current time (ms). */
@@ -64,7 +68,7 @@ export async function claudeDrain(
   }
   const { event } = read;
   const filed = isTranscript(event)
-    ? fileTranscript(event, root, deps.now())
+    ? fileTranscript(event, root, deps.partsRoot(), deps.now())
     : fileRecord(event, root);
   for (const note of filed.notes) deps.warn(note);
   const { notes: _notes, ...result } = filed;
@@ -74,6 +78,8 @@ export async function claudeDrain(
 /** The live dependencies. */
 export const claudeDrainDeps = (): ClaudeDrainDeps => ({
   configuredRoot: () => loadConfig().claude?.root,
+  partsRoot: () =>
+    path.join(derivePaths(loadConfig()).stateDir, 'claude', 'parts'),
   readBody: readStdinJson,
   now: Date.now,
   log: (line) => {

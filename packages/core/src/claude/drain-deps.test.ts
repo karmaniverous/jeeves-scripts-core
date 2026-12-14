@@ -4,6 +4,8 @@
  * and notes on stderr.
  */
 
+import path from 'node:path';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { configCheck } from '../config/check.js';
@@ -18,6 +20,13 @@ describe('claudeDrainDeps', () => {
     expect(claudeDrainDeps().configuredRoot()).toBe('/base/claude');
     write({});
     expect(claudeDrainDeps().configuredRoot()).toBeUndefined();
+  });
+
+  it('stages parts under the state directory', () => {
+    write({ paths: { stateDir: '/base/state' } });
+    expect(claudeDrainDeps().partsRoot()).toBe(
+      path.join('/base/state', 'claude', 'parts'),
+    );
   });
 
   it('fails config check on a relative claude.root', () => {

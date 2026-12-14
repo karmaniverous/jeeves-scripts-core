@@ -15,8 +15,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { claudeDrain } from './drain.js';
 import { lineHash } from './lib/names.js';
+import { threadPartsDir } from './lib/parts.js';
 
 let root: string;
+let partsRoot: string;
 let out: string[];
 let err: string[];
 const { INSIDER, SESSION_ID } = values;
@@ -27,6 +29,7 @@ const run = (lines: string[], over: object = {}) =>
     { root },
     {
       configuredRoot: () => undefined,
+      partsRoot: () => partsRoot,
       readBody: () =>
         Promise.resolve({ ...stdinEvent.valid.transcript, lines, ...over }),
       now: () => Date.parse('2026-12-14T06:00:00Z'),
@@ -52,11 +55,13 @@ const rec = (o: object) =>
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-lines-'));
+  partsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-lparts-'));
   out = [];
   err = [];
 });
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(partsRoot, { recursive: true, force: true });
 });
 
 describe('claudeDrain lines', () => {
@@ -111,7 +116,11 @@ describe('claudeDrain lines', () => {
   });
 
   it('drops a stale incomplete line on a later run under the thread', async () => {
-    const stale = path.join(thread(), '.parts', 'main', '0');
+    const stale = path.join(
+      threadPartsDir(partsRoot, root, INSIDER, SESSION_ID),
+      'main',
+      '0',
+    );
     fs.mkdirSync(stale, { recursive: true });
     fs.writeFileSync(
       path.join(stale, '0'),
@@ -132,6 +141,7 @@ describe('claudeDrain lines', () => {
       { root },
       {
         configuredRoot: () => undefined,
+        partsRoot: () => partsRoot,
         readBody: () =>
           Promise.resolve({
             ...stdinEvent.valid.recordByGrant,

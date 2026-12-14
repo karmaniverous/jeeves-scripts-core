@@ -9,12 +9,14 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { lineHash } from './names.js';
 import {
   dropStaleParts,
   partsDir,
   removeParts,
   stagePart,
   STALE_PARTS_MS,
+  threadPartsDir,
 } from './parts.js';
 
 let thread: string;
@@ -35,9 +37,19 @@ const age = (dir: string, ms: number): void => {
 };
 
 describe('parts', () => {
+  it("keys a thread's parts by root, participant and thread, each sanitised", () => {
+    const a = threadPartsDir('/state/parts', '/r/one', 'ann@x', '../t');
+    expect(a).toBe(
+      path.join('/state/parts', lineHash('/r/one'), 'ann@x', '.._t'),
+    );
+    expect(threadPartsDir('/state/parts', '/r/two', 'ann@x', '../t')).not.toBe(
+      a,
+    );
+  });
+
   it('assembles a line from parts staged out of order', () => {
     const dir = partsDir(thread, 'main', 4096);
-    expect(dir).toBe(path.join(thread, '.parts', 'main', '4096'));
+    expect(dir).toBe(path.join(thread, 'main', '4096'));
     expect(stagePart(dir, 2, 3, 'c')).toBeUndefined();
     expect(stagePart(dir, 0, 3, 'a')).toBeUndefined();
     expect(stagePart(dir, 1, 3, 'b')).toBe('abc');

@@ -6,7 +6,7 @@
  * parts first), or a record. Masks before writing, names each file from the
  * record itself (with Decision 94's fallbacks) and writes atomically, so a
  * retried or parallel run writes the same bytes to the same path. I/O: the
- * filesystem under `root`.
+ * filesystem under `root` and, for a long line's parts, under `partsRoot`.
  */
 
 import path from 'node:path';
@@ -26,7 +26,13 @@ import {
   receivedStamp,
   segment,
 } from './names.js';
-import { dropStaleParts, partsDir, removeParts, stagePart } from './parts.js';
+import {
+  dropStaleParts,
+  partsDir,
+  removeParts,
+  stagePart,
+  threadPartsDir,
+} from './parts.js';
 import { writeAtomic } from './write.js';
 
 /** The log record types filed (Decision 35); the rest are dropped. */
@@ -98,22 +104,30 @@ const placeLine = (
  *
  * @param ev - The accepted chunk.
  * @param root - The Claude root.
+ * @param partsRoot - Where long lines' parts are staged (outside `root`).
  * @param now - The current time (ms), for stale parts.
  * @returns What was filed.
  */
 export const fileTranscript = (
   ev: TranscriptStdin,
   root: string,
+  partsRoot: string,
   now: number,
 ): Filed => {
   const metadata = transcriptMetadata(ev);
   const dir = threadDir(root, metadata.participant, ev.sessionId);
+  const parts = threadPartsDir(
+    partsRoot,
+    root,
+    metadata.participant,
+    ev.sessionId,
+  );
   const out: Filed = { filed: 0, dropped: 0, masked: {}, notes: [] };
   let lines = ev.lines;
   let staged: string | undefined;
   if (ev.part) {
     const agent = ev.agentId ? segment(ev.agentId) : 'main';
-    staged = partsDir(dir, agent, ev.offset);
+    staged = partsDir(parts, agent, ev.offset);
     const line = stagePart(
       staged,
       ev.part.index,
@@ -122,7 +136,7 @@ export const fileTranscript = (
     );
     if (line === undefined) {
       out.staged = `${agent}/${String(ev.offset)}/${String(ev.part.index)}`;
-      out.notes.push(...dropStaleParts(dir, now));
+      out.notes.push(...dropStaleParts(parts, now));
       return out;
     }
     lines = [line];
@@ -145,7 +159,7 @@ export const fileTranscript = (
       );
   }
   if (staged) removeParts(staged);
-  out.notes.push(...dropStaleParts(dir, now));
+  out.notes.push(...dropStaleParts(parts, now));
   return out;
 };
 

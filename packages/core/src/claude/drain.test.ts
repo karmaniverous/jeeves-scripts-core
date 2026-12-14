@@ -16,13 +16,16 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { claudeDrain, type ClaudeDrainDeps } from './drain.js';
+import { threadPartsDir } from './lib/parts.js';
 
 let root: string;
+let partsRoot: string;
 let out: string[];
 let err: string[];
 
 const deps = (body: unknown, over: Partial<ClaudeDrainDeps> = {}) => ({
   configuredRoot: () => root,
+  partsRoot: () => partsRoot,
   readBody: () => Promise.resolve(body),
   now: () => Date.parse('2026-12-14T06:00:00Z'),
   log: (line: string) => out.push(line),
@@ -48,11 +51,13 @@ const MAIN = `${INSIDER}/${SESSION_ID}/20261214T052959001Z-3c4d5e6f.json`;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-root-'));
+  partsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-parts-'));
   out = [];
   err = [];
 });
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(partsRoot, { recursive: true, force: true });
 });
 
 describe('claudeDrain', () => {
@@ -139,12 +144,17 @@ describe('claudeDrain', () => {
     ).rejects.toThrow('--root must be an absolute path: rel/dir');
   });
 
-  it("stages a subagent's part under its agent id", async () => {
+  it("stages a subagent's part under its agent id, outside the Claude root", async () => {
     await run({ ...stdinEvent.valid.part, agentId: AGENT_ID });
     expect(result()).toMatchObject({ staged: `${AGENT_ID}/4096/0` });
-    expect(files()).toEqual([
-      `${INSIDER}/${SESSION_ID}/.parts/${AGENT_ID}/4096/0`,
-    ]);
+    expect(files()).toEqual([]);
+    const staged = path.join(
+      threadPartsDir(partsRoot, root, INSIDER, SESSION_ID),
+      AGENT_ID,
+      '4096',
+      '0',
+    );
+    expect(fs.existsSync(staged)).toBe(true);
   });
 
   it('assembles a long line from parts out of order and removes them', async () => {
