@@ -37,6 +37,7 @@ describe('rate-card', () => {
   afterEach(() => {
     resetRateCard();
     vi.mocked(readJson).mockReset();
+    vi.restoreAllMocks();
   });
 
   describe('loadRateCard', () => {
@@ -172,7 +173,6 @@ describe('rate-card', () => {
         cacheWrite: 0,
       });
       expect(warn).not.toHaveBeenCalled();
-      warn.mockRestore();
     });
 
     it('returns zero costs for unknown model', () => {
