@@ -52,6 +52,8 @@ export type MirrorFolderFlags = ParsedArgs<typeof mirrorFolderFlags>;
 /** Per-call gog timeouts (spec §2.3.3). */
 const LIST_TIMEOUT_MS = 60_000;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
+/** One change-feed read follows every page, so it gets ten minutes. */
+const FEED_TIMEOUT_MS = 600_000;
 
 /** What {@link mirrorFolder} reads and calls. */
 export interface MirrorFolderDeps {
@@ -76,6 +78,7 @@ export const mirrorFolderDeps = (): MirrorFolderDeps => ({
     createDriveClient(account, gogWithRetry, {
       listTimeoutMs: LIST_TIMEOUT_MS,
       downloadTimeoutMs: DOWNLOAD_TIMEOUT_MS,
+      feedTimeoutMs: FEED_TIMEOUT_MS,
     }),
   runner: () => getRunnerClient(),
   onSigterm: (handler) => {

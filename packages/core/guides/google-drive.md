@@ -300,7 +300,7 @@ How it differs from `google-drive-sync`:
 | Guard | deletions over **both** a fraction and a count | deletions over **either** threshold |
 | Instances | one runnable, many accounts in one block | one job per mirror |
 
-Every `gog` call goes through `buildGogArgs` (`--readonly --no-input --account <a>`) and the shared retry policy ([lib](./lib.md#gogts)), with timeouts of 60 s for listings, change pages and lookups and 120 s for downloads.
+Every `gog` call goes through `buildGogArgs` (`--readonly --no-input --account <a>`) and the shared retry policy ([lib](./lib.md#gogts)), with timeouts of 60 s for listings and lookups, 120 s for downloads, and 10 minutes for a change-feed read, which follows every page of the feed in one call.
 
 ### Onboarding
 

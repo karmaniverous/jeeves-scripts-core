@@ -35,6 +35,11 @@ export interface DriveClientOptions {
   listTimeoutMs?: number;
   /** Kill one download or export after this many ms. */
   downloadTimeoutMs?: number;
+  /**
+   * Kill one change-feed read after this many ms (default: the listing
+   * timeout). One read follows every page (`--all`), so it gets longer.
+   */
+  feedTimeoutMs?: number;
 }
 
 /** Fields requested for every listed file (keeps list calls cheap). */
@@ -222,17 +227,24 @@ export function createDriveClient(
       ).startPageToken,
     listChanges: (token, driveId) => {
       const feed = ChangeListSchema.parse(
-        json([
-          'drive',
-          'changes',
-          'list',
-          '--token',
-          token,
-          '--max',
-          PAGE_SIZE,
-          '--all',
-          ...drive(driveId),
-        ]),
+        JSON.parse(
+          call(
+            [
+              'drive',
+              'changes',
+              'list',
+              '--token',
+              token,
+              '--max',
+              PAGE_SIZE,
+              '--all',
+              ...drive(driveId),
+              '--json',
+            ],
+            account,
+            options.feedTimeoutMs ?? options.listTimeoutMs,
+          ),
+        ),
       );
       const next = feed.newStartPageToken ?? feed.nextPageToken;
       if (!next)
