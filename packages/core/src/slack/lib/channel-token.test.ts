@@ -4,7 +4,7 @@
  * reads it.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SlackApiError } from '../../lib/slack-client.js';
 import type { ChannelInfo } from './channel-info.js';
@@ -24,6 +24,11 @@ const channel = (over: Partial<ChannelInfo> = {}): ChannelInfo => ({
 describe('readWithTokenFallback', () => {
   const tokens = { default: 'xoxb-d', work: 'xoxb-work', other: 'xoxb-o' };
   const gone = new SlackApiError('conversations.history', 'not_in_channel');
+  const revoked = () =>
+    new SlackApiError('conversations.history', 'invalid_auth');
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
 
   it('returns the tagged token’s read without trying another', async () => {
     const read = vi.fn((t: string) => Promise.resolve(t));
@@ -77,6 +82,10 @@ describe('readWithTokenFallback', () => {
   it.each<[string, () => Error]>([
     ['a store failure', () => new CursorStoreError('store down')],
     ['a non-Slack error', () => new Error('Nothing archived for C1')],
+    [
+      'a transient Slack error',
+      () => new SlackApiError('conversations.history', 'ratelimited'),
+    ],
   ])(
     'stops at %s from a fallback token, re-throwing it with the tag restored',
     async (_name, make) => {
@@ -99,28 +108,25 @@ describe('readWithTokenFallback', () => {
     const read = vi.fn((t: string) =>
       t === 'xoxb-o'
         ? Promise.resolve('ok')
-        : Promise.reject(
-            t === 'xoxb-work'
-              ? gone
-              : new SlackApiError('conversations.history', 'invalid_auth'),
-          ),
+        : Promise.reject(t === 'xoxb-work' ? gone : revoked()),
     );
     await expect(
       readWithTokenFallback('C1', info, tokens, {}, read),
     ).resolves.toBe('ok');
     expect(info._account).toBe('other');
+    expect(console.warn).toHaveBeenCalledWith(
+      'FALLBACK C1 (general): default failed with invalid_auth after work failed with not_in_channel',
+    );
   });
 
-  it('re-throws the first fallback transient error when no token reads, so the channel is not counted', async () => {
+  it('re-throws the tagged error past token-level errors, so a channel no working token reads is counted', async () => {
     const info = channel({ _account: 'work', teamId: 'Twork' });
-    const limited = new SlackApiError('conversations.history', 'ratelimited');
-    const fatal = new SlackApiError('conversations.history', 'fatal_error');
     const read = vi.fn((t: string) =>
-      Promise.reject(t === 'xoxb-d' ? limited : t === 'xoxb-o' ? fatal : gone),
+      Promise.reject(t === 'xoxb-work' ? gone : revoked()),
     );
     await expect(
       readWithTokenFallback('C1', info, tokens, {}, read),
-    ).rejects.toBe(limited);
+    ).rejects.toBe(gone);
     expect(read).toHaveBeenCalledTimes(3);
     expect(info).toMatchObject({ _account: 'work', teamId: 'Twork' });
   });

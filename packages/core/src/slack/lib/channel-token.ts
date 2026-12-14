@@ -78,19 +78,40 @@ export async function resolveChannelToken(
 }
 
 /**
+ * Slack error codes that are about the token itself, whatever the method:
+ * that token reads nothing, so a fallback moves past it.
+ */
+export const TOKEN_ERROR_CODES = [
+  'invalid_auth',
+  'not_authed',
+  'account_inactive',
+  'token_revoked',
+  'token_expired',
+  'missing_scope',
+  'not_allowed_token_type',
+] as const;
+
+const TOKEN_ERRORS: ReadonlySet<string> = new Set(TOKEN_ERROR_CODES);
+
+/** Whether `err` is a Slack error about the token rather than the channel. */
+const isTokenError = (err: unknown): err is SlackApiError =>
+  err instanceof SlackApiError && TOKEN_ERRORS.has(err.code);
+
+/**
  * Runs `read` with the channel's resolved token; on a permanent error, tries
  * every other configured token in turn, with the channel tagged to that
  * account and its `teamId` cleared (so the workspace is looked up with the
  * token that reads it). The first to succeed keeps the new tag and its
- * result is returned; a failed attempt puts the old tag and `teamId` back.
- * A fallback attempt failing with anything but a Slack error re-throws it
- * at once. When no token reads it, the first transient Slack error from a
- * fallback token is re-thrown (so the channel isn't counted toward
- * `unreachable`), else the first (tagged-account) error.
+ * result is returned; a failed attempt puts the old tag and `teamId` back
+ * and logs `FALLBACK`.
  *
- * A permanent `conversations.history` error surfaces on the first page,
- * before anything is written or a read position advanced, so a retry can't
- * duplicate or skip a message.
+ * Only an access error moves on to the next token: a permanent one (the
+ * channel) or a token-level one ({@link TOKEN_ERROR_CODES}). Both come on a
+ * token's first call, before anything is written or a read position
+ * advanced, so a retry can't duplicate or skip a message. Any other error
+ * (transient, a store failure, backfill's own) ends the read with it, so a
+ * channel isn't counted toward `unreachable` on a transient error. When no
+ * token reads it, the first (tagged-account) error is re-thrown.
  */
 export async function readWithTokenFallback<T>(
   channelId: string,
@@ -98,8 +119,6 @@ export async function readWithTokenFallback<T>(
   tokensByAccount: Record<string, string>,
   teams: Record<string, string>,
   read: (token: string) => Promise<T>,
-  isPermanent: (err: unknown) => boolean = (err) =>
-    permanentHistoryErrorCode(err) !== undefined,
 ): Promise<T> {
   const token = await resolveChannelToken(
     channelId,
@@ -110,16 +129,15 @@ export async function readWithTokenFallback<T>(
   try {
     return await read(token);
   } catch (first) {
-    if (!isPermanent(first)) throw first;
+    const code = permanentHistoryErrorCode(first);
+    if (code === undefined) throw first;
     const old = { account: channelInfo._account, teamId: channelInfo.teamId };
-    let transient: unknown;
     for (const [account, other] of Object.entries(tokensByAccount)) {
       if (account === old.account) continue;
       channelInfo._account = account;
       delete channelInfo.teamId;
       try {
         const result = await read(other);
-        const code = permanentHistoryErrorCode(first) ?? 'error';
         console.log(
           `RETAG ${channelId} (${channelInfo.name}): ${String(old.account)} -> ${account} (fallback after ${code})`,
         );
@@ -128,15 +146,15 @@ export async function readWithTokenFallback<T>(
         channelInfo._account = old.account;
         if (old.teamId === undefined) delete channelInfo.teamId;
         else channelInfo.teamId = old.teamId;
-        // Anything but a Slack error (a store failure, backfill's own error)
-        // is this read's answer. A Slack error may be about the token, not
-        // the channel, so the next token is still tried.
-        if (!(err instanceof SlackApiError)) throw err;
-        if (!isPermanent(err)) transient ??= err;
+        const access =
+          permanentHistoryErrorCode(err) ??
+          (isTokenError(err) ? err.code : undefined);
+        console.warn(
+          `FALLBACK ${channelId} (${channelInfo.name}): ${account} failed with ${access ?? String(err)} after ${String(old.account)} failed with ${code}`,
+        );
+        if (access === undefined) throw err;
       }
     }
-    // Permanent on every token counts against the channel; a transient
-    // error on any token does not.
-    throw transient ?? first;
+    throw first;
   }
 }
