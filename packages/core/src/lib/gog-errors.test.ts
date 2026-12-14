@@ -116,6 +116,11 @@ describe('isTransientGogError', () => {
     ],
     ['timed out', failed('request timed out'), true],
     ['a bare timeout', failed('timeout'), true],
+    [
+      'TLS handshake timeout (a step-4 timeout)',
+      failed('net/http: TLS handshake timeout'),
+      true,
+    ],
     ['a spawn timeout (ETIMEDOUT)', spawnError('ETIMEDOUT'), true],
     [
       '408 is not a client error',
@@ -152,7 +157,6 @@ describe('isTransientGogError', () => {
     ['EAI_AGAIN', failed('getaddrinfo EAI_AGAIN oauth2.googleapis.com'), true],
     ['ENOTFOUND', failed('getaddrinfo ENOTFOUND oauth2.googleapis.com'), true],
     ['ETIMEDOUT in the output', failed('connect ETIMEDOUT 1.2.3.4:443'), true],
-    ['TLS handshake timeout', failed('net/http: TLS handshake timeout'), true],
     // 7. Anything else, and arguments never count.
     ['an unknown error', failed('something odd'), false],
     [
