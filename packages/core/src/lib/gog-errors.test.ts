@@ -76,12 +76,36 @@ describe('isTransientGogError', () => {
     ],
     ['quotaExceeded', failed('quotaExceeded'), false],
     ['Error 404', failed('googleapi: Error 404: File not found: 1AbC'), false],
-    ['400 Bad Request', failed('400 Bad Request'), false],
-    ['403 Forbidden', failed('403 Forbidden'), false],
-    ['404 Not Found', failed('404 Not Found'), false],
-    ['409 Conflict', failed('409 Conflict'), false],
-    ['410 Gone', failed('410 Gone'), false],
-    ['412 Precondition Failed', failed('412 Precondition Failed'), false],
+    [
+      '400 Bad Request (before a timeout)',
+      failed('400 Bad Request: request timed out'),
+      false,
+    ],
+    [
+      '403 Forbidden (before a timeout)',
+      failed('403 Forbidden: request timed out'),
+      false,
+    ],
+    [
+      '404 Not Found (before a timeout)',
+      failed('404 Not Found: request timed out'),
+      false,
+    ],
+    [
+      '409 Conflict (before a timeout)',
+      failed('409 Conflict: request timed out'),
+      false,
+    ],
+    [
+      '410 Gone (before a timeout)',
+      failed('410 Gone: request timed out'),
+      false,
+    ],
+    [
+      '412 Precondition Failed (before a timeout)',
+      failed('412 Precondition Failed: request timed out'),
+      false,
+    ],
     ['exit 5 (not found)', failed('nothing', 5), false],
     ['exit 6 (permission denied)', failed('denied', 6), false],
     // 4. Timeouts.

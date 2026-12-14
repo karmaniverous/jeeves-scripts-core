@@ -79,9 +79,9 @@ const STEPS: readonly Step[] = [
     exits: [8],
     transient: true,
   },
-  // 6. Connection errors (Node's names and Go's).
+  // 6. Connection errors (Node's names and Go's); Go's `TLS handshake timeout` is already a step-4 timeout.
   {
-    text: /econnreset|etimedout|eai_again|enotfound|socket hang up|connection reset by peer|no such host|server misbehaving|unexpected eof|tls handshake timeout/i,
+    text: /econnreset|etimedout|eai_again|enotfound|socket hang up|connection reset by peer|no such host|server misbehaving|unexpected eof/i,
     transient: true,
   },
 ];

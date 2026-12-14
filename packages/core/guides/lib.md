@@ -78,9 +78,9 @@ Google Workspace CLI wrapper with retry. Depends on `GOG_BIN`, `GOG_CONFIG_DIR`.
 | 1 | Auth and config | `invalid_grant`, `unauthorized_client`, `expired or revoked`, `gog auth add`, `OAuth client credentials missing`, `Error 401`, `401 Unauthorized`; exit 2, 4 or 10; spawn `ENOENT` | no |
 | 2 | Rate limit (also inside a 403) | `Error 429`, `429 Too Many Requests`, `too many requests`, `rate limit exceeded` / `rateLimitExceeded` / `userRateLimitExceeded`; exit 7 | yes |
 | 3 | Other client errors | `Error 4xx` and `4xx <reason>` except 408 and 429, `insufficientPermissions`, `dailyLimitExceeded`, `quotaExceeded`; exit 5 or 6 | no |
-| 4 | Timeouts | `context deadline exceeded`, `timed out`, `timeout`; spawn `ETIMEDOUT` | yes |
+| 4 | Timeouts | `context deadline exceeded`, `timed out`, `timeout` (so also Go's `TLS handshake timeout`); spawn `ETIMEDOUT` | yes |
 | 5 | Server errors | `Error 5xx`, `5xx <reason>`, `backendError`, `internalError`, `internal_failure`, `cannot fetch token: 5xx`; exit 8 | yes |
-| 6 | Connection errors | `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN`, `ENOTFOUND`, `socket hang up`, `connection reset by peer`, `no such host`, `server misbehaving`, `unexpected EOF`, `TLS handshake timeout` | yes |
+| 6 | Connection errors | `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN`, `ENOTFOUND`, `socket hang up`, `connection reset by peer`, `no such host`, `server misbehaving`, `unexpected EOF` | yes |
 | 7 | Anything else |  | no |
 
 Auth comes first, so an `invalid_grant` or a timeout that says `run 'gog auth add'` is never retried; rate limits come before other client errors, so a Drive `403 … userRateLimitExceeded` is retried while `403 … insufficientPermissions` is not. Exit codes are gog's own (`gog schema`). `compactGogError(text)` (internal) rewrites a failed gog command in an error line to `gog <subcommand> (exit <n>): <first output line>`, keeping any text before it.
