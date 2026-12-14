@@ -139,10 +139,11 @@ export function isMeetingish(
 
 /**
  * Read.ai's onboarding mail ("Quick setup before your Zoom meeting
- * tomorrow", and replies to it) comes from the same sender as its recaps but
- * holds no meeting (#30).
+ * tomorrow", and replies to or forwards of it) comes from the same sender as
+ * its recaps but holds no meeting (#30).
  */
-const READ_AI_SETUP_RE = /^(re:\s*)?quick setup before your .* meeting/i;
+const READ_AI_SETUP_RE =
+  /^((re|fwd?|fw):\s*)*quick setup before your\b.*\bmeeting/i;
 
 /**
  * Detect meeting source from email metadata and body content.

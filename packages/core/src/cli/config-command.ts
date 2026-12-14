@@ -69,6 +69,7 @@ export const buildConfigCommand = (root: string) => {
     .description(
       'Set values in the instance config (dry run unless --live): each <path> is dotted (slack.channels.C0123.homeDir; keys with dots as ["a.b"]) and followed by its <value>, JSON, else a string. Several pairs are applied together and the result is validated once, like config check; --live backs the file up first (newest 20 kept) and writes atomically.',
     )
+    .usage('<path> <value> [<path> <value>...] [options]')
     .argument('<path-value...>', 'pairs of config path and value')
     .option('--live', 'write the change (default: dry run)')
     .option('--config <file>', configOption)

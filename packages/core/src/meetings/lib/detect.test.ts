@@ -196,6 +196,17 @@ describe('detectMeetingSource by sender and subject', () => {
       'Re: Quick setup before your Zoom meeting tomorrow',
       'not-meeting',
     ],
+    [
+      'support@e.read.ai',
+      'RE: Re: Quick setup before your Google Meet meeting today',
+      'not-meeting',
+    ],
+    [
+      'support@e.read.ai',
+      'Fwd: Quick setup before your meeting tomorrow',
+      'not-meeting',
+    ],
+    ['support@e.read.ai', 'Quick setup before yourself meets', 'read-ai'],
     ['jane@example.com', 'Quick setup before your Zoom meeting', 'unknown'],
     ['team@fathom.video', 'Your week', 'not-meeting'],
     ['jane@example.com', 'Fwd: notes', 'forwarded'],

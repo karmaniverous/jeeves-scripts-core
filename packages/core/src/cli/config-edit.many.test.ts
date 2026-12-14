@@ -157,6 +157,14 @@ describe('configEditMany', () => {
     });
   });
 
+  it('counts a key removed and set back as no change, whatever its order', async () => {
+    const result = await many([
+      { path: 'instance.name', edit: { unset: true } },
+      { path: 'instance.name', edit: { set: 't' } },
+    ]);
+    expect(result.lines.at(-1)).toBe('unchanged: nothing written');
+  });
+
   it('names the pair that cannot apply and touches nothing', async () => {
     const result = await many([
       recipients('a'),
