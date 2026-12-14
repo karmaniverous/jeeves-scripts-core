@@ -236,6 +236,21 @@ describe('existsAfter', () => {
       true,
       false,
     ]);
+    // Killed in phase apply: renames and staging not yet made.
+    const before = new Set(['Folder/a', 'b']);
+    const apply = existsAfter((rel) => before.has(rel), {
+      ...RECORD,
+      dirMoves: [{ from: 'Folder', to: 'Renamed' }],
+      moves: [{ from: 'b', to: 'c', staged: '.b.B.0000000b.move' }],
+    });
+    expect(['Renamed/a', 'c', 'd'].map(apply)).toEqual([true, true, false]);
+    // In phase move a staged source is its staged copy only.
+    const moving = existsAfter((rel) => before.has(rel), {
+      ...RECORD,
+      phase: 'move',
+      moves: [{ from: 'b', to: 'c', staged: '.b.B.0000000b.move' }],
+    });
+    expect(moving('c')).toBe(false);
     const plain = (): boolean => false;
     expect(existsAfter(plain, null)).toBe(plain);
   });

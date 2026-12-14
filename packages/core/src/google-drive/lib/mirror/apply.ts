@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { DriveClient } from '../drive-client.js';
-import { exportFormat } from './items.js';
+import { exportFormat, rebase } from './items.js';
 import { resolveInside } from './paths.js';
 import type { Deletion, Download, Exists, Move } from './plan-full.js';
 import type { DirMove } from './plan-incremental.js';
@@ -71,7 +71,7 @@ export function planLocal(
     // A case-only rename goes through a temporary name: on a
     // case-insensitive disk its target already "exists".
     if (m.from !== m.to && key(m.from) === key(m.to)) {
-      const temp = stagedPath(m.from, 'dir', m.to);
+      const temp = stagedPath(m.from, m.id, m.to);
       steps.dirMoves.push({ from: m.from, to: temp }, { from: temp, to: m.to });
     } else steps.dirMoves.push({ from: m.from, to: m.to });
   }
@@ -101,16 +101,22 @@ export function planLocal(
 
 /**
  * `exists` as it will be once record `a` is finished, for a dry run that
- * plans from a killed run's record without finishing it: a recorded
- * move's target exists when its source (staged copy or `from`) does.
+ * plans from a killed run's record without finishing it. A path is also
+ * looked for where it was before the record's directory renames (a no-op
+ * once they are made); a recorded move's target exists when its source
+ * does (its staged copy, or before staging its `from`).
  */
 export function existsAfter(exists: Exists, a: Applying | null): Exists {
   if (a === null) return exists;
-  const sources = new Map(a.moves.map((m) => [key(m.to), m.staged ?? m.from]));
+  const before = (rel: string): string =>
+    a.dirMoves.reduceRight((p, m) => rebase(p, m.to, m.from), rel);
+  const at = (rel: string): boolean => exists(rel) || exists(before(rel));
+  const moves = new Map(a.moves.map((m) => [key(m.to), m]));
   return (rel) => {
-    if (exists(rel)) return true;
-    const source = sources.get(key(rel));
-    return source !== undefined && exists(source);
+    if (at(rel)) return true;
+    const m = moves.get(key(rel));
+    if (m === undefined) return false;
+    return at(m.staged ?? m.from) || (a.phase === 'apply' && at(m.from));
   };
 }
 

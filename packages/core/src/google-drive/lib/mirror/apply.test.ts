@@ -57,7 +57,7 @@ describe('applyLocal', () => {
     const counts = applyLocal(
       { root, live: true, log: (l) => lines.push(l) },
       {
-        dirMoves: [{ from: 'a', to: 'e' }],
+        dirMoves: [{ id: 'E', from: 'a', to: 'e' }],
         deletes: [{ id: 'Y', path: 'c/y.txt' }],
         moves: [{ id: 'Z', from: 'd/z.txt', to: 'e/z.txt' }],
       },
@@ -137,13 +137,13 @@ describe('applyLocal', () => {
     write(root, 'Docs/x.txt');
     const t = { root, live: true, log: () => undefined };
     const c = {
-      dirMoves: [{ from: 'Docs', to: 'docs' }],
+      dirMoves: [{ id: 'D', from: 'Docs', to: 'docs' }],
       deletes: [],
       moves: [],
     };
     expect(planLocal(t, c, {}).steps.dirMoves).toEqual([
-      { from: 'Docs', to: '.Docs.dir.46b42b42.move' },
-      { from: '.Docs.dir.46b42b42.move', to: 'docs' },
+      { from: 'Docs', to: '.Docs.D.46b42b42.move' },
+      { from: '.Docs.D.46b42b42.move', to: 'docs' },
     ]);
     applyLocal(t, c, {});
     expect(tree(root)).toEqual(['docs/x.txt']);
@@ -174,7 +174,7 @@ describe('applyLocal', () => {
     write(root, 'e/y.txt');
     applyLocal(
       { root, live: true, log: () => undefined },
-      { dirMoves: [{ from: 'a', to: 'e' }], deletes: [], moves: [] },
+      { dirMoves: [{ id: 'E', from: 'a', to: 'e' }], deletes: [], moves: [] },
       {},
     );
     expect(tree(root)).toEqual(['a/x.txt', 'e/y.txt']);
@@ -204,7 +204,7 @@ describe('applyLocal', () => {
     const counts = applyLocal(
       { root, live: false, log: (l) => lines.push(l) },
       {
-        dirMoves: [{ from: '../out', to: 'in' }],
+        dirMoves: [{ id: 'O', from: '../out', to: 'in' }],
         deletes: [
           { id: 'X', path: 'x.txt' },
           { id: 'E', path: '../../etc/passwd' },

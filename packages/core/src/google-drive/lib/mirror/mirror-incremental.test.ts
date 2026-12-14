@@ -136,6 +136,19 @@ describe('runMirror: incremental', () => {
     expect(tree(m.root)).toEqual(['Alpha/g.txt', 'one.txt']);
   });
 
+  it("walks in full when the left folder's parent is renamed before the rename onto its path", async () => {
+    const m = await mirrored();
+    m.drive.folder('G', 'Gamma', 'ROOT').file('G1', 'g.txt', 'G');
+    await m.again();
+    m.drive
+      .update('B', { trashed: true })
+      .update('A', { name: 'Q' })
+      .update('G', { name: 'Beta', parent: 'A' });
+    const { lines } = await m.again();
+    expect(lines).toContain('MODE full (collision)');
+    expect(tree(m.root)).toEqual(['Q/Beta/g.txt', 'Q/two.txt', 'one.txt']);
+  });
+
   it('falls back to a full walk on a rejected token, a collision, or bulk deletions', async () => {
     const m = await mirrored();
     m.state.setState(

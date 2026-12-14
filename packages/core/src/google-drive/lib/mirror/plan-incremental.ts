@@ -33,8 +33,9 @@ export class RootGoneError extends Error {
   }
 }
 
-/** A local directory to rename. */
+/** A local directory to rename: folder `id`'s. */
 export interface DirMove {
+  id: string;
   from: string;
   to: string;
 }
@@ -173,12 +174,14 @@ export function planIncremental(
       if (from === to) return;
       if (vacated.some((v) => isAtOrUnder(to, v)))
         throw new Collision(`${JSON.stringify(to)} is left by a folder`);
-      out.dirMoves.push({ from, to });
+      out.dirMoves.push({ id: item.id, from, to });
       for (const g of Object.values(folders)) g.path = rebase(g.path, from, to);
       for (const e of Object.values(manifest))
         e.path = rebase(e.path, from, to);
       for (let i = 0; i < held.length; i++)
         held[i] = rebase(held[i] ?? '', from, to);
+      for (let i = 0; i < vacated.length; i++)
+        vacated[i] = rebase(vacated[i] ?? '', from, to);
       for (const [id, p] of deletes) deletes.set(id, rebase(p, from, to));
       for (const p of Object.values(pending)) p.path = rebase(p.path, from, to);
       // Moves and downloads already planned (from a folder walked in) too.

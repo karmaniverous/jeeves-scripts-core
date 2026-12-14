@@ -150,7 +150,7 @@ describe('planIncremental', () => {
       tree: tree({ held: ['A/h', 'Z'] }),
     });
     expect(r).toMatchObject({
-      dirMoves: [{ from: 'A', to: 'B' }],
+      dirMoves: [{ id: 'A', from: 'A', to: 'B' }],
       tree: { held: ['B/h', 'Z'] },
     });
   });
@@ -214,7 +214,7 @@ describe('planIncremental', () => {
       ]),
     });
     expect(r).toMatchObject({
-      dirMoves: [{ from: 'A', to: 'A2' }],
+      dirMoves: [{ id: 'A', from: 'A', to: 'A2' }],
       moves: [{ id: 'F', from: 'A2/f.txt', to: 'A2/w/f.txt' }],
       downloads: [{ id: 'N', path: 'A2/w/n.txt' }],
       pending: { P: { path: 'A2/p.txt' } },
