@@ -89,6 +89,9 @@ export function planIncremental(
   const manifest: Manifest = {};
   for (const [id, e] of Object.entries(input.manifest)) manifest[id] = { ...e };
   const held = [...input.tree.held];
+  // Paths of folders that left the tree in this batch: their directories
+  // are still on disk while the renames are applied (deletions follow).
+  const vacated: string[] = [];
   const pending: Pending = {};
   for (const [id, p] of Object.entries(input.pending)) pending[id] = { ...p };
   const plan: LocalPlan = { downloads: [], moves: [], deletes: [] };
@@ -140,6 +143,7 @@ export function planIncremental(
     const f = folders[item.id];
     if (f === undefined) return;
     const under = (p: string): boolean => isAtOrUnder(p, f.path);
+    vacated.push(f.path);
     for (const [id, p] of Object.entries(pending))
       if (under(p.path)) Reflect.deleteProperty(pending, id);
     for (const [id, g] of Object.entries(folders))
@@ -167,6 +171,8 @@ export function planIncremental(
       const from = known.path;
       known.parent = parent;
       if (from === to) return;
+      if (vacated.some((v) => isAtOrUnder(to, v)))
+        throw new Collision(`${JSON.stringify(to)} is left by a folder`);
       out.dirMoves.push({ from, to });
       for (const g of Object.values(folders)) g.path = rebase(g.path, from, to);
       for (const e of Object.values(manifest))

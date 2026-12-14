@@ -132,6 +132,23 @@ describe('applyLocal', () => {
     ]);
   });
 
+  it('renames a directory whose name changes only in case through a temporary name', () => {
+    const root = tempRoot();
+    write(root, 'Docs/x.txt');
+    const t = { root, live: true, log: () => undefined };
+    const c = {
+      dirMoves: [{ from: 'Docs', to: 'docs' }],
+      deletes: [],
+      moves: [],
+    };
+    expect(planLocal(t, c, {}).steps.dirMoves).toEqual([
+      { from: 'Docs', to: '.Docs.dir.46b42b42.move' },
+      { from: '.Docs.dir.46b42b42.move', to: 'docs' },
+    ]);
+    applyLocal(t, c, {});
+    expect(tree(root)).toEqual(['docs/x.txt']);
+  });
+
   it('swaps two files with the same bytes, keeping both', () => {
     const root = tempRoot();
     write(root, 'a.txt', 'same');

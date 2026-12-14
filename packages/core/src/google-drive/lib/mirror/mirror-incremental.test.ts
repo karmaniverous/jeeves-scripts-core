@@ -126,6 +126,16 @@ describe('runMirror: incremental', () => {
     expect(tree(m.root)).toContain('Alpha/four.txt');
   });
 
+  it('walks in full when a folder is renamed onto the path of one that left', async () => {
+    const m = await mirrored();
+    m.drive.folder('G', 'Gamma', 'ROOT').file('G1', 'g.txt', 'G');
+    await m.again();
+    m.drive.update('A', { trashed: true }).update('G', { name: 'Alpha' });
+    const { lines } = await m.again();
+    expect(lines).toContain('MODE full (collision)');
+    expect(tree(m.root)).toEqual(['Alpha/g.txt', 'one.txt']);
+  });
+
   it('falls back to a full walk on a rejected token, a collision, or bulk deletions', async () => {
     const m = await mirrored();
     m.state.setState(

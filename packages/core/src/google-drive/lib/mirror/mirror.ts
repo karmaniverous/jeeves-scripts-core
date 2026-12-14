@@ -3,11 +3,13 @@
  *
  * One run of a Drive folder mirror: choose the mode, plan (a full walk
  * against the manifest, or the change feed through the parent-id cache),
- * apply the local changes (first finishing any a killed run recorded),
- * save the state, then download within the budget and save again. A full walk asks for the start token before it
- * lists, reads the root (a root that is not a readable folder fails the
- * run before anything changes), and decides the mass-deletion guard.
- * Every failure before the apply step throws, so nothing is written.
+ * apply the local changes, save the state, then download within the
+ * budget and save again. A run first finishes the local changes a killed
+ * run recorded, if any; past that, every failure before the apply step
+ * throws, so nothing more is written. A full walk asks for the start token
+ * before it lists, reads the root (a root that is not a readable folder
+ * fails the run before anything changes), and decides the mass-deletion
+ * guard.
  */
 
 import fs from 'node:fs';
@@ -16,7 +18,7 @@ import { getErrorMessage } from '@karmaniverous/jeeves';
 
 import { compactGogError } from '../../../lib/gog-errors.js';
 import type { DriveClient } from '../drive-client.js';
-import { finishLocal, planLocal } from './apply.js';
+import { existsAfter, finishLocal, planLocal } from './apply.js';
 import type { MirrorSettings } from './config.js';
 import { mergePending, runDownloads } from './downloads.js';
 import { isFolder } from './items.js';
@@ -209,18 +211,23 @@ export async function runMirror(r: MirrorRun): Promise<MirrorSummary> {
   log(s.label);
   log(`Source: Drive folder ${s.rootFolderId} as ${s.account}`);
   log(`Target: ${r.root}`);
-  const exists: Exists = (rel) => {
+  const onDisk: Exists = (rel) => {
     const abs = resolveInside(r.root, rel);
     return abs !== undefined && fs.existsSync(abs);
   };
-  const p = planRun(r, recover(r, r.store.load()), exists);
+  const loaded = r.store.load();
+  // A dry run plans from a killed run's record without finishing it.
+  const exists = existsAfter(onDisk, r.live ? null : loaded.applying);
+  const p = planRun(r, recover(r, loaded), exists);
   const { manifest, tree, changes } = p;
   const { steps, counts: local } = planLocal(
     { root: r.root, live: r.live, log },
     p,
     manifest,
   );
-  if (r.live) {
+  const any =
+    steps.dirMoves.length + steps.deletes.length + steps.moves.length > 0;
+  if (r.live && any) {
     const applying = {
       phase: 'apply' as const,
       ...steps,

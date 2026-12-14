@@ -18,7 +18,7 @@ import path from 'node:path';
 import type { DriveClient } from '../drive-client.js';
 import { exportFormat } from './items.js';
 import { resolveInside } from './paths.js';
-import type { Deletion, Download, Move } from './plan-full.js';
+import type { Deletion, Download, Exists, Move } from './plan-full.js';
 import type { DirMove } from './plan-incremental.js';
 import { key, stagedPath } from './staged-moves.js';
 import type { Applying, Manifest } from './state.js';
@@ -68,7 +68,12 @@ export function planLocal(
   for (const m of changes.dirMoves) {
     if (!inside(m.from, 'move') || !inside(m.to, 'move')) continue;
     t.log(`${would}MOVE ${m.from}/ -> ${m.to}/`);
-    steps.dirMoves.push({ from: m.from, to: m.to });
+    // A case-only rename goes through a temporary name: on a
+    // case-insensitive disk its target already "exists".
+    if (m.from !== m.to && key(m.from) === key(m.to)) {
+      const temp = stagedPath(m.from, 'dir', m.to);
+      steps.dirMoves.push({ from: m.from, to: temp }, { from: temp, to: m.to });
+    } else steps.dirMoves.push({ from: m.from, to: m.to });
   }
   for (const d of changes.deletes) {
     if (!inside(d.path, 'delete')) continue;
@@ -92,6 +97,21 @@ export function planLocal(
     counts.moved++;
   }
   return { steps, counts };
+}
+
+/**
+ * `exists` as it will be once record `a` is finished, for a dry run that
+ * plans from a killed run's record without finishing it: a recorded
+ * move's target exists when its source (staged copy or `from`) does.
+ */
+export function existsAfter(exists: Exists, a: Applying | null): Exists {
+  if (a === null) return exists;
+  const sources = new Map(a.moves.map((m) => [key(m.to), m.staged ?? m.from]));
+  return (rel) => {
+    if (exists(rel)) return true;
+    const source = sources.get(key(rel));
+    return source !== undefined && exists(source);
+  };
 }
 
 /** Move `from` to `to` when `from` is there (a killed run may have moved it). */

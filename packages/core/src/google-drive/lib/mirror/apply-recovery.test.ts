@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { finishLocal } from './apply.js';
+import { existsAfter, finishLocal } from './apply.js';
 import {
   FakeDrive,
   FakeState,
@@ -165,6 +165,27 @@ describe('a run killed after its moves, before its save', () => {
   });
 });
 
+describe('a run with no local changes', () => {
+  it('records nothing', async () => {
+    const drive = new FakeDrive().file('X', 'a.txt', 'ROOT');
+    const state = new FakeState();
+    const root = tempRoot();
+    await runOnce(drive, state, root);
+    expect(state.json('mirror:job:applying')).toBeNull();
+    const writes: string[] = [];
+    const setState = state.setState.bind(state);
+    state.setState = (ns, key, value) => {
+      writes.push(key);
+      setState(ns, key, value);
+    };
+    await runOnce(drive, state, root);
+    expect(writes.filter((k) => k.endsWith(':applying'))).toEqual([
+      'mirror:job:applying',
+    ]);
+    expect(state.json('mirror:job:applying')).toBeNull();
+  });
+});
+
 describe('a run killed after staging, before its moves', () => {
   it('is finished by the next run', async () => {
     const { drive, state, root } = await killedSwap('move');
@@ -181,10 +202,41 @@ describe('a run killed after staging, before its moves', () => {
     const { drive, state, root } = await killedSwap('move');
     const saved = new Map(state.data);
     const files = tree(root);
-    const { lines } = await runOnce(drive, state, root, { live: false });
+    const { lines, summary } = await runOnce(drive, state, root, {
+      live: false,
+      full: true,
+    });
     expect(lines).toContain('WOULD RECOVER the local changes of a killed run');
     expect(lines.filter((l) => l.includes('MOVE'))).toEqual([]);
+    // Planned as if finished: the staged copies are not downloads.
+    expect(summary).toMatchObject({ new: 0, updated: 0 });
     expect(state.data).toEqual(saved);
     expect(tree(root)).toEqual(files);
+  });
+});
+
+describe('existsAfter', () => {
+  it("sees a recorded move's target when its source is there", () => {
+    const on = new Set(['.a.A.0000000a.move', 'p']);
+    const exists = existsAfter((rel) => on.has(rel), {
+      phase: 'move',
+      dirMoves: [],
+      deletes: [],
+      moves: [
+        { from: 'a', to: 'B', staged: '.a.A.0000000a.move' },
+        { from: 'p', to: 'q', staged: null },
+        { from: 'x', to: 'y', staged: null },
+      ],
+      state: { manifest: {}, tree: RECORD.state.tree, changes: EMPTY_CHANGES },
+    });
+    expect(['b', 'q', 'y', 'p', 'z'].map(exists)).toEqual([
+      true,
+      true,
+      false,
+      true,
+      false,
+    ]);
+    const plain = (): boolean => false;
+    expect(existsAfter(plain, null)).toBe(plain);
   });
 });
