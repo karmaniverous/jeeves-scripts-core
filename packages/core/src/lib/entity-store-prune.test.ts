@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pruneUnmatched } from './entity-store.js';
 
@@ -31,6 +31,7 @@ beforeEach(() => {
   fs.mkdirSync(dir);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   fs.rmSync(domainDir, { recursive: true, force: true });
 });
 
@@ -68,5 +69,16 @@ describe('pruneUnmatched', () => {
         now,
       ),
     ).toEqual({ deleted: 0 });
+  });
+
+  it('skips a file another drain run deleted after the listing', () => {
+    file('kept', 0);
+    const list = fs.readdirSync(dir, { withFileTypes: true });
+    const ghost = { ...list[0]!, name: 'ghost', isFile: () => true };
+    vi.spyOn(fs, 'readdirSync').mockReturnValueOnce([...list, ghost] as never);
+    expect(
+      pruneUnmatched(domainDir, { retentionDays: 14, maxCount: 1 }, now),
+    ).toEqual({ deleted: 0 });
+    expect(left()).toEqual(['kept']);
   });
 });

@@ -207,7 +207,8 @@ export interface UnmatchedRetention {
  * Prune the `_unmatched/` subdirectory of `domainDir` (the directory
  * {@link writeUnmatched} writes to): delete every file older than
  * `retentionDays`, then the oldest beyond `maxCount`. One directory read;
- * a missing directory deletes nothing.
+ * a missing directory deletes nothing, and a file another drain run
+ * deleted after the listing is skipped.
  */
 export function pruneUnmatched(
   domainDir: string,
@@ -220,9 +221,11 @@ export function pruneUnmatched(
   const files = fs
     .readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isFile())
-    .map((e) => {
+    .flatMap((e) => {
       const file = path.join(dir, e.name);
-      return { file, mtime: fs.statSync(file).mtimeMs };
+      // Gone since the listing: a concurrent drain run pruned it.
+      const st = fs.statSync(file, { throwIfNoEntry: false });
+      return st ? [{ file, mtime: st.mtimeMs }] : [];
     })
     .sort((a, b) => b.mtime - a.mtime);
   const doomed = files.filter((f, i) => f.mtime < cutoff || i >= opts.maxCount);
