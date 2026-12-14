@@ -71,6 +71,20 @@ describe('runMirror: full walk', () => {
     );
   });
 
+  it('sweeps staged move sources a killed run left, on a full walk only', async () => {
+    const drive = sample();
+    const state = new FakeState();
+    const root = tempRoot();
+    await runOnce(drive, state, root);
+    fs.writeFileSync(path.join(root, '.x.txt.F9.move'), 'x');
+    expect((await runOnce(drive, state, root)).lines).not.toContain(
+      'SWEPT .x.txt.F9.move',
+    );
+    const { lines } = await runOnce(drive, state, root, { full: true });
+    expect(lines).toContain('SWEPT .x.txt.F9.move');
+    expect(fs.existsSync(path.join(root, '.x.txt.F9.move'))).toBe(false);
+  });
+
   it('batches the walk by level: one listing per level, not per folder', async () => {
     const drive = sample().folder('C', 'Gamma', 'ROOT');
     await runOnce(drive, new FakeState(), tempRoot());

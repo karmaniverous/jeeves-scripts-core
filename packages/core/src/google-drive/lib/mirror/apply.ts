@@ -60,28 +60,46 @@ function rename(from: string, to: string): void {
   fs.renameSync(from, to);
 }
 
+/** A staged move source's name: `.<base>.<itemId>.move` beside it. */
+const STAGED = /^\..+\.[\w-]+\.move$/;
+const stagedPath = (from: string, id: string): string =>
+  path.join(path.dirname(from), `.${path.basename(from)}.${id}.move`);
+
 /**
- * Move every source that another move targets to a temp name beside it
- * first, so a swap or a chain of renames never overwrites a file before
- * it has moved. Returns the staged path of each such source.
+ * Move every source that another move targets to its staged name first,
+ * so a swap or a chain of renames never overwrites a file before it has
+ * moved. A source already staged (by a killed run) stays as it is: the
+ * file at its old path is then another item's, already moved there.
  */
 function stageSources(
-  moves: readonly { from: string; to: string }[],
-): Map<string, string> {
+  moves: readonly { id: string; from: string; to: string }[],
+): void {
   const key = (p: string): string => p.toLowerCase();
   const targets = new Set(moves.map((m) => key(m.to)));
-  const staged = new Map<string, string>();
   for (const m of moves) {
     if (m.from === m.to || !targets.has(key(m.from))) continue;
-    if (!fs.existsSync(m.from)) continue;
-    const temp = path.join(
-      path.dirname(m.from),
-      `.${path.basename(m.from)}.${randomUUID()}.move`,
-    );
-    fs.renameSync(m.from, temp);
-    staged.set(m.from, temp);
+    const staged = stagedPath(m.from, m.id);
+    if (fs.existsSync(staged) || !fs.existsSync(m.from)) continue;
+    fs.renameSync(m.from, staged);
   }
-  return staged;
+}
+
+/**
+ * Remove staged move sources (`.<base>.<itemId>.move`) a killed run left
+ * under `root` that no move took back. Run after a full walk's moves.
+ */
+export function sweepStaged(root: string, log: (line: string) => void): void {
+  const walk = (dir: string): void => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, e.name);
+      if (e.isDirectory()) walk(abs);
+      else if (STAGED.test(e.name)) {
+        fs.rmSync(abs, { force: true });
+        log(`SWEPT ${path.relative(root, abs).split(path.sep).join('/')}`);
+      }
+    }
+  };
+  if (fs.existsSync(root)) walk(root);
 }
 
 /**
@@ -128,13 +146,12 @@ export function applyLocal(
     if (from !== undefined && to !== undefined)
       moves.push({ ...m, abs: { from, to } });
   }
-  const staged = t.live
-    ? stageSources(moves.map((m) => m.abs))
-    : new Map<string, string>();
+  if (t.live) stageSources(moves.map((m) => ({ id: m.id, ...m.abs })));
   for (const m of moves) {
     const { from, to } = m.abs;
     t.log(`${would}MOVE ${m.from} -> ${m.to}`);
-    if (t.live) rename(staged.get(from) ?? from, to);
+    const staged = stagedPath(from, m.id);
+    if (t.live) rename(fs.existsSync(staged) ? staged : from, to);
     const entry = manifest[m.id];
     if (entry !== undefined) manifest[m.id] = { ...entry, path: m.to };
     emptied.push(path.dirname(from));

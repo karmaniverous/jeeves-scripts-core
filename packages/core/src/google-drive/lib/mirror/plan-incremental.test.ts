@@ -217,12 +217,27 @@ describe('planIncremental', () => {
     });
   });
 
+  it('drops the moves and downloads planned into a folder that then leaves, deleting the moved file', () => {
+    const r = plan([folder('W', 'w', 'A'), folder('A', 'Alpha', 'ELSEWHERE')], {
+      manifest: { F: entry('k.txt') },
+      walk: walkWith([
+        ['F', 'f.txt'],
+        ['N', 'n.txt'],
+      ]),
+    });
+    expect(r).toMatchObject({
+      downloads: [],
+      moves: [],
+      deletes: [{ id: 'F', path: 'k.txt' }],
+    });
+  });
+
   it.each<[string, ChangedItem[], Partial<IncrementalInput>, string]>([
     [
       'a held path',
       [file('N', 'HELD.txt', 'A')],
       { tree: tree({ held: ['A/held.txt'] }) },
-      '"A/HELD.txt" is taken by ',
+      '"A/HELD.txt" is taken by a held path',
     ],
     [
       'a pending download',

@@ -16,7 +16,7 @@ import { getErrorMessage } from '@karmaniverous/jeeves';
 
 import { compactGogError } from '../../../lib/gog-errors.js';
 import type { DriveClient } from '../drive-client.js';
-import { applyLocal } from './apply.js';
+import { applyLocal, sweepStaged } from './apply.js';
 import type { MirrorSettings } from './config.js';
 import { mergePending, runDownloads } from './downloads.js';
 import { isFolder } from './items.js';
@@ -198,6 +198,7 @@ export async function runMirror(r: MirrorRun): Promise<MirrorSummary> {
   const p = planRun(r, r.store.load(), exists);
   const { manifest, tree, changes } = p;
   const local = applyLocal({ root: r.root, live: r.live, log }, p, manifest);
+  if (r.live && p.mode === 'full') sweepStaged(r.root, log);
   r.store.save({ manifest, tree, changes });
   const dl = await runDownloads(
     {

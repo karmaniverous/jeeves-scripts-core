@@ -118,7 +118,9 @@ export function planIncremental(
   const assertFree = (p: string, id: string): void => {
     const owner = claimed.get(p.toLowerCase());
     if (owner !== undefined && owner !== id)
-      throw new Collision(`${JSON.stringify(p)} is taken by ${owner}`);
+      throw new Collision(
+        `${JSON.stringify(p)} is taken by ${owner === '' ? 'a held path' : owner}`,
+      );
   };
   /** The item's path under `parent`; throws Collision when unusable. */
   const pathFor = (item: Present, parent: string): string => {
@@ -137,12 +139,24 @@ export function planIncremental(
   const folderOut = (item: ChangedItem): void => {
     const f = folders[item.id];
     if (f === undefined) return;
+    const under = (p: string): boolean => isAtOrUnder(p, f.path);
     for (const [id, p] of Object.entries(pending))
-      if (isAtOrUnder(p.path, f.path)) Reflect.deleteProperty(pending, id);
+      if (under(p.path)) Reflect.deleteProperty(pending, id);
     for (const [id, g] of Object.entries(folders))
-      if (isAtOrUnder(g.path, f.path)) Reflect.deleteProperty(folders, id);
+      if (under(g.path)) Reflect.deleteProperty(folders, id);
+    // Files planned into it (by a walk earlier in this batch) leave too.
+    const left = new Set<string>();
+    plan.downloads = plan.downloads.filter((d) => {
+      if (under(d.path)) left.add(d.id);
+      return !under(d.path);
+    });
+    plan.moves = plan.moves.filter((m) => {
+      if (under(m.to)) left.add(m.id);
+      return !under(m.to);
+    });
     for (const [id, e] of Object.entries(manifest))
-      if (isAtOrUnder(e.path, f.path)) remove(id, e.path);
+      if (under(e.path) || left.has(id)) remove(id, e.path);
+    reindex();
   };
   const folderIn = (item: Present, parent: string): void => {
     const to = pathFor(item, parent);

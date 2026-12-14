@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { applyLocal, downloadOne } from './apply.js';
+import { applyLocal, downloadOne, sweepStaged } from './apply.js';
 import { tempRoot, tree } from './fake-mirror.test-helper.js';
 
 const write = (root: string, rel: string, text = rel): void => {
@@ -79,6 +79,29 @@ describe('applyLocal', () => {
       read('q.txt'),
       read('r.txt'),
     ]).toEqual(['B', 'A', 'P', 'Q']);
+  });
+
+  it('finishes a swap a killed run left half done, from the staged copy', () => {
+    const root = tempRoot();
+    // Killed after staging B and moving A onto b.txt.
+    write(root, 'b.txt', 'A');
+    write(root, '.b.txt.B.move', 'B');
+    const manifest = { A: entry('a.txt'), B: entry('b.txt') };
+    applyLocal(
+      { root, live: true, log: () => undefined },
+      {
+        dirMoves: [],
+        deletes: [],
+        moves: [
+          { id: 'A', from: 'a.txt', to: 'b.txt' },
+          { id: 'B', from: 'b.txt', to: 'a.txt' },
+        ],
+      },
+      manifest,
+    );
+    expect(tree(root)).toEqual(['a.txt', 'b.txt']);
+    expect(fs.readFileSync(path.join(root, 'a.txt'), 'utf8')).toBe('B');
+    expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('A');
   });
 
   it('adopts a move already made and drops the entry of a missing file', () => {
@@ -177,5 +200,20 @@ describe('downloadOne', () => {
         mime: 'x',
       });
     }).toThrow(/outside the mirror root/);
+  });
+});
+
+describe('sweepStaged', () => {
+  it('removes staged move sources left anywhere under the root, and nothing else', () => {
+    const root = tempRoot();
+    write(root, 'd/.x.txt.ID_1-a.move');
+    write(root, 'd/x.txt');
+    write(root, '.notes.move');
+    const lines: string[] = [];
+    sweepStaged(root, (l) => lines.push(l));
+    expect(tree(root)).toEqual(['.notes.move', 'd/x.txt']);
+    expect(lines).toEqual(['SWEPT d/.x.txt.ID_1-a.move']);
+    sweepStaged(path.join(root, 'missing'), (l) => lines.push(l));
+    expect(lines).toHaveLength(1);
   });
 });
