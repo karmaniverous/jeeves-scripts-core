@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   jiraDrain,
@@ -49,6 +49,7 @@ beforeEach(() => {
   lines = [];
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   fs.rmSync(dir, { recursive: true, force: true });
   fs.rmSync(state, { recursive: true, force: true });
 });
@@ -164,10 +165,38 @@ describe('jiraDrain', () => {
     expect(fs.readdirSync(unmatched)).toHaveLength(2);
   });
 
-  it('drops a noise event without writing it', async () => {
+  it('drops a noise event without writing it, noting it on stderr only', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const out = vi.spyOn(console, 'log');
     await jiraDrain(deps({ webhookEvent: 'issue_property_set' }));
     expect(result()).toEqual({ event: 'issue_property_set', action: 'noise' });
     expect(fs.existsSync(path.join(state, 'webhooks'))).toBe(false);
+    expect(err).toHaveBeenCalledWith(
+      '[webhook] dropped noise event: issue_property_set',
+    );
+    expect(out).not.toHaveBeenCalled();
+  });
+
+  it('still routes an event that has a route even when it is listed as noise', async () => {
+    const d = deps({ webhookEvent: 'jira:issue_created', issue: { key: 'A-1' } });
+    d.unmatched.noiseEvents = ['jira:issue_created'];
+    await jiraDrain(d);
+    expect(result()).toMatchObject({ action: 'upsert', key: 'A-1' });
+    expect(stored('issue', 'A-1')).toBeDefined();
+  });
+
+  it('logs a failed prune on stderr and still reports the delivery', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const real = fs.existsSync;
+    vi.spyOn(fs, 'existsSync').mockImplementation((p) => {
+      if (String(p).endsWith('_unmatched')) throw new Error('EACCES');
+      return real(p);
+    });
+    await jiraDrain(deps({ webhookEvent: 'issue_property_set' }));
+    expect(result()).toEqual({ event: 'issue_property_set', action: 'noise' });
+    expect(err).toHaveBeenCalledWith(
+      '[webhook] pruning unmatched payloads failed: Error: EACCES',
+    );
   });
 
   it.each([

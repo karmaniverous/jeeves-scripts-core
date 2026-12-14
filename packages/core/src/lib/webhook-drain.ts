@@ -74,7 +74,8 @@ const isMissing = (id: unknown): boolean =>
 
 /**
  * Persist one payload: through `route` when the event has one; else drop it
- * when `noise` is set (logged at debug level), or write it as an
+ * when `noise` is set (a diagnostic line on stderr, so stdout keeps its
+ * one result line), or write it as an
  * `_unmatched/<label>` file under `unmatchedDir`.
  *
  * @throws When the routed entity has no key (`route.missing`).
@@ -87,7 +88,7 @@ export function applyDrainRoute(
 ): DrainOutcome {
   if (!route) {
     if (target.noise) {
-      console.debug(`[webhook] dropped noise event: ${unmatchedLabel}`);
+      console.error(`[webhook] dropped noise event: ${unmatchedLabel}`);
       return { kind: 'noise' };
     }
     writeUnmatched(target.unmatchedDir, unmatchedLabel, body);
@@ -128,7 +129,8 @@ export const objectField =
  * Drain one payload as a source's drain does: {@link applyDrainRoute} with
  * the source's unmatched settings (`noise` when the source's noise list
  * holds `noiseKey`, the payload field each source names its events by),
- * then prune the unmatched payloads once.
+ * then prune the unmatched payloads once. A failed prune is logged on stderr
+ * and never fails the delivery.
  */
 export function drainPayload(
   route: DrainRoute | undefined,
@@ -143,6 +145,11 @@ export function drainPayload(
     unmatchedDir: unmatched.dir,
     noise: unmatched.noiseEvents.includes(noiseKey),
   });
-  pruneUnmatched(unmatched.dir, unmatched, new Date(target.now));
+  try {
+    pruneUnmatched(unmatched.dir, unmatched, new Date(target.now));
+  } catch (err) {
+    // Retention is housekeeping: the payload is already persisted.
+    console.error(`[webhook] pruning unmatched payloads failed: ${String(err)}`);
+  }
   return outcome;
 }
