@@ -125,7 +125,7 @@ describe('planIncremental', () => {
       {
         manifest: { F: entry('A/f.txt'), H: entry('A/held/h.txt') },
         pending: { F: pend('A/f.txt'), U: pend('A/s/u.txt'), K: pend('k.txt') },
-        tree: tree({ held: ['A/held'] }),
+        tree: tree({ held: ['A/held', 'Ab/held'] }),
       },
     );
     expect(r).toMatchObject({
@@ -135,7 +135,7 @@ describe('planIncremental', () => {
       ],
       pending: { K: pend('k.txt') },
     });
-    expect('fallback' in r || r.tree.held).toEqual([]);
+    expect('fallback' in r || r.tree.held).toEqual(['Ab/held']);
     expect('fallback' in r || Object.keys(r.pending)).toEqual(['K']);
     expect('fallback' in r || Object.keys(r.tree.folders)).toEqual(['R']);
   });

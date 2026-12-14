@@ -203,9 +203,9 @@ export async function runMirror(r: MirrorRun): Promise<MirrorSummary> {
       ...Object.values(manifest).map((e) => e.path),
       ...Object.values(changes.pending).map((e) => e.path),
     ];
-    const ownedPaths = new Set(paths);
+    const ownedPaths = new Set(paths.map((x) => x.toLowerCase()));
     const owned = (rel: string): boolean =>
-      ownedPaths.has(rel) || isHeld(rel, tree.held);
+      ownedPaths.has(rel.toLowerCase()) || isHeld(rel, tree.held);
     sweepStaged(r.root, owned, log);
   }
   r.store.save({ manifest, tree, changes });

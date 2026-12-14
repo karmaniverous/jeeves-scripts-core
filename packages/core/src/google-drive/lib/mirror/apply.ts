@@ -81,11 +81,11 @@ const stagedPath = (from: string, id: string, modifiedTime: string): string => {
  * moved. A source already staged (by a killed run) stays as it is: the
  * file at its old path is then another item's, already moved there.
  */
+const key = (p: string): string => p.toLowerCase();
 function stageSources(
   moves: readonly { from: string; to: string; staged: string }[],
+  targets: ReadonlySet<string>,
 ): void {
-  const key = (p: string): string => p.toLowerCase();
-  const targets = new Set(moves.map((m) => key(m.to)));
   for (const m of moves) {
     if (m.from === m.to || !targets.has(key(m.from))) continue;
     if (fs.existsSync(m.staged) || !fs.existsSync(m.from)) continue;
@@ -168,11 +168,23 @@ export function applyLocal(
         abs: { from, to, staged: stagedPath(from, m.id, mtime) },
       });
   }
-  if (t.live) stageSources(moves.map((m) => m.abs));
+  const targets = new Set(moves.map((m) => key(m.abs.to)));
+  if (t.live)
+    stageSources(
+      moves.map((m) => m.abs),
+      targets,
+    );
   for (const m of moves) {
     const { from, to, staged } = m.abs;
     t.log(`${would}MOVE ${m.from} -> ${m.to}`);
-    if (t.live) rename(fs.existsSync(staged) ? staged : from, to);
+    if (t.live) {
+      // The staged copy is ours only when another item took `from` (or it is gone).
+      const ours =
+        fs.existsSync(staged) &&
+        (targets.has(key(from)) || !fs.existsSync(from));
+      if (!ours) fs.rmSync(staged, { force: true });
+      rename(ours ? staged : from, to);
+    }
     const entry = manifest[m.id];
     if (entry !== undefined) manifest[m.id] = { ...entry, path: m.to };
     emptied.push(path.dirname(from));

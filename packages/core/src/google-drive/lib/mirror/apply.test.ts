@@ -104,6 +104,23 @@ describe('applyLocal', () => {
     expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('A');
   });
 
+  it('moves the file itself, and drops a leftover staged copy, when no other move took its path', () => {
+    const root = tempRoot();
+    write(root, 'x/f.txt', 'current');
+    write(root, 'x/.f.txt.A.e3b98a4d.move', 'leftover');
+    applyLocal(
+      { root, live: true, log: () => undefined },
+      {
+        dirMoves: [],
+        deletes: [],
+        moves: [{ id: 'A', from: 'x/f.txt', to: 'z/f.txt' }],
+      },
+      { A: entry('x/f.txt') },
+    );
+    expect(tree(root)).toEqual(['z/f.txt']);
+    expect(fs.readFileSync(path.join(root, 'z/f.txt'), 'utf8')).toBe('current');
+  });
+
   it('never takes back a staged copy of an older version', () => {
     const root = tempRoot();
     write(root, 'a.txt', 'A-v2');
@@ -118,6 +135,7 @@ describe('applyLocal', () => {
       { A: { ...entry('a.txt'), modifiedTime: 't2' } },
     );
     expect(fs.readFileSync(path.join(root, 'c.txt'), 'utf8')).toBe('A-v2');
+    // Left for the full-walk sweep.
     expect(tree(root)).toEqual(['.a.txt.A.e3b98a4d.move', 'c.txt']);
   });
 

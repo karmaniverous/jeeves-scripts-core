@@ -93,7 +93,8 @@ describe('runMirror: full walk', () => {
       .file('S1', name, 'ROOT')
       .file('S2', name, 'A')
       .file('S3', name.toUpperCase(), 'A')
-      .file('S4', `.p.${name}`, 'ROOT');
+      .file('S4', `.p.${name}`, 'ROOT')
+      .file('S5', '.q.v.0123abcd.move', 'A');
     drive.failing.add('S4');
     const state = new FakeState();
     const root = tempRoot();
@@ -107,6 +108,10 @@ describe('runMirror: full walk', () => {
     expect(tree(root)).toEqual(
       expect.arrayContaining([name, `.p.${name}`, `Alpha/${name}`]),
     );
+    // A folder whose case differs on disk (a case-insensitive rename).
+    fs.renameSync(path.join(root, 'Alpha'), path.join(root, 'alpha'));
+    const { lines } = await runOnce(drive, state, root, { full: true });
+    expect(lines.filter((l) => l.startsWith('SWEPT'))).toEqual([]);
   });
 
   it('batches the walk by level: one listing per level, not per folder', async () => {
