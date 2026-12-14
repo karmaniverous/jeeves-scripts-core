@@ -44,6 +44,7 @@ hbs.registerHelper(
   'json',
   (v: unknown) => new hbs.SafeString(JSON.stringify(v, null, 2)),
 );
+/** A `set` value, compiled as the watcher does (`noEscape`). */
 const render = (template: string, context: object): string =>
   hbs.compile(template, { noEscape: true })(context);
 
@@ -128,8 +129,52 @@ describe('guides/claude.md', () => {
     );
   });
 
+  /** The rule's template, compiled as the watcher does (HTML-escaping). */
   const show = (json: { metadata: object; message: object }) =>
-    render(rule.template, { ...json, json, ...fields(json) });
+    hbs.compile(rule.template)({ ...json, json, ...fields(json) });
+
+  it('renders free text as written, not HTML-escaped', () => {
+    const code = `if (a < b && c => 'x') "y"`;
+    const reply = show(
+      envelope({
+        type: 'assistant',
+        message: {
+          content: [
+            { type: 'thinking', thinking: code },
+            { type: 'text', text: code },
+            { type: 'tool_use', name: '<n>', input: { q: code } },
+          ],
+        },
+      }),
+    );
+    expect(reply).toContain(
+      `_Reasoning:_ ${code}\n${code}\n_Tool call:_ \`<n>\``,
+    );
+    expect(reply).toContain(`"q": ${JSON.stringify(code)}`);
+    for (const json of [
+      {
+        ...user(code, { timestamp: code }),
+        metadata: { ...filedEnvelope.valid.byKey.metadata, participant: code },
+      },
+      user([{ type: 'tool_result', content: code }]),
+      user([{ type: 'tool_result', content: [{ type: 'text', text: code }] }]),
+      envelope({ unparsed: code }),
+      {
+        ...filedEnvelope.valid.record,
+        metadata: { ...filedEnvelope.valid.record.metadata, participant: code },
+        message: {
+          ...filedEnvelope.valid.record.message,
+          title: code,
+          project: code,
+          decided: [code],
+          rejected: [code],
+          checked: [code],
+          body: code,
+        },
+      },
+    ])
+      expect(show(json)).not.toMatch(/&(?:lt|gt|amp|quot|#x27|#x3D|#x60);/);
+  });
 
   it('renders a human message, a reply with a tool call, and a tool result', () => {
     expect(show(filedEnvelope.valid.byKey)).toContain(
