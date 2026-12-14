@@ -103,6 +103,26 @@ describe('maskSecrets', () => {
       'curl -H "Authorization: [REDACTED:authorization]"',
     ],
     ['authorization=Token abc', 'authorization=Token [REDACTED:authorization]'],
+    [
+      'curl -H "authorization: abc123secret" x',
+      'curl -H "authorization: [REDACTED:authorization]" x',
+    ],
+    [
+      "curl -H 'authorization: abc123secret' x",
+      "curl -H 'authorization: [REDACTED:authorization]' x",
+    ],
+    [
+      'GET /\nauthorization: abc123secret\n',
+      'GET /\nauthorization: [REDACTED:authorization]\n',
+    ],
+    [
+      'sent Authorization: abc123secret',
+      'sent Authorization: [REDACTED:authorization]',
+    ],
+    [
+      'GET /\r\nAuthorization: abc123secret',
+      'GET /\r\nAuthorization: [REDACTED:authorization]',
+    ],
   ])(
     'masks an authorization value in a header or after a scheme: %s',
     (secret, masked) => {
@@ -123,10 +143,36 @@ describe('maskSecrets', () => {
     );
   });
 
-  it('masks a whole quoted .env value, spaces and all', () => {
-    expect(content(maskSecrets(line('API_KEY="abc def" next')).text)).toBe(
-      'API_KEY=[REDACTED:env] next',
-    );
+  it.each([
+    ['API_KEY="abc def" next', 'API_KEY=[REDACTED:env] next'],
+    ["API_KEY='abc def' next", 'API_KEY=[REDACTED:env] next'],
+    ['API_KEY="abc\\"def ghi" next', 'API_KEY=[REDACTED:env] next'],
+    ['API_KEY="abc def', 'API_KEY=[REDACTED:env]'],
+    ["API_KEY='abc def", 'API_KEY=[REDACTED:env]'],
+  ])('masks a whole quoted .env value: %s', (secret, masked) => {
+    expect(content(maskSecrets(line(secret)).text)).toBe(masked);
+  });
+
+  it('leaves a name that only looks like a secret name alone', () => {
+    expect(maskSecrets(line('KEYBOARD=us MONKEY_BARS=1'))).toEqual({
+      text: line('KEYBOARD=us MONKEY_BARS=1'),
+      counts: {},
+    });
+  });
+
+  it.each([
+    [
+      'many base64 types and no data',
+      `{"t":"x",${'"type":"base64",'.repeat(40_000)}"z":"1"}`,
+    ],
+    [
+      'a long secret-like name with no =',
+      `{"t":" ${'KEY_'.repeat(250_000)}x"}`,
+    ],
+  ])('masks a crafted 1 MB line in linear time: %s', (_name, raw) => {
+    const start = performance.now();
+    maskSecrets(raw);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   it("masks a data string that is not an attachment's base64", () => {

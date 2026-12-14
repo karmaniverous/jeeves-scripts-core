@@ -25,12 +25,44 @@ interface Rule {
   /**
    * The masked text for a match (default: the whole match is replaced), or
    * `undefined` to keep the match as it is.
+   *
+   * @param match - The match.
+   * @param groups - Its capture groups (`''` when a group didn't take part).
+   * @param before - The text before the match.
    */
-  replace?: (match: string, ...groups: string[]) => string | undefined;
+  replace?: (
+    match: string,
+    groups: string[],
+    before: string,
+  ) => string | undefined;
 }
 
-/** An upper-case variable name with a secret word as one of its `_` parts. */
-const SECRET_NAME = String.raw`(?:[A-Z0-9]+_)*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIALS?|PRIVATE)(?:_[A-Z0-9]+)*`;
+/** The `_` parts that make an upper-case variable name a secret's. */
+const SECRET_WORDS = new Set([
+  'KEY',
+  'TOKEN',
+  'SECRET',
+  'PASSWORD',
+  'PASSWD',
+  'PWD',
+  'CREDENTIAL',
+  'CREDENTIALS',
+  'PRIVATE',
+]);
+
+/**
+ * Whether an upper-case name has a secret word as one of its `_` parts. A
+ * split, not a regex, so a long crafted name costs linear time.
+ */
+const isSecretName = (name: string): boolean =>
+  name.split('_').some((part) => SECRET_WORDS.has(part));
+
+/**
+ * What can come right before a bare `authorization:` header: a quote, the
+ * start of the text or a `\n`, `\r` or `\t` escape. Not a space, so
+ * `interface H { authorization: string }` is left alone.
+ */
+const HEADER_LEAD = /(?:^|["']|\\[nrt])$/;
 
 /** The rules, most specific first. */
 const RULES: readonly Rule[] = [
@@ -46,18 +78,22 @@ const RULES: readonly Rule[] = [
       String.raw`\b([a-z][a-z0-9+.-]*://)[^\s"\\:/@]+:[^\s"\\/@]+@`,
       'gi',
     ),
-    replace: (_m, scheme) => `${scheme}${redacted('url-credentials')}@`,
+    replace: (_m, [scheme = '']) => `${scheme}${redacted('url-credentials')}@`,
   },
   {
     kind: 'authorization',
     re: new RegExp(
-      String.raw`(\bauthorization\b(?:\\?")?\s*[:=]\s*(?:\\?")?\s*)((?:bearer|basic|token)\s+)?${V}+`,
+      String.raw`((?:(?<=\\[nrt])|\b)authorization\b(?:\\?")?\s*[:=]\s*(?:\\?")?\s*)((?:bearer|basic|token)\s+)?[^\s"'\\]+`,
       'gi',
     ),
-    // A bare value only in a header (`Authorization:`) or a quoted field, so
-    // code such as `const authorization = ...` is left alone.
-    replace: (_m, head = '', scheme = '') =>
-      scheme || head.includes('"') || /^Authorization\s*:/.test(head)
+    // A bare value only in a quoted field or a header (`Authorization:`, or
+    // any case after a quote or a line break), so code such as
+    // `const authorization = ...` is left alone.
+    replace: (_m, [head = '', scheme = ''], before) =>
+      scheme ||
+      head.includes('"') ||
+      head.startsWith('Authorization') ||
+      (/^authorization\s*:/i.test(head) && HEADER_LEAD.test(before))
         ? `${head}${scheme}${redacted('authorization')}`
         : undefined,
   },
@@ -86,19 +122,24 @@ const RULES: readonly Rule[] = [
   {
     kind: 'env',
     re: new RegExp(
-      String.raw`((?:^|\s|\\n|\\t|;|")(?:export\s+)?${SECRET_NAME}=)(?:\\"(?:[^"\\]|\\[^"])*\\"|${V}+)`,
+      // The value: double-quoted (escaped in the JSON string, `\"` inside it
+      // kept) or single-quoted, each to its closing quote or the end of the
+      // string; else a bare run.
+      String.raw`((?:^|\s|\\n|\\t|;|")(?:export\s+)?([A-Z0-9_]+)=)(?:\\"(?:\\\\\\"|[^"\\]|\\[^"])*(?:\\"|(?=")|$)|'[^'"\\]*(?:'|(?=["\\])|$)|${V}+)`,
       'g',
     ),
-    replace: (_m, head) => `${head}${redacted('env')}`,
+    replace: (_m, [head = '', name = '']) =>
+      isSecretName(name) ? `${head}${redacted('env')}` : undefined,
   },
 ];
 
 /**
  * An attachment's base64 payload (a `data` string after `"type":"base64"` and
- * any other plain string fields of the same source), left whole.
+ * up to 8 other plain string fields of the same source, bounded so a crafted
+ * line can't make it backtrack), left whole.
  */
 const BASE64_DATA =
-  /"type"\s*:\s*"base64"(?:\s*,\s*"\w+"\s*:\s*"[^"\\]*")*\s*,\s*"data"\s*:\s*"[A-Za-z0-9+/=]*"/g;
+  /"type"\s*:\s*"base64"(?:\s*,\s*"\w+"\s*:\s*"[^"\\]*"){0,8}\s*,\s*"data"\s*:\s*"[A-Za-z0-9+/=]*"/g;
 
 /** What {@link maskSecrets} returns. */
 export interface Masked {
@@ -112,10 +153,15 @@ export interface Masked {
 const maskSpan = (span: string, counts: Record<string, number>): string =>
   RULES.reduce(
     (text, { kind, re, replace }) =>
-      text.replace(re, (...args: unknown[]) => {
-        const [match, ...rest] = args as string[];
-        const masked = replace ? replace(match!, ...rest) : redacted(kind);
-        if (masked === undefined) return match!;
+      text.replace(re, (match: string, ...rest: unknown[]) => {
+        const offset = rest.at(-2) as number;
+        const groups = rest
+          .slice(0, -2)
+          .map((g) => (g as string | undefined) ?? '');
+        const masked = replace
+          ? replace(match, groups, text.slice(0, offset))
+          : redacted(kind);
+        if (masked === undefined) return match;
         counts[kind] = (counts[kind] ?? 0) + 1;
         return masked;
       }),
