@@ -44,6 +44,7 @@ const config: Options = {
   intentionallyNotExported: [
     'src/lib/constants.ts:derive',
     'src/lib/server-link.ts:serverConfigSchema',
+    'src/runnables/manifest.ts:manifestEntrySchema',
   ],
   hostedBaseUrl: 'https://docs.karmanivero.us/jeeves-scripts-core',
   navigationLinks: {

@@ -78,6 +78,8 @@ describe('package entry point', () => {
       'setupGhConfig',
       'getTokenMetrics',
       'convertDocxToMd',
+      // An instance's own tests check registration in-process (#93).
+      'instanceConfigCheck',
       'convertPdfToMd',
       'renderPdfPages',
       'retryAsync',

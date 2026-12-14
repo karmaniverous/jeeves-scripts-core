@@ -44,7 +44,7 @@ jeeves-scripts --dir ./new-instance init        # no repo yet
 | `run <id> [args...]` | Run a runnable, or a job that runs another runnable, by id (below), checking the arguments against the flags it declares. `run <id> --help` prints its usage, flags and effective manifest and runs nothing. Exit 0 when done or skipped; 1 on a crash, an unknown id, a registration error or an undeclared option; a runnable may set another code with `process.exitCode`. |
 | `list [glob] [--json]` | Every registered runnable, and every job that runs another runnable (`<jobId> → <runnable>`), whose id matches the glob ([below](#listing-runnables)). Exit 1 on an invalid manifest, delta or registration. |
 | `config check [--config <file>]` | Validate the instance config ([config.md](./config.md#where-the-file-is)) against the schema, its silo references and the gateway Slack accounts `slack.channelMeta` and `skillReview` name, then load and register the instance plugin as `list` does (importing the module of every runnable with a manifest, to read its `configSchema` and parse its job config): its `configSchema` validates the `local` block ([runnables](./runnables.md#instance-runnables-and-overrides)), and registration checks unique ids, the naming rule and core domains, the instance manifests and the `jobs` deltas (an unknown id fails). A plugin that fails to load or register, an invalid manifest or delta, or a rejected `local` is a problem like any other. Silo references are `jobs.<id>.silo` and `integrations.x.accounts.<handle>.silo`. Prints `config check: OK (<path>, from <source>)` (`pointer <file>`, `JEEVES_SCRIPTS_CONFIG`, `--config` or `legacy repo file`), or `config check: FAILED (...)` and one line per problem with exit code 1. When the gateway Slack accounts can't be read (a host without OpenClaw, such as CI), the blocks that name one print `warning: ...` lines on stderr instead of failing; the job checks the accounts when it runs. |
-| `config set <path> <value> [--live] [--config <file>]`, `config unset <path> [--live] [--config <file>]` | Change the instance config: dry run unless `--live`; the result is validated as `config check` validates it; `--live` writes a dated backup (newest 20 kept) and replaces the file atomically. Refused on a legacy config in the repo. Exit 1 on a bad path or an invalid result. See [config.md](./config.md#editing-the-config). |
+| `config set <path> <value> [<path> <value>...] [--live] [--config <file>]`, `config unset <path> [<path>...] [--live] [--config <file>]` | Change the instance config: dry run unless `--live`; several pairs or paths are applied together and validated and written once; an odd number of `set` arguments is a usage error; the result is validated as `config check` validates it; `--live` writes a dated backup (newest 20 kept) and replaces the file atomically. Refused on a legacy config in the repo. Exit 1 on a bad path or an invalid result. See [config.md](./config.md#editing-the-config). |
 | `doctor` | Report on the instance ([below](#doctor)). Exits 0, unless the running Node is below core's floor (exit 1). |
 | `--version`, `--help` | The core version; usage (there is no `help` verb; `<verb> --help` gives a verb's usage). |
 | `init --config-dir <dir> [--name <pkg>] [--core <version>]` | Write an instance repo into the root from the template bundled in core, and its `config.json` into `--config-dir` ([below](#init)). Exit 1 on an invalid name or version; `--config-dir` is required. |
@@ -154,11 +154,24 @@ JEEVES_SCRIPTS_CONFIG=/tmp/alt.json node bin/jeeves-scripts.js run admin-refresh
 
 The CLI is also importable from `@karmaniverous/jeeves-scripts-core/cli`: `main({ root?, argv? })` runs it and resolves the exit code (the launcher calls it), and `buildProgram({ root })` returns the Commander program without parsing, for tests and wrappers. It is outside the root export (and the TypeDoc API reference, which covers the root export); `src/cli/index.ts` documents both.
 
+The registration check `config check` runs is on the root export: `instanceConfigCheck(root, configPath?, deps?)` resolves to `{ ok, configPath?, source?, errors, warnings }`. It runs core's checks, loads the instance plugin and registers its runnables, the instance manifests and every job's merged config, as `config check` does. It puts `JEEVES_SCRIPTS_CONFIG` and the config root back as they were and forgets the cached config and the plugin's `local` block, so an instance's own tests can call it in-process with a temporary config, with no launcher start-up:
+
+```ts
+import { instanceConfigCheck } from '@karmaniverous/jeeves-scripts-core';
+
+const check = await instanceConfigCheck(repoRoot, tmpConfigFile);
+expect(check.errors).toEqual([]);
+```
+
+`deps` (`InstanceConfigCheckDeps`: `loadPlugin`, and optionally `registry` and `coreManifests`) replaces the default, which is core's real plugin loader.
+
 ## Key files
 
 | File | Purpose |
 | --- | --- |
-| `src/cli/index.ts` | `main`, `buildProgram`, `resolveRoot`, the `config` command |
+| `src/cli/index.ts` | `main`, `buildProgram`, `resolveRoot` |
+| `src/cli/config-command.ts` | The `config` command: `check`, `set` and `unset` |
+| `src/cli/config-edit.ts` | `configEditMany` (and `configEdit`, one edit): apply, validate once, back up, write atomically |
 | `src/cli/list.ts` | `listRunnables`, `formatList`, `registerWithManifests`, `jobHelp` |
 | `src/cli/doctor.ts` | `doctorReport` |
 | `src/cli/node-version.ts` | `NODE_FLOOR` (kept equal to `engines.node` by a test), `nodeCheck` |

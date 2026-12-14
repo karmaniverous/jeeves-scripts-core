@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyConfigEdit,
+  applyConfigEdits,
   backupsToPrune,
   configBackupName,
   describeConfigEdit,
   formatConfigPath,
+  pairConfigArgs,
   parseConfigPath,
   parseConfigValue,
 } from './edit.js';
@@ -191,5 +193,50 @@ describe('review fixes (#62)', () => {
       'config.json.20261029T000000Z.bak',
       'config.json.20261030T120000Z.bak',
     ]);
+  });
+});
+
+describe('applyConfigEdits (#93)', () => {
+  it('applies each edit to the previous result and keeps each path', () => {
+    const applied = applyConfigEdits({ a: 1 }, [
+      { keys: ['b', 'c'], edit: { set: 2 } },
+      { keys: ['b', 'c'], edit: { set: 3 } },
+      { keys: ['a'], edit: { unset: true } },
+    ]);
+    expect(
+      applied.map(({ keys, before, after }) => [keys, before, after]),
+    ).toEqual([
+      [['b', 'c'], undefined, 2],
+      [['b', 'c'], 2, 3],
+      [['a'], 1, undefined],
+    ]);
+    expect(applied.at(-1)?.doc).toEqual({ b: { c: 3 } });
+  });
+
+  it('throws on the first edit that cannot apply', () => {
+    expect(() =>
+      applyConfigEdits({ a: 1 }, [
+        { keys: ['a'], edit: { unset: true } },
+        { keys: ['a'], edit: { unset: true } },
+      ]),
+    ).toThrow('a is not set; nothing to remove.');
+  });
+});
+
+describe('pairConfigArgs (#93)', () => {
+  it.each([
+    [[], []],
+    [['a.b', '1'], [{ path: 'a.b', value: '1' }]],
+    [
+      ['a.b', 'c.d', 'c.d', '{"x":1}'],
+      [
+        { path: 'a.b', value: 'c.d' },
+        { path: 'c.d', value: '{"x":1}' },
+      ],
+    ],
+    [['a.b', '1', 'c'], undefined],
+    [['a.b'], undefined],
+  ])('%j -> %j', (args, pairs) => {
+    expect(pairConfigArgs(args)).toEqual(pairs);
   });
 });

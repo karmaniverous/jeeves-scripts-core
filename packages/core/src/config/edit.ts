@@ -80,6 +80,24 @@ export const parseConfigValue = (text: string): unknown => {
   }
 };
 
+/**
+ * `config set` arguments as `<path> <value>` pairs, taken strictly in turn
+ * and never sniffed by content (#93); `undefined` for an odd count.
+ */
+export const pairConfigArgs = (
+  args: readonly string[],
+): { path: string; value: string }[] | undefined => {
+  const pairs: { path: string; value: string }[] = [];
+  let path: string | undefined;
+  for (const arg of args)
+    if (path === undefined) path = arg;
+    else {
+      pairs.push({ path, value: arg });
+      path = undefined;
+    }
+  return path === undefined ? pairs : undefined;
+};
+
 /** A plain JSON object (not an array or null). */
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -131,6 +149,34 @@ export const applyConfigEdit = (
     throw new Error(`${formatConfigPath(keys)} is not set; nothing to remove.`);
   Reflect.deleteProperty(node, last);
   return { doc: root, before, after: undefined };
+};
+
+/** One edit at one path, for {@link applyConfigEdits}. */
+export interface PathEdit {
+  keys: ConfigPath;
+  edit: ConfigEdit;
+}
+
+/**
+ * Apply edits in order, each to the previous one's result, so a later
+ * edit's `before` shows an earlier edit's effect. Each entry carries its
+ * path; the last entry's `doc` is the whole result (`config set` with
+ * several pairs, #93).
+ *
+ * @throws As {@link applyConfigEdit}, naming the first edit that fails.
+ */
+export const applyConfigEdits = (
+  doc: unknown,
+  edits: readonly PathEdit[],
+): (AppliedEdit & { keys: ConfigPath })[] => {
+  const applied: (AppliedEdit & { keys: ConfigPath })[] = [];
+  let current = doc;
+  for (const { keys, edit } of edits) {
+    const result = applyConfigEdit(current, keys, edit);
+    applied.push({ ...result, keys });
+    current = result.doc;
+  }
+  return applied;
 };
 
 /** The change at a path as `-` / `+` lines (JSON values). */

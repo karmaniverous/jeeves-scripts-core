@@ -12,8 +12,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { tsImport } from 'tsx/esm/api';
-
 import { getLoadedConfigPath, loadConfig } from '../config/loader.js';
 import { isPlugin, type Plugin, setLocalConfig } from '../runnables/plugin.js';
 
@@ -27,7 +25,13 @@ export interface LoadPluginDeps {
 }
 
 const defaultDeps: LoadPluginDeps = {
-  importTs: (url, parent) => tsImport(url, parent),
+  // Loaded on first use, so importing the package root doesn't load
+  // tsx and esbuild.
+  importTs: async (url, parent) => {
+    const { tsImport } = await import('tsx/esm/api');
+    const module: unknown = await tsImport(url, parent);
+    return module;
+  },
 };
 
 /**

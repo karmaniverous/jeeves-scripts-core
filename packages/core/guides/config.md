@@ -39,11 +39,22 @@ node bin/jeeves-scripts.js config set slack.channels.C0123.homeDir J:/content/pr
 node bin/jeeves-scripts.js config unset slack.channels.C0123 --live
 ```
 
+Several keys go in one command, as `<path> <value>` pairs (`config unset` takes several paths). They are applied in order to one document, which is validated and written once, with one backup (#93):
+
+```bash
+node bin/jeeves-scripts.js config set \
+  jobs.acme-brief-sales.config.recipients '["C0000000001"]' \
+  jobs.acme-brief-support.config.recipients '["C0000000002"]' \
+  --live
+```
+
+This is how to roll out keys that are only valid together. Two new jobs of one runnable, each needing its own `jobs.<jobId>.config`, fail validation one key at a time: setting the first leaves the second job unconfigured. Set both in one command and validation sees the finished document. Arguments are taken strictly in pairs, never by what they look like, so an odd count is a usage error (`config set: expects pairs of <path> <value>; got 3 arguments (odd number)`) and nothing is touched.
+
 - **Path:** dotted keys from the root (`slack.channels.C0123.homeDir`); a key that contains dots is a bracketed JSON string (`pipeline.refs["slack.myChannel"]`). `set` creates missing parent objects; `unset` requires the key to exist.
 - **Value:** parsed as JSON when it parses (`3`, `true`, `{"a":1}`), else taken as a string, so a path or name needs no quotes. A string that would parse as JSON (`"3"`, `"true"`) must reach the command with its double quotes: `'"3"'` in bash and PowerShell 7, `'\"3\"'` in Windows PowerShell 5.1, which strips inner double quotes from native-command arguments. The dry run shows the value as JSON, so check it before `--live`.
 - **Who sees the change:** each run reads the config afresh. The watcher's Slack map helpers reload it when the file changes.
 - **Validation:** the whole edited document is checked exactly as `config check` checks it (core schema with its secret guard, silo references, the gateway Slack accounts `slack.channelMeta` and `skillReview` name, the plugin's `configSchema` on `local`). Invalid: the problems are printed, the exit code is 1 and the file is untouched.
-- **Dry run by default:** prints the change as `-` / `+` lines and writes nothing. `--live` writes it.
+- **Dry run by default:** prints the change as `-` / `+` lines, one group per path, and writes nothing. `--live` writes it.
 - **Backups:** before writing, `--live` copies the file to `config.json.<UTC yyyymmddTHHMMSSZ>.bak` beside it and keeps the newest 20.
 - **Atomic:** the new content is written to a temporary file in the same directory and renamed over `config.json`, so a job never reads a half-written file.
 - A legacy config in the repo is refused: move it first.

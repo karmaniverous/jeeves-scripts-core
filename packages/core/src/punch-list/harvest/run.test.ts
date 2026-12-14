@@ -151,7 +151,7 @@ describe('runHarvest', () => {
 });
 
 describe('runHarvest without the optional settings', () => {
-  it('leaves the spec out, skips an unlinkable item by name and leaves the pinned message alone', async () => {
+  it('leaves the spec out, skips an unlinkable or unsourced item by name and leaves the pinned message alone', async () => {
     const s = setup();
     const { specPath: _spec, ...rest } = s.config;
     const config = {
@@ -169,14 +169,19 @@ describe('runHarvest without the optional settings', () => {
               title: 'Outside every root',
               sources: [join(tmpdir(), 'elsewhere', 'x.json')],
             }),
+            reportItem({ title: 'Cites nothing usable', sources: ['x.json'] }),
           ],
-          summary: 'Two needs.',
+          summary: 'Three needs.',
         }),
       ),
     );
     expect(s.calls.tasks[0]).not.toContain('Punch-list spec:');
     expect(s.calls.logs).toContain(
       'skipped "Outside every root": no linkable source',
+    );
+    // A source the report can't use is dropped in the run's own log (#96).
+    expect(s.calls.logs).toContain(
+      'skipped item "Cites nothing usable": no valid source remained',
     );
     expect(s.calls.logs).toContain('worker reported 2 item(s); 1 to add');
     expect(s.calls.logs).toContain(
