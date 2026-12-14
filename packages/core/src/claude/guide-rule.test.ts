@@ -159,6 +159,7 @@ describe('guides/claude.md', () => {
       user([{ type: 'tool_result', content: code }]),
       user([{ type: 'tool_result', content: [{ type: 'text', text: code }] }]),
       envelope({ unparsed: code }),
+      envelope({ type: 'system', content: code }),
       {
         ...filedEnvelope.valid.record,
         metadata: { ...filedEnvelope.valid.record.metadata, participant: code },
@@ -212,6 +213,19 @@ describe('guides/claude.md', () => {
       '_Tool result:_ plain',
     );
     expect(show(envelope({ unparsed: 'not json {' }))).toContain('**unknown**');
+  });
+
+  it('renders a system record from its own content', () => {
+    expect(
+      show(
+        envelope({
+          type: 'system',
+          subtype: 'compact_boundary',
+          content: 'Conversation compacted',
+          timestamp: 't',
+        }),
+      ),
+    ).toContain('**system** · ann@example.com · t\n\nConversation compacted\n');
   });
 
   it("renders a record as Claude's summary", () => {
