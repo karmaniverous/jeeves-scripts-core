@@ -185,6 +185,18 @@ describe('detectMeetingSource by sender and subject', () => {
   it.each([
     ['Apollo <support@apollo.io>', 'Meeting recap: Sync', 'apollo'],
     ['notes@e.read.ai', 'Recap', 'read-ai'],
+    ['notes@e.read.ai', 'Read Meeting Report: Quick setup review', 'read-ai'],
+    [
+      'Read AI <support@e.read.ai>',
+      'Quick setup before your Zoom meeting tomorrow',
+      'not-meeting',
+    ],
+    [
+      'support@e.read.ai',
+      'Re: Quick setup before your Zoom meeting tomorrow',
+      'not-meeting',
+    ],
+    ['jane@example.com', 'Quick setup before your Zoom meeting', 'unknown'],
     ['team@fathom.video', 'Your week', 'not-meeting'],
     ['jane@example.com', 'Fwd: notes', 'forwarded'],
     ['jane@example.com', 'Hello', 'unknown'],
