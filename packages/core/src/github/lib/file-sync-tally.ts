@@ -58,9 +58,9 @@ export const tallyFile = (
 
 /**
  * The closing summary line. On a dry run (`live` false) the counts of what
- * would be written read `would-created`/`would-updated`; `skipped`,
- * `protected` and `failed` describe the repos as they are, so they keep
- * their names.
+ * would be written read `would-created`/`would-updated`. `skipped` means
+ * the same either way; `protected` and `failed` keep their names but stay 0
+ * on a dry run, since only a write can be refused.
  */
 export const summaryLine = (
   { rulesetsCreated, rulesetsFailed, files: f }: SyncTally,
