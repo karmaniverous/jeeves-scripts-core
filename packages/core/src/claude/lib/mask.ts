@@ -59,10 +59,10 @@ const isSecretName = (name: string): boolean =>
 
 /**
  * What can come right before a bare `authorization:` header: a quote, the
- * start of the text or a `\n`, `\r` or `\t` escape. Not a space, so
+ * start of the text or a `\n` or `\r` escape. Not a space or a tab, so
  * `interface H { authorization: string }` is left alone.
  */
-const HEADER_LEAD = /(?:^|["']|\\[nrt])$/;
+const HEADER_LEAD = /(?:^|["']|\\[nr])$/;
 
 /** The rules, most specific first. */
 const RULES: readonly Rule[] = [
@@ -83,7 +83,7 @@ const RULES: readonly Rule[] = [
   {
     kind: 'authorization',
     re: new RegExp(
-      String.raw`((?:(?<=\\[nrt])|\b)authorization\b(?:\\?")?\s*[:=]\s*(?:\\?")?\s*)((?:bearer|basic|token)\s+)?[^\s"'\\]+`,
+      String.raw`((?:(?<=\\[nr])|\b)authorization\b(?:\\?")?\s*[:=]\s*(?:\\?["']\s*)?)((?:bearer|basic|token)\s+)?[^\s"'\\]+`,
       'gi',
     ),
     // A bare value only in a quoted field or a header (`Authorization:`, or
@@ -91,7 +91,7 @@ const RULES: readonly Rule[] = [
     // `const authorization = ...` is left alone.
     replace: (_m, [head = '', scheme = ''], before) =>
       scheme ||
-      head.includes('"') ||
+      /["']/.test(head) ||
       head.startsWith('Authorization') ||
       (/^authorization\s*:/i.test(head) && HEADER_LEAD.test(before))
         ? `${head}${scheme}${redacted('authorization')}`
@@ -122,10 +122,12 @@ const RULES: readonly Rule[] = [
   {
     kind: 'env',
     re: new RegExp(
-      // The value: double-quoted (escaped in the JSON string, `\"` inside it
-      // kept) or single-quoted, each to its closing quote or the end of the
-      // string; else a bare run.
-      String.raw`((?:^|\s|\\n|\\t|;|")(?:export\s+)?([A-Z0-9_]+)=)(?:\\"(?:\\\\\\"|[^"\\]|\\[^"])*(?:\\"|(?=")|$)|'[^'"\\]*(?:'|(?=["\\])|$)|${V}+)`,
+      // The value: double-quoted or single-quoted, each to its closing quote
+      // or the end of the JSON string, else a bare run. Inside a double-quoted
+      // value the JSON escapes are read as the shell would: `\\` and `\"`
+      // stay in the value. Each alternative of a loop starts differently, so
+      // a crafted line can't make it backtrack.
+      String.raw`((?:^|\s|\\n|\\t|;|")(?:export\s+)?([A-Z0-9_]+)=)(?:\\"(?:[^"\\]|\\[^"\\]|\\\\(?:\\\\|\\"|(?!\\)))*(?:\\"|(?=["\\])|$)|'(?:[^'"\\]|\\.)*(?:'|(?=["\\])|$)|${V}+)`,
       'g',
     ),
     replace: (_m, [head = '', name = '']) =>

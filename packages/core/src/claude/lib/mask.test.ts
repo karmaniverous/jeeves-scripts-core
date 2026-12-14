@@ -116,6 +116,14 @@ describe('maskSecrets', () => {
       'GET /\nauthorization: [REDACTED:authorization]\n',
     ],
     [
+      "headers: { Accept: 'application/json', Authorization: 'Bearer abc123opaque' }",
+      "headers: { Accept: 'application/json', Authorization: 'Bearer [REDACTED:authorization]' }",
+    ],
+    [
+      "{ host: 'x', authorization: 'abc123opaque' }",
+      "{ host: 'x', authorization: '[REDACTED:authorization]' }",
+    ],
+    [
       'sent Authorization: abc123secret',
       'sent Authorization: [REDACTED:authorization]',
     ],
@@ -133,6 +141,8 @@ describe('maskSecrets', () => {
   it.each([
     'const authorization = req.headers.authorization;',
     'interface H { authorization: string; }',
+    'interface H {\n\tauthorization: string;\n}',
+    '&Config{\n\tAuthorization: cfg.Token,\n}',
   ])('leaves code that names authorization alone: %s', (code) => {
     expect(maskSecrets(line(code))).toEqual({ text: line(code), counts: {} });
   });
@@ -148,6 +158,9 @@ describe('maskSecrets', () => {
     ["API_KEY='abc def' next", 'API_KEY=[REDACTED:env] next'],
     ['API_KEY="abc\\"def ghi" next', 'API_KEY=[REDACTED:env] next'],
     ['API_KEY="abc def', 'API_KEY=[REDACTED:env]'],
+    ["API_KEY='p@ss\\word' next", 'API_KEY=[REDACTED:env] next'],
+    ["API_KEY='abc\"def' next", 'API_KEY=[REDACTED:env] next'],
+    ['API_KEY="abc\\\\" next="x"', 'API_KEY=[REDACTED:env] next="x"'],
     ["API_KEY='abc def", 'API_KEY=[REDACTED:env]'],
   ])('masks a whole quoted .env value: %s', (secret, masked) => {
     expect(content(maskSecrets(line(secret)).text)).toBe(masked);
@@ -168,6 +181,14 @@ describe('maskSecrets', () => {
     [
       'a long secret-like name with no =',
       `{"t":" ${'KEY_'.repeat(250_000)}x"}`,
+    ],
+    [
+      'authorization= with spaces around an opening quote',
+      `{"t":"authorization=${' '.repeat(500_000)}\\"${' '.repeat(500_000)}"}`,
+    ],
+    [
+      'quoted .env values left open by a trailing backslash',
+      ` A_KEY=\\"x\\\\${' A_KEY=\\"x\\\\'.repeat(100_000)}`,
     ],
   ])('masks a crafted 1 MB line in linear time: %s', (_name, raw) => {
     const start = performance.now();
