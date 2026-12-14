@@ -251,6 +251,27 @@ describe('existsAfter', () => {
       moves: [{ from: 'b', to: 'c', staged: '.b.B.0000000b.move' }],
     });
     expect(moving('c')).toBe(false);
+    // Killed between two directory renames: any prefix of them made.
+    const nested = (dirMoves: Applying['dirMoves'], disk: string) =>
+      existsAfter((rel) => rel === disk, { ...RECORD, dirMoves, moves: [] });
+    const PQ = { from: 'P', to: 'Q' };
+    expect(nested([PQ, { from: 'Q/A', to: 'Q/B' }], 'Q/A/f')('Q/B/f')).toBe(
+      true,
+    );
+    expect(nested([{ from: 'P/A', to: 'P/B' }, PQ], 'P/B/f')('Q/B/f')).toBe(
+      true,
+    );
+    // In phase move an old path a later rename reused is not looked at.
+    const reused = existsAfter((rel) => rel === 'A/z', {
+      ...RECORD,
+      phase: 'move',
+      dirMoves: [
+        { from: 'A', to: 'B' },
+        { from: 'G', to: 'A' },
+      ],
+      moves: [],
+    });
+    expect(reused('B/z')).toBe(false);
     const plain = (): boolean => false;
     expect(existsAfter(plain, null)).toBe(plain);
   });

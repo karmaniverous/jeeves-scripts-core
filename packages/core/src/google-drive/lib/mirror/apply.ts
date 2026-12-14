@@ -101,16 +101,25 @@ export function planLocal(
 
 /**
  * `exists` as it will be once record `a` is finished, for a dry run that
- * plans from a killed run's record without finishing it. A path is also
- * looked for where it was before the record's directory renames (a no-op
- * once they are made); a recorded move's target exists when its source
- * does (its staged copy, or before staging its `from`).
+ * plans from a killed run's record without finishing it. Before the move
+ * phase a path is also looked for where it was before each unmade
+ * directory rename; a recorded move's target exists when its source does
+ * (its staged copy, or before staging its `from`).
  */
 export function existsAfter(exists: Exists, a: Applying | null): Exists {
   if (a === null) return exists;
-  const before = (rel: string): string =>
-    a.dirMoves.reduceRight((p, m) => rebase(p, m.to, m.from), rel);
-  const at = (rel: string): boolean => exists(rel) || exists(before(rel));
+  // Before the move phase the disk may show any prefix of the renames:
+  // undo the unmade ones, last first, looking after each.
+  const at = (rel: string): boolean => {
+    if (exists(rel)) return true;
+    if (a.phase === 'move') return false;
+    let p = rel;
+    for (const m of [...a.dirMoves].reverse()) {
+      p = rebase(p, m.to, m.from);
+      if (exists(p)) return true;
+    }
+    return false;
+  };
   const moves = new Map(a.moves.map((m) => [key(m.to), m]));
   return (rel) => {
     if (at(rel)) return true;
