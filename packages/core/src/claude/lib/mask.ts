@@ -37,6 +37,21 @@ interface Rule {
   ) => string | undefined;
 }
 
+/** An unescaped `"`: a JSON string's delimiter, not part of its text. */
+const BARE_QUOTE = /(?<!\\)"/;
+
+/**
+ * Whether an Authorization head crosses a JSON string boundary: a bare `"`
+ * on one side of the separator only. A key closed by one with no string
+ * opened after it (`"authorization":null`), or a string that ends right
+ * after the separator (`"missing Authorization:",`), is kept, so the line
+ * stays JSON.
+ */
+const jsonQuotesDiffer = (head: string): boolean => {
+  const at = head.search(/[:=]/);
+  return BARE_QUOTE.test(head.slice(0, at)) !== BARE_QUOTE.test(head.slice(at));
+};
+
 /** The `_` parts that make an upper-case variable name a secret's. */
 const SECRET_WORDS = new Set([
   'KEY',
@@ -83,19 +98,21 @@ const RULES: readonly Rule[] = [
   {
     kind: 'authorization',
     re: new RegExp(
-      String.raw`((?:(?<=\\[nr])|\b)authorization\b(?:\\?")?\s*[:=]\s*(?:\\?["']\s*)?)((?:bearer|basic|token)\s+)?[^\s"'\\]+`,
+      String.raw`((?:(?<=\\[nr])|\b)authorization\b(?:\\?["'])?\s*[:=]\s*(?:\\?["']\s*)?)((?:bearer|basic|token)\s+)?[^\s"'\\]+`,
       'gi',
     ),
     // A bare value only in a quoted field or a header (`Authorization:`, or
     // any case after a quote or a line break), so code such as
     // `const authorization = ...` is left alone.
     replace: (_m, [head = '', scheme = ''], before) =>
-      scheme ||
-      /["']/.test(head) ||
-      head.startsWith('Authorization') ||
-      (/^authorization\s*:/i.test(head) && HEADER_LEAD.test(before))
-        ? `${head}${scheme}${redacted('authorization')}`
-        : undefined,
+      jsonQuotesDiffer(head)
+        ? undefined
+        : scheme ||
+            /["']/.test(head) ||
+            head.startsWith('Authorization') ||
+            (/^authorization\s*:/i.test(head) && HEADER_LEAD.test(before))
+          ? `${head}${scheme}${redacted('authorization')}`
+          : undefined,
   },
   {
     kind: 'aws-access-key',
@@ -127,7 +144,7 @@ const RULES: readonly Rule[] = [
       // value the JSON escapes are read as the shell would: `\\` and `\"`
       // stay in the value. Each alternative of a loop starts differently, so
       // a crafted line can't make it backtrack.
-      String.raw`((?:^|\s|\\n|\\t|;|")(?:export\s+)?([A-Z0-9_]+)=)(?:\\"(?:[^"\\]|\\[^"\\]|\\\\(?:\\\\|\\"|(?!\\)))*(?:\\"|(?=["\\])|$)|'(?:[^'"\\]|\\.)*(?:'|(?=["\\])|$)|${V}+)`,
+      String.raw`((?:^|\s|\\n|\\t|;|")(?:export\s+)?([A-Z0-9_]+)=)(?:\\"(?:[^"\\]|\\[^"\\]|\\\\(?:\\.|(?!\\)))*(?:\\"|(?=["\\])|$)|'(?:[^'"\\]|\\.)*(?:'|(?=["\\])|$)|${V}+)`,
       'g',
     ),
     replace: (_m, [head = '', name = '']) =>
