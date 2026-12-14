@@ -25,6 +25,24 @@ const entry = (path: string) => ({
   modifiedTime: 't',
   mime: 'text/plain',
 });
+const pend = (path: string) => ({
+  ...entry(path),
+  attempts: 1,
+  lastError: null,
+  parked: false,
+});
+/** A walk that finds `files` (name and id) in the folder it walks. */
+const walkWith =
+  (files: [string, string][]): IncrementalInput['walk'] =>
+  (id, path, parent) => ({
+    ...noWalk(id, path, parent),
+    files: files.map(([fid, name]) => ({
+      id: fid,
+      mime: 'text/plain',
+      modifiedTime: 't',
+      path: `${path}/${name}`,
+    })),
+  });
 const folder = (id: string, name: string, parent: string): Present => ({
   id,
   gone: false,
@@ -58,6 +76,7 @@ const plan = (items: ChangedItem[], over: Partial<IncrementalInput> = {}) =>
     items,
     tree: tree(),
     manifest: { F: entry('A/f.txt') },
+    pending: {},
     exists: () => true,
     walk: noWalk,
     ...over,
@@ -92,7 +111,6 @@ describe('planIncremental', () => {
     });
     const r = plan([folder('D', 'Dup', 'R')], {
       manifest: { H: entry('Dup/x.txt') },
-      tree: tree({ held: ['Dup'] }),
       walk,
     });
     expect(r).toMatchObject({
@@ -106,14 +124,15 @@ describe('planIncremental', () => {
       [{ id: 'A', gone: true }, folder('O', 'Other', 'ELSEWHERE')],
       {
         manifest: { F: entry('A/f.txt'), H: entry('A/held/h.txt') },
+        pending: { F: pend('A/f.txt'), U: pend('A/s/u.txt'), K: pend('k.txt') },
         tree: tree({ held: ['A/held'] }),
       },
     );
     expect(r).toMatchObject({
       deletes: [{ id: 'F', path: 'A/f.txt' }],
-      gonePaths: ['A'],
-      goneIds: ['F', 'H'],
+      pending: { K: pend('k.txt') },
     });
+    expect('fallback' in r || Object.keys(r.pending)).toEqual(['K']);
     expect('fallback' in r || Object.keys(r.tree.folders)).toEqual(['R']);
   });
 
@@ -154,11 +173,15 @@ describe('planIncremental', () => {
   });
 
   it('skips content-less types and forgets a pending-only item that left', () => {
-    const r = plan([
-      file('S', 'link', 'A', 'application/vnd.google-apps.shortcut'),
-      { id: 'P', gone: true },
-    ]);
-    expect(r).toMatchObject({ downloads: [], deletes: [], goneIds: ['P'] });
+    const r = plan(
+      [
+        file('S', 'link', 'A', 'application/vnd.google-apps.shortcut'),
+        { id: 'P', gone: true },
+      ],
+      { pending: { P: pend('p.txt') } },
+    );
+    expect(r).toMatchObject({ downloads: [], deletes: [] });
+    expect('fallback' in r || r.pending).toEqual({});
   });
 
   it('rethrows anything but a collision', () => {
@@ -168,5 +191,52 @@ describe('planIncremental', () => {
     expect(() => plan([folder('N', 'New', 'R')], { walk })).toThrow(
       'listing incomplete',
     );
+  });
+
+  it('drops the pending update of a removed file', () => {
+    const r = plan([{ id: 'F', gone: true }], {
+      pending: { F: pend('A/f.txt') },
+    });
+    expect(r).toMatchObject({ deletes: [{ id: 'F' }] });
+    expect('fallback' in r || r.pending).toEqual({});
+  });
+
+  it('rebases planned moves, downloads and pending paths when a folder is renamed after', () => {
+    const r = plan([folder('W', 'w', 'A'), folder('A', 'A2', 'R')], {
+      pending: { P: pend('A/p.txt') },
+      walk: walkWith([
+        ['F', 'f.txt'],
+        ['N', 'n.txt'],
+      ]),
+    });
+    expect(r).toMatchObject({
+      dirMoves: [{ from: 'A', to: 'A2' }],
+      moves: [{ id: 'F', from: 'A2/f.txt', to: 'A2/w/f.txt' }],
+      downloads: [{ id: 'N', path: 'A2/w/n.txt' }],
+      pending: { P: { path: 'A2/p.txt' } },
+    });
+  });
+
+  it.each<[string, ChangedItem[], Partial<IncrementalInput>, string]>([
+    [
+      'a held path',
+      [file('N', 'HELD.txt', 'A')],
+      { tree: tree({ held: ['A/held.txt'] }) },
+      '"A/HELD.txt" is taken by ',
+    ],
+    [
+      'a pending download',
+      [file('N', 'New.txt', 'A')],
+      { pending: { P: pend('A/new.txt') } },
+      '"A/New.txt" is taken by P',
+    ],
+    [
+      'a file just walked in',
+      [folder('W', 'w', 'A'), file('N', 'X.txt', 'W')],
+      { walk: walkWith([['W1', 'x.txt']]) },
+      '"A/w/X.txt" is taken by W1',
+    ],
+  ])('refuses a name that collides with %s', (_name, items, over, detail) => {
+    expect(plan(items, over)).toEqual({ fallback: 'collision', detail });
   });
 });

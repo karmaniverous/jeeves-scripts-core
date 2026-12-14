@@ -17,10 +17,9 @@ import {
 } from './changes.js';
 import type { MirrorSettings } from './config.js';
 import { mergePending } from './downloads.js';
-import { isAtOrUnder, rebase } from './items.js';
 import { type Exists, guardTrips } from './plan-full.js';
 import { type IncrementalPlan, planIncremental } from './plan-incremental.js';
-import type { ChangesState, MirrorState, Pending, Tree } from './state.js';
+import type { ChangesState, MirrorState, Tree } from './state.js';
 import { walkTree } from './walk.js';
 
 /** Why a run is a full walk. */
@@ -99,6 +98,7 @@ export function tryIncremental(
     items: resolved.items,
     tree,
     manifest: state.manifest,
+    pending: changes.pending,
     exists,
     walk: (id, path, parent) => walkTree(client, id, path, parent),
   });
@@ -112,22 +112,13 @@ export function tryIncremental(
     guardTrips(limits, baseline, plan.deletes.length)
   )
     return { fallback: 'bulk-delete' };
-  const gone = new Set(plan.goneIds);
-  const kept: Pending = {};
-  for (const [id, p] of Object.entries(changes.pending)) {
-    if (gone.has(id) || plan.gonePaths.some((g) => isAtOrUnder(p.path, g)))
-      continue;
-    let path = p.path;
-    for (const m of plan.dirMoves) path = rebase(path, m.from, m.to);
-    kept[id] = { ...p, path };
-  }
   return {
     plan,
     tree: plan.tree,
     changes: {
       ...changes,
       pageToken: feed.newStartPageToken,
-      pending: mergePending(kept, plan.downloads),
+      pending: mergePending(plan.pending, plan.downloads),
     },
     count: reduced.length,
     lookups: resolved.lookups,

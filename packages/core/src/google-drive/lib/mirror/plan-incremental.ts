@@ -22,7 +22,7 @@ import {
 } from './items.js';
 import { isDriveId } from './paths.js';
 import { type Exists, isHeld, type LocalPlan, planFile } from './plan-full.js';
-import type { Manifest, Tree, TreeFolder } from './state.js';
+import type { Manifest, Pending, Tree, TreeFolder } from './state.js';
 import type { WalkResult } from './walk.js';
 
 /** The root was removed or trashed: the run fails and changes nothing. */
@@ -46,9 +46,8 @@ export interface IncrementalPlan extends LocalPlan {
   tree: Tree;
   /** The manifest with directory renames applied to its paths. */
   manifest: Manifest;
-  /** Ids that left the tree, and paths of folders that did (pending entries go too). */
-  goneIds: string[];
-  gonePaths: string[];
+  /** The earlier runs' pending downloads still in the tree, renames applied. */
+  pending: Pending;
   refused: string[];
 }
 
@@ -57,6 +56,8 @@ export interface IncrementalInput {
   items: readonly ChangedItem[];
   tree: Tree;
   manifest: Manifest;
+  /** Downloads earlier runs left pending. */
+  pending: Pending;
   exists: Exists;
   walk: (folderId: string, path: string, parent: string) => WalkResult;
 }
@@ -88,22 +89,29 @@ export function planIncremental(
   const manifest: Manifest = {};
   for (const [id, e] of Object.entries(input.manifest)) manifest[id] = { ...e };
   const held = [...input.tree.held];
+  const pending: Pending = {};
+  for (const [id, p] of Object.entries(input.pending)) pending[id] = { ...p };
   const plan: LocalPlan = { downloads: [], moves: [], deletes: [] };
   const deletes = new Map<string, string>();
   const out = {
     dirMoves: [] as DirMove[],
-    goneIds: [] as string[],
-    gonePaths: [] as string[],
     refused: [] as string[],
   };
 
+  // Every path an item holds (lower-cased) and its owner: folders, files,
+  // planned and pending downloads, and held paths (owned by no item).
   let claimed = new Map<string, string>();
   const reindex = (): void => {
     claimed = new Map();
+    const claim = (p: string, id: string): void => {
+      if (!claimed.has(p.toLowerCase())) claimed.set(p.toLowerCase(), id);
+    };
     for (const [id, f] of Object.entries(folders))
-      if (f.path !== '') claimed.set(f.path.toLowerCase(), id);
-    for (const [id, e] of Object.entries(manifest))
-      claimed.set(e.path.toLowerCase(), id);
+      if (f.path !== '') claim(f.path, id);
+    for (const [id, e] of Object.entries(manifest)) claim(e.path, id);
+    for (const d of plan.downloads) claim(d.path, d.id);
+    for (const [id, p] of Object.entries(pending)) claim(p.path, id);
+    for (const h of held) claim(h, '');
   };
   reindex();
   /** Throws Collision when another item holds `p` (case ignored). */
@@ -122,14 +130,15 @@ export function planIncremental(
     return p;
   };
   const remove = (id: string, path: string): void => {
-    out.goneIds.push(id);
+    Reflect.deleteProperty(pending, id);
     if (!isHeld(path, held)) deletes.set(id, path);
   };
 
   const folderOut = (item: ChangedItem): void => {
     const f = folders[item.id];
     if (f === undefined) return;
-    out.gonePaths.push(f.path);
+    for (const [id, p] of Object.entries(pending))
+      if (isAtOrUnder(p.path, f.path)) Reflect.deleteProperty(pending, id);
     for (const [id, g] of Object.entries(folders))
       if (isAtOrUnder(g.path, f.path)) Reflect.deleteProperty(folders, id);
     for (const [id, e] of Object.entries(manifest))
@@ -149,6 +158,13 @@ export function planIncremental(
       for (let i = 0; i < held.length; i++)
         held[i] = rebase(held[i] ?? '', from, to);
       for (const [id, p] of deletes) deletes.set(id, rebase(p, from, to));
+      for (const p of Object.values(pending)) p.path = rebase(p.path, from, to);
+      // Moves and downloads already planned (from a folder walked in) too.
+      for (const mv of plan.moves) {
+        mv.from = rebase(mv.from, from, to);
+        mv.to = rebase(mv.to, from, to);
+      }
+      for (const d of plan.downloads) d.path = rebase(d.path, from, to);
       reindex();
       return;
     }
@@ -196,7 +212,7 @@ export function planIncremental(
       if (item.gone || parent === undefined || !(parent in folders)) {
         const e = manifest[item.id];
         if (e !== undefined) remove(item.id, e.path);
-        else out.goneIds.push(item.id);
+        else Reflect.deleteProperty(pending, item.id);
         continue;
       }
       if (isSkipped(item.mimeType)) continue;
@@ -224,6 +240,7 @@ export function planIncremental(
   return {
     ...plan,
     ...out,
+    pending,
     manifest,
     tree: { ...input.tree, folders, held },
   };
