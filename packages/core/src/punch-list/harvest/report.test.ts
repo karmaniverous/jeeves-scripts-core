@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { reportItem } from '../punch-list.test-helper.js';
-import { parseReport } from './report.js';
+import { isValidSource, parseReport } from './report.js';
 
 describe('parseReport', () => {
   it('reads JSON inside prose or a fence', () => {
@@ -11,17 +11,9 @@ describe('parseReport', () => {
     expect(r).toEqual({ items: [], summary: 'quiet day' });
   });
 
-  it('rejects no JSON, bad JSON and bad items', () => {
+  it('rejects no JSON, bad JSON and an item citing no source', () => {
     expect(() => parseReport('nothing')).toThrow(/no JSON/);
     expect(() => parseReport('{oops}')).toThrow(/not valid JSON/);
-    expect(() =>
-      parseReport(
-        JSON.stringify({
-          items: [{ ...reportItem(), sources: ['relative/path'] }],
-          summary: '',
-        }),
-      ),
-    ).toThrow('a source is an absolute file path or a telemetry reference');
     expect(() =>
       parseReport(
         JSON.stringify({
@@ -54,12 +46,39 @@ describe('parseReport', () => {
     );
   });
 
-  it('rejects session references as sources', () => {
-    const reply = JSON.stringify({
-      items: [{ ...reportItem(), sources: ['session:agent:main:x'] }],
-      summary: '',
-    });
-    expect(() => parseReport(reply)).toThrow(/telemetry reference/);
+  it('drops an unusable source and an item left with none, logging both, and keeps the rest (#96)', () => {
+    const lines: string[] = [];
+    const r = parseReport(
+      JSON.stringify({
+        items: [
+          reportItem({
+            title: 'Keep me',
+            sources: ['relative/path', 'watcher:/base/My Docs/a b.md'],
+          }),
+          reportItem({ title: 'Drop me', sources: ['session:agent:main:x'] }),
+        ],
+        summary: 's',
+      }),
+      (l) => lines.push(l),
+    );
+    expect(r.items.map((i) => [i.title, i.sources])).toEqual([
+      ['Keep me', ['watcher:/base/My Docs/a b.md']],
+    ]);
+    expect(lines).toEqual([
+      'skipped source "relative/path": not an absolute path or a telemetry reference',
+      'skipped source "session:agent:main:x": not an absolute path or a telemetry reference',
+      'skipped item "Drop me": no valid source remained',
+    ]);
+  });
+
+  it('drops bad sources silently when no log is given', () => {
+    const r = parseReport(
+      JSON.stringify({
+        items: [reportItem({ sources: ['nope'] })],
+        summary: '',
+      }),
+    );
+    expect(r.items).toEqual([]);
   });
 
   it('treats an empty requester on an inferred item as none', () => {
@@ -68,5 +87,25 @@ describe('parseReport', () => {
       summary: '',
     });
     expect(parseReport(reply).items[0]?.requester).toBeUndefined();
+  });
+});
+
+describe('isValidSource', () => {
+  it.each([
+    ['watcher:/base/My Docs/notes.md', true],
+    ['meta:D:/Jeeves Data/x/meta.json', true],
+    ['watcher:\\\\server\\share\\a b.md', true],
+    ['meta:/base/a', true],
+    ['runner:email-poll#42', true],
+    ['runner:email poll#42', false],
+    ['watcher:relative/path', false],
+    ['meta:relative dir/x', false],
+    ['watcher:', false],
+    ['session:agent:main:x', false],
+    ['/base/content/a b.md', true],
+    ['D:/data/a.md', true],
+    ['relative/path', false],
+  ])('%s -> %s', (source, ok) => {
+    expect(isValidSource(source)).toBe(ok);
   });
 });
