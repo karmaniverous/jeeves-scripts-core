@@ -44,6 +44,43 @@ describe('applyLocal', () => {
     ]);
   });
 
+  it('swaps two files and follows a chain of renames without overwriting one', () => {
+    const root = tempRoot();
+    write(root, 'a.txt', 'A');
+    write(root, 'b.txt', 'B');
+    write(root, 'p.txt', 'P');
+    write(root, 'q.txt', 'Q');
+    const manifest = {
+      A: entry('a.txt'),
+      B: entry('b.txt'),
+      P: entry('p.txt'),
+      Q: entry('q.txt'),
+    };
+    applyLocal(
+      { root, live: true, log: () => undefined },
+      {
+        dirMoves: [],
+        deletes: [],
+        moves: [
+          { id: 'A', from: 'a.txt', to: 'b.txt' },
+          { id: 'B', from: 'b.txt', to: 'a.txt' },
+          { id: 'P', from: 'p.txt', to: 'q.txt' },
+          { id: 'Q', from: 'q.txt', to: 'r.txt' },
+        ],
+      },
+      manifest,
+    );
+    const read = (rel: string): string =>
+      fs.readFileSync(path.join(root, rel), 'utf8');
+    expect(tree(root)).toEqual(['a.txt', 'b.txt', 'q.txt', 'r.txt']);
+    expect([
+      read('a.txt'),
+      read('b.txt'),
+      read('q.txt'),
+      read('r.txt'),
+    ]).toEqual(['B', 'A', 'P', 'Q']);
+  });
+
   it('adopts a move already made and drops the entry of a missing file', () => {
     const root = tempRoot();
     write(root, 'to.txt');

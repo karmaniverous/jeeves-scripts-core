@@ -61,6 +61,30 @@ function rename(from: string, to: string): void {
 }
 
 /**
+ * Move every source that another move targets to a temp name beside it
+ * first, so a swap or a chain of renames never overwrites a file before
+ * it has moved. Returns the staged path of each such source.
+ */
+function stageSources(
+  moves: readonly { from: string; to: string }[],
+): Map<string, string> {
+  const key = (p: string): string => p.toLowerCase();
+  const targets = new Set(moves.map((m) => key(m.to)));
+  const staged = new Map<string, string>();
+  for (const m of moves) {
+    if (m.from === m.to || !targets.has(key(m.from))) continue;
+    if (!fs.existsSync(m.from)) continue;
+    const temp = path.join(
+      path.dirname(m.from),
+      `.${path.basename(m.from)}.${randomUUID()}.move`,
+    );
+    fs.renameSync(m.from, temp);
+    staged.set(m.from, temp);
+  }
+  return staged;
+}
+
+/**
  * Apply directory renames, deletions and moves to the disk (when live)
  * and to `manifest` (always), then prune emptied directories.
  */
@@ -97,12 +121,20 @@ export function applyLocal(
     emptied.push(path.dirname(abs));
     counts.deleted++;
   }
+  const moves: (Move & { abs: { from: string; to: string } })[] = [];
   for (const m of changes.moves) {
     const from = inside(m.from, 'move');
     const to = inside(m.to, 'move');
-    if (from === undefined || to === undefined) continue;
+    if (from !== undefined && to !== undefined)
+      moves.push({ ...m, abs: { from, to } });
+  }
+  const staged = t.live
+    ? stageSources(moves.map((m) => m.abs))
+    : new Map<string, string>();
+  for (const m of moves) {
+    const { from, to } = m.abs;
     t.log(`${would}MOVE ${m.from} -> ${m.to}`);
-    if (t.live) rename(from, to);
+    if (t.live) rename(staged.get(from) ?? from, to);
     const entry = manifest[m.id];
     if (entry !== undefined) manifest[m.id] = { ...entry, path: m.to };
     emptied.push(path.dirname(from));
