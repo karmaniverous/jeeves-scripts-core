@@ -52,4 +52,26 @@ describe('createDriveClient', () => {
     expect(c.sheetValues('S', "It's")).toEqual([['a']]);
     expect(e.calls[1]).toContain(quoteSheetTitle("It's"));
   });
+
+  it('passes the list and download timeouts to gog, and none by default', () => {
+    const opts: unknown[] = [];
+    const run = (args: string[], o?: unknown): string => {
+      opts.push(o);
+      return JSON.stringify(
+        args.includes('download') ? { path: '/s/a' } : { files: [] },
+      );
+    };
+    const timed = createDriveClient('me@example.com', run, {
+      listTimeoutMs: 60_000,
+      downloadTimeoutMs: 120_000,
+    });
+    timed.listSharedWithMe();
+    timed.downloadTo('F1', '/s/a');
+    createDriveClient('me@example.com', run).downloadTo('F1', '/s/a');
+    expect(opts).toEqual([
+      { timeoutMs: 60_000 },
+      { timeoutMs: 120_000 },
+      undefined,
+    ]);
+  });
 });

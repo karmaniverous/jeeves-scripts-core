@@ -232,10 +232,7 @@ export function pollGogAccount(ctx: GogPollContext): void {
   const state = loadScalarState(account, client);
 
   const { threads } = parseSearchPage(
-    (ctx.gog ?? gogWithRetry)(searchArgs(account, query, max), {
-      retries: 2,
-      backoffMs: 5000,
-    }),
+    (ctx.gog ?? gogWithRetry)(searchArgs(account, query, max)),
     account,
   );
   let newC = 0,

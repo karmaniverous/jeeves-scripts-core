@@ -104,7 +104,7 @@ export function backfillHistorical(
         console.log('  reportOnly: no Gmail label actions enqueued');
       const r = backfillAccount(account, settings, {
         client,
-        gog: (gogArgs) => deps.gog(gogArgs, { retries: 2, backoffMs: 5000 }),
+        gog: deps.gog,
         now,
         live,
         reportOnly,

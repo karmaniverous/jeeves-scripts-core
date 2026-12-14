@@ -11,7 +11,7 @@
  * spawning gog.
  */
 
-import { gogWithRetry } from '../../lib/gog.js';
+import { type GogRunOptions, gogWithRetry } from '../../lib/gog.js';
 import {
   DownloadResultSchema,
   type DriveFile,
@@ -24,7 +24,15 @@ import {
 } from './types.js';
 
 /** Executes gog with fully-built args, returning stdout. */
-export type GogExec = (args: string[]) => string;
+export type GogExec = (args: string[], opts?: GogRunOptions) => string;
+
+/** Per-call timeouts; unset means none (google-drive-sync passes none). */
+export interface DriveClientOptions {
+  /** Kill one listing or metadata call after this many ms. */
+  listTimeoutMs?: number;
+  /** Kill one download or export after this many ms. */
+  downloadTimeoutMs?: number;
+}
 
 /** Fields requested for every listed file (keeps list calls cheap). */
 const FILE_FIELDS =
@@ -62,15 +70,28 @@ export function quoteSheetTitle(title: string): string {
   return `'${title.replace(/'/g, "''")}'`;
 }
 
-/** Build a gog-backed DriveClient for `account`. */
+/**
+ * Build a gog-backed DriveClient for `account`; every call goes through
+ * `exec` (default {@link gogWithRetry}), with `options`' per-call timeouts.
+ */
 export function createDriveClient(
   account: string,
-  exec: GogExec = (args) => gogWithRetry(args),
+  exec: GogExec = gogWithRetry,
+  options: DriveClientOptions = {},
 ): DriveClient {
+  const call = (args: string[], as: string, timeoutMs?: number): string =>
+    timeoutMs === undefined
+      ? exec(buildGogArgs(as, args))
+      : exec(buildGogArgs(as, args), { timeoutMs });
   const run = (args: string[], as = account): string =>
-    exec(buildGogArgs(as, args));
+    call(args, as, options.listTimeoutMs);
   const json = (args: string[], as?: string): unknown =>
     JSON.parse(run([...args, '--json'], as));
+  /** A download or export, with the download timeout. */
+  const download = (args: string[]): string =>
+    DownloadResultSchema.parse(
+      JSON.parse(call([...args, '--json'], account, options.downloadTimeoutMs)),
+    ).path;
 
   /** Follow `nextPageToken` until exhausted, yielding each parsed page. */
   function* pages<T extends { nextPageToken?: string }>(
@@ -150,22 +171,18 @@ export function createDriveClient(
       return last;
     },
     exportTo: (id, format, outPath) =>
-      DownloadResultSchema.parse(
-        json([
-          'drive',
-          'download',
-          id,
-          '--format',
-          format,
-          '--out',
-          outPath,
-          '--overwrite',
-        ]),
-      ).path,
+      download([
+        'drive',
+        'download',
+        id,
+        '--format',
+        format,
+        '--out',
+        outPath,
+        '--overwrite',
+      ]),
     downloadTo: (id, outPath) =>
-      DownloadResultSchema.parse(
-        json(['drive', 'download', id, '--out', outPath, '--overwrite']),
-      ).path,
+      download(['drive', 'download', id, '--out', outPath, '--overwrite']),
     sheetTabs: (id) =>
       SheetMetadataSchema.parse(json(['sheets', 'metadata', id])).sheets.map(
         (s) => s.properties.title,

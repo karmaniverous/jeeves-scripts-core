@@ -2,10 +2,10 @@
  * @module doc-fetch
  *
  * Fetch Google Doc transcripts for meetings that have a `gemini_link.txt`
- * but no `transcript.txt`. Uses the gog CLI binary to export doc content.
+ * but no `transcript.txt`. Uses the gog CLI (through gogWithRetry, which
+ * retries transient errors) to export doc content.
  */
 
-import cp from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -20,7 +20,7 @@ import {
   type RunnerClient,
 } from '@karmaniverous/jeeves-runner';
 
-import { gogBin } from '../../lib/gog.js';
+import { type GogRunner, gogWithRetry } from '../../lib/gog.js';
 import type { IndexStore } from './doc-fetch-scan.js';
 import type { MeetingManifest } from './doc-fetch-scan.js';
 import {
@@ -52,34 +52,25 @@ interface FetchState {
 
 // ── Doc fetching ──────────────────────────────────────────────────────
 
-/** Runs a command synchronously (`child_process.spawnSync`'s shape). */
-export type SpawnSync = (
-  cmd: string,
-  args: string[],
-  options: { encoding: 'utf8'; maxBuffer: number },
-) => { error?: Error; status: number | null; stdout: string; stderr: string };
-
-/** Export a Google Doc as text through `gog docs export` and read the file it wrote. */
+/**
+ * Export a Google Doc as text through `gog docs export` (transient errors
+ * retried, #98) and read the file it wrote.
+ */
 export function fetchDocContent(
   docId: string,
   account: string,
-  spawn: SpawnSync = cp.spawnSync,
+  gog: GogRunner = gogWithRetry,
 ): DocFetchResult {
   try {
-    const r = spawn(
-      gogBin(),
-      ['docs', 'export', docId, '--account', account, '--format', 'txt'],
-      { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
-    );
-    if (r.error) throw r.error;
-    if (r.status !== 0) {
-      const msg = (r.stderr || r.stdout).trim();
-      throw new Error(
-        `gog docs export failed (exit ${String(r.status)}): ${msg}`,
-      );
-    }
-
-    const output = r.stdout.trim();
+    const output = gog([
+      'docs',
+      'export',
+      docId,
+      '--account',
+      account,
+      '--format',
+      'txt',
+    ]);
     const pathMatch = /^path\t(.+)$/m.exec(output);
     if (!pathMatch) {
       return {

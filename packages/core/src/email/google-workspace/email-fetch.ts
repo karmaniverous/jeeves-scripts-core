@@ -142,10 +142,15 @@ export function fetchThreadMetadata(params: FetchThreadParams): {
       ? prevObj.seenMessageIds
       : {};
 
-  const raw = (params.gog ?? gogWithRetry)(
-    ['gmail', 'thread', 'get', threadId, '--json', '--account', account],
-    { retries: 2, backoffMs: 5000 },
-  );
+  const raw = (params.gog ?? gogWithRetry)([
+    'gmail',
+    'thread',
+    'get',
+    threadId,
+    '--json',
+    '--account',
+    account,
+  ]);
   const payload = raw
     ? (JSON.parse(raw) as { thread?: { messages?: GmailMessage[] } })
     : {};

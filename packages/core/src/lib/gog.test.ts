@@ -2,13 +2,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@karmaniverous/jeeves', () => ({
-  runWithRetry: vi.fn(),
-}));
-
-import { runWithRetry } from '@karmaniverous/jeeves';
-
-import { gogBin, gogWithRetry } from './gog.js';
+import { createGogRunner, gogBin } from './gog.js';
 
 const GOG = 'gog';
 
@@ -40,83 +34,101 @@ describe('gog', () => {
     });
   });
 
-  describe('gogWithRetry', () => {
-    it('calls runWithRetry with correct binary and args', () => {
-      gogWithRetry(['mail', 'list', '--account=test@example.com']);
-      expect(runWithRetry).toHaveBeenCalledWith(
-        GOG,
-        ['mail', 'list', '--account=test@example.com'],
-        expect.objectContaining({
-          retries: 2,
-          backoffMs: 5000,
-        }),
+  describe('createGogRunner', () => {
+    const transient = () =>
+      new Error(
+        'gog drive ls failed (exit 1): oauth2: cannot fetch token: 500 Internal Server Error',
       );
-    });
+    const auth = () =>
+      new Error('gog gmail search failed (exit 1): invalid_grant');
 
-    it('respects custom retries and backoffMs', () => {
-      vi.mocked(runWithRetry).mockReturnValue('');
-
-      gogWithRetry(['cal', 'list'], { retries: 5, backoffMs: 10_000 });
-      expect(runWithRetry).toHaveBeenCalledWith(
-        GOG,
-        ['cal', 'list'],
-        expect.objectContaining({
-          retries: 5,
-          backoffMs: 10_000,
-        }),
-      );
-    });
-
-    it('uses default retries=2 and backoffMs=5000 when not specified', () => {
-      vi.mocked(runWithRetry).mockReturnValue('');
-
-      gogWithRetry(['mail', 'get']);
-      const callArgs = vi.mocked(runWithRetry).mock.calls[0]![2]!;
-      expect(callArgs.retries).toBe(2);
-      expect(callArgs.backoffMs).toBe(5000);
-    });
-
-    it('provides isRetryable that matches timeout patterns', () => {
-      vi.mocked(runWithRetry).mockReturnValue('');
-
-      gogWithRetry(['test']);
-      const callArgs = vi.mocked(runWithRetry).mock.calls[0]![2]!;
-      const isRetryable = callArgs.isRetryable as (e: unknown) => boolean;
-
-      expect(isRetryable(new Error('context deadline exceeded'))).toBe(true);
-      expect(isRetryable(new Error('request timed out'))).toBe(true);
-      expect(isRetryable(new Error('connection timeout'))).toBe(true);
-      expect(isRetryable(new Error('permission denied'))).toBe(false);
-      expect(isRetryable(new Error('file not found'))).toBe(false);
-      expect(isRetryable('context deadline exceeded')).toBe(true);
-      expect(isRetryable({ code: 1 })).toBe(false);
-    });
-
-    it('never retries an auth failure, even one that mentions a timeout (#66)', () => {
-      vi.mocked(runWithRetry).mockReturnValue('');
-
-      gogWithRetry(['test']);
-      const callArgs = vi.mocked(runWithRetry).mock.calls[0]![2]!;
-      const isRetryable = callArgs.isRetryable as (e: unknown) => boolean;
-
-      for (const msg of [
-        'oauth2: "invalid_grant" "Token has been expired or revoked." (after timeout)',
-        'Token has been expired or revoked: context deadline exceeded',
-        "auth failed, run 'gog auth add' (timed out waiting)",
-        'INVALID_GRANT: request timed out',
-      ]) {
-        expect(isRetryable(new Error(msg))).toBe(false);
-        expect(isRetryable(msg)).toBe(false);
-      }
-      expect(isRetryable(new Error('502 Bad Gateway: timeout'))).toBe(true);
-    });
-
-    it('propagates errors from runWithRetry', () => {
-      vi.mocked(runWithRetry).mockImplementation(() => {
-        throw new Error('all retries exhausted');
+    /** A runner whose `run` answers from `outcomes` in turn (an Error throws). */
+    const runner = (outcomes: (string | Error)[]) => {
+      const sleeps: number[] = [];
+      const lines: string[] = [];
+      const run = vi.fn((_cmd: string, _args: string[], _opts?: object) => {
+        const next = outcomes.shift() ?? transient();
+        if (next instanceof Error) throw next;
+        return next;
       });
+      const gog = createGogRunner({
+        run,
+        sleep: (ms) => sleeps.push(ms),
+        log: (line) => lines.push(line),
+        bin: () => 'gog',
+      });
+      return { gog, run, sleeps, lines };
+    };
 
-      expect(() => gogWithRetry(['fail'])).toThrow('all retries exhausted');
+    it('retries a transient error and returns the next success, logging the retry', () => {
+      const r = runner([transient(), 'ok']);
+      expect(r.gog(['--json', 'drive', 'ls'])).toBe('ok');
+      expect(r.sleeps).toEqual([5000]);
+      expect(r.lines).toEqual([
+        '[gog] retry 1/3 in 5s: drive ls (exit 1): oauth2: cannot fetch token: 500 Internal Server Error',
+      ]);
+    });
+
+    it('throws the last error after four attempts, waiting 5, 10 and 20 s', () => {
+      const last = transient();
+      const r = runner([transient(), transient(), transient(), last]);
+      expect(() => r.gog(['drive', 'ls'])).toThrow(last);
+      expect(r.run).toHaveBeenCalledTimes(4);
+      expect(r.sleeps).toEqual([5000, 10_000, 20_000]);
+    });
+
+    it('never retries an auth error', () => {
+      const r = runner([auth()]);
+      expect(() => r.gog(['gmail', 'search'])).toThrow('invalid_grant');
+      expect(r.run).toHaveBeenCalledTimes(1);
+      expect(r.sleeps).toEqual([]);
+    });
+
+    it('honours retries 0 (a send is never repeated)', () => {
+      const r = runner([transient()]);
+      expect(() => r.gog(['gmail', 'send'], { retries: 0 })).toThrow();
+      expect(r.run).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes timeoutMs to run as timeout, and no timeout by default', () => {
+      const r = runner(['a', 'b']);
+      r.gog(['drive', 'ls'], { timeoutMs: 60_000 });
+      r.gog(['drive', 'ls']);
+      expect(r.run.mock.calls.map((c) => c[2])).toEqual([
+        { timeout: 60_000 },
+        {},
+      ]);
+    });
+
+    it('after 3 calls exhaust their retries, later calls get one attempt, said once', () => {
+      const r = runner([]);
+      for (let i = 0; i < 3; i++)
+        expect(() => r.gog(['drive', 'ls'])).toThrow();
+      expect(r.run).toHaveBeenCalledTimes(12);
+      expect(() => r.gog(['drive', 'ls'])).toThrow();
+      expect(() => r.gog(['drive', 'ls'])).toThrow();
+      expect(r.run).toHaveBeenCalledTimes(14);
+      expect(r.lines.filter((l) => !l.startsWith('[gog] retry '))).toEqual([
+        '[gog] 3 calls failed after retries; later gog calls in this run are not retried',
+      ]);
+    });
+
+    it('does not count an auth failure or a single-attempt call against the budget', () => {
+      const r = runner([
+        auth(),
+        auth(),
+        auth(),
+        transient(),
+        transient(),
+        transient(),
+        transient(),
+        'ok',
+      ]);
+      for (let i = 0; i < 3; i++)
+        expect(() => r.gog(['gmail', 'search'])).toThrow();
+      expect(() => r.gog(['gmail', 'send'], { retries: 0 })).toThrow();
+      expect(r.gog(['drive', 'ls'])).toBe('ok');
+      expect(r.sleeps).toEqual([5000, 10_000, 20_000]);
     });
   });
 });

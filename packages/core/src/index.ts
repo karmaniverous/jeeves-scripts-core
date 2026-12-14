@@ -92,6 +92,8 @@ export {
   type GhResult,
   setupGhConfig,
 } from './lib/gh.js';
+export { type GogRunner, type GogRunOptions, gogWithRetry } from './lib/gog.js';
+export { isTransientGogError } from './lib/gog-errors.js';
 export { isRecord } from './lib/is-record.js';
 export {
   readJsonFile,
