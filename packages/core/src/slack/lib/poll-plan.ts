@@ -17,7 +17,7 @@ import {
 
 /** The run's reading plan. */
 export interface PollPlan {
-  /** Channel ids to read, by account (`default` for an untagged channel), in order. */
+  /** Channel ids to read, by account (an untagged or unconfigured channel under the first account), in order. */
   byAccount: Map<string, string[]>;
   /** Non-active channels left out (not due a re-check). */
   skipped: number;
@@ -38,6 +38,7 @@ const byLastPolled =
  *
  * @param cursors - Stored read positions (Slack ts) by channel id.
  * @param wentInactive - Channels that left every listing this run.
+ * @param accounts - The configured accounts, first-token account first.
  */
 export function planPoll(
   channels: Record<string, ChannelInfo>,
@@ -45,7 +46,13 @@ export function planPoll(
   wentInactive: ReadonlySet<string>,
   quiet: QuietSettings,
   now: () => number,
+  accounts: readonly string[],
 ): PollPlan {
+  // An untagged channel, or one tagged to an account no longer configured,
+  // is read with the first token (lib/channel-token), so it joins that
+  // account's paced loop.
+  const first = accounts[0] ?? 'default';
+  const configured = new Set(accounts);
   const byAccount = new Map<string, string[]>();
   let skipped = 0;
   let quietCount = 0;
@@ -65,7 +72,10 @@ export function planPoll(
       quietCount++;
       continue;
     }
-    const account = info._account ?? 'default';
+    const account =
+      info._account !== undefined && configured.has(info._account)
+        ? info._account
+        : first;
     byAccount.set(account, [...(byAccount.get(account) ?? []), id]);
   }
   for (const ids of byAccount.values()) ids.sort(byLastPolled(channels));

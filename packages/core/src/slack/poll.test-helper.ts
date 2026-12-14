@@ -100,8 +100,10 @@ export const c1History =
  * Register the fixture's hooks; returns accessors valid inside tests. The
  * API handlers reset before each test.
  */
-export const usePollFixture = () => {
-  const baseDir = useTempConfig();
+export const usePollFixture = (
+  blocks: Parameters<typeof useTempConfig>[0] = {},
+) => {
+  const baseDir = useTempConfig(blocks);
   const api: Record<string, Handler> = {};
   let runner: ReturnType<typeof fakeRunnerClient>;
   let fake: ReturnType<typeof fakeFetch>;

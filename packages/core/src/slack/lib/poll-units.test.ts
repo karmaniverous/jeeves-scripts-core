@@ -33,6 +33,7 @@ vi.mock('../../config/index.js', () => ({
 const { getTokens, readWithTokenFallback, resolveChannelToken } =
   await import('./channel-token.js');
 const { SlackApiError } = await import('../../lib/slack-client.js');
+const { CursorStoreError } = await import('./cursors.js');
 const { getTeamId } = await import('./account-teams.js');
 const { enrichFileContent } = await import('./file-content.js');
 const { writeMessage } = await import('./message-writer.js');
@@ -172,10 +173,14 @@ describe('readWithTokenFallback', () => {
     );
   });
 
-  it('re-throws the first error and restores the tag and teamId when every token fails', async () => {
+  it('re-throws the first error and restores the tag and teamId when every token fails permanently', async () => {
     const info = channel({ _account: 'work', teamId: 'Twork' });
     const read = vi.fn((t: string) =>
-      Promise.reject(t === 'xoxb-work' ? gone : new Error(`other ${t}`)),
+      Promise.reject(
+        t === 'xoxb-work'
+          ? gone
+          : new SlackApiError('conversations.history', 'channel_not_found'),
+      ),
     );
     await expect(
       readWithTokenFallback('C1', info, tokens, {}, read),
@@ -183,6 +188,28 @@ describe('readWithTokenFallback', () => {
     expect(read).toHaveBeenCalledTimes(3);
     expect(info).toMatchObject({ _account: 'work', teamId: 'Twork' });
   });
+
+  it.each([
+    ['a store failure', new CursorStoreError('store down')],
+    [
+      'a transient error',
+      new SlackApiError('conversations.history', 'ratelimited'),
+    ],
+    ['a non-Slack error', new Error('Nothing archived for C1')],
+  ])(
+    'stops at %s from a fallback token, re-throwing it with the tag restored',
+    async (_name, err) => {
+      const info = channel({ _account: 'work', teamId: 'Twork' });
+      const read = vi.fn((t: string) =>
+        Promise.reject(t === 'xoxb-work' ? gone : err),
+      );
+      await expect(
+        readWithTokenFallback('C1', info, tokens, {}, read),
+      ).rejects.toBe(err);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(info).toMatchObject({ _account: 'work', teamId: 'Twork' });
+    },
+  );
 
   it('restores a missing teamId as missing', async () => {
     const info = channel({ _account: 'work' });

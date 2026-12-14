@@ -37,4 +37,6 @@ export interface ChannelInfo {
   nextRecheckAt?: string;
   /** The last run that tried to read the channel (ISO), for fair order. */
   lastPolledAt?: string;
+  /** The last read stopped at its budget with more to read; such a channel is never quiet. */
+  backlog?: boolean;
 }

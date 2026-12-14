@@ -36,6 +36,10 @@ describe('permanentHistoryErrorCode', () => {
       undefined,
     ],
     ['channel_not_found', undefined],
+    [
+      new SlackApiError('conversations.replies', 'channel_not_found'),
+      undefined,
+    ],
   ])('%s -> %s', (err, code) => {
     expect(permanentHistoryErrorCode(err)).toBe(code);
   });
@@ -103,6 +107,21 @@ describe('recordHistorySuccess', () => {
 });
 
 describe('reconcileListing', () => {
+  it('after an incomplete listing, reactivates and stamps only what was listed', () => {
+    const channels = {
+      A: info(),
+      B: info({ status: 'inactive', nextRecheckAt: at(NOW) }),
+      C: info({ status: 'unreachable', nextRecheckAt: at(NOW + DAY) }),
+    };
+    expect(reconcileListing(channels, new Set(['B']), 1, now, false)).toEqual({
+      reactivated: ['B'],
+      wentInactive: [],
+    });
+    expect(channels.A).toEqual(info());
+    expect(channels.B).toEqual(info({ lastListedAt: at(NOW) }));
+    expect(channels.C.status).toBe('unreachable');
+  });
+
   it('reactivates, deactivates and stamps listings', () => {
     const channels = {
       A: info(),
@@ -196,6 +215,13 @@ describe('isQuietNotDue (Decision 90)', () => {
       'quiet, polled 24 h ago',
       { lastPolledAt: at(NOW - 24 * 3_600_000) },
       ts(NOW - 31 * DAY),
+      cfg,
+      false,
+    ],
+    [
+      'old position, but still catching up a backlog',
+      { lastPolledAt: at(NOW - 3_600_000), backlog: true },
+      ts(NOW - 90 * DAY),
       cfg,
       false,
     ],

@@ -24,9 +24,11 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/** The permanent error code in `err`, else `undefined` (transient, or not a Slack error). */
+/** The permanent `conversations.history` error code in `err`, else `undefined` (transient, another method, or not a Slack error). */
 export function permanentHistoryErrorCode(err: unknown): string | undefined {
-  return err instanceof SlackApiError && PERMANENT.has(err.code)
+  return err instanceof SlackApiError &&
+    err.method === 'conversations.history' &&
+    PERMANENT.has(err.code)
     ? err.code
     : undefined;
 }
@@ -82,7 +84,8 @@ export function recordHistoryFailure(
  * Reconcile every cached channel with this run's listings: a listed
  * channel records `lastListedAt` and, if `inactive`, becomes active; an
  * unlisted channel that wasn't `inactive` becomes so, re-checked
- * `recheckAfterDays` out.
+ * `recheckAfterDays` out. When some account's listing failed (`complete`
+ * false), an unlisted channel is left as it is.
  *
  * @returns The ids that changed state, so the poll can give a channel
  *   that just went inactive its one final read.
@@ -92,6 +95,7 @@ export function reconcileListing(
   listedIds: ReadonlySet<string>,
   recheckAfterDays: number,
   now: () => number = Date.now,
+  complete = true,
 ): { reactivated: string[]; wentInactive: string[] } {
   const reactivated: string[] = [];
   const wentInactive: string[] = [];
@@ -104,7 +108,7 @@ export function reconcileListing(
       delete info.nextRecheckAt;
       clearFailures(info);
       reactivated.push(id);
-    } else if (info.status !== 'inactive') {
+    } else if (complete && info.status !== 'inactive') {
       info.status = 'inactive';
       info.nextRecheckAt = iso(at + recheckAfterDays * DAY_MS);
       wentInactive.push(id);
@@ -143,8 +147,10 @@ export interface QuietSettings {
 /**
  * True for an active channel that is quiet (its read position older than
  * `quietAfterDays`) and was polled within the last `quietPollHours`, so
- * this run skips it (Decision 90). A channel with no read position, or
- * with `quietAfterDays` null, is never skipped.
+ * this run skips it (Decision 90). A channel with no read position, one
+ * still catching up a backlog (its position is old only because reading
+ * hasn't reached the present), or with `quietAfterDays` null, is never
+ * skipped.
  *
  * @param lastTs - The channel's stored read position (a Slack ts).
  */
@@ -154,7 +160,8 @@ export function isQuietNotDue(
   { quietAfterDays, quietPollHours }: QuietSettings,
   now: () => number = Date.now,
 ): boolean {
-  if (quietAfterDays === null || lastTs === undefined) return false;
+  if (quietAfterDays === null || lastTs === undefined || info.backlog)
+    return false;
   const at = now();
   if (at - Number(lastTs) * 1000 < quietAfterDays * DAY_MS) return false;
   if (info.lastPolledAt === undefined) return false;

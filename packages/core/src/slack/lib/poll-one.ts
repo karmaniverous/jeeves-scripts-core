@@ -38,6 +38,8 @@ export interface PollRunContext {
     | 'recheckAfterDays'
   >;
   now: () => number;
+  /** The run's deadline (epoch ms); no channel reads past it, beyond the one message `pollChannel` always reads. */
+  runDeadline: number;
 }
 
 /** A Slack ts `days` before `now` (epoch ms), never before {@link HISTORY_FLOOR}. */
@@ -109,11 +111,16 @@ export async function pollOne(
           userMap: ctx.userMap,
           oldest: oldest ?? HISTORY_FLOOR,
           advance,
-          deadline: now() + config.backfillBudgetSeconds * 1000,
+          deadline: Math.min(
+            now() + config.backfillBudgetSeconds * 1000,
+            ctx.runDeadline,
+          ),
           now,
         }),
     );
     written = result.written;
+    if (more) info.backlog = true;
+    else delete info.backlog;
     if (recordHistorySuccess(info))
       console.log(`RECOVERED ${id} (${info.name})`);
     if (written > 0)

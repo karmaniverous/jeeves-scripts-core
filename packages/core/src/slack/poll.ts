@@ -73,21 +73,14 @@ function reconcile(
   recheckAfterDays: number,
   now: () => number,
 ): Set<string> {
-  // A failed listing can't show a channel gone: count every channel not
-  // already inactive as listed, so only reactivation applies this run.
-  const listed = listing.complete
-    ? listing.listedIds
-    : new Set([
-        ...listing.listedIds,
-        ...Object.keys(channels).filter(
-          (id) => channels[id]?.status !== 'inactive',
-        ),
-      ]);
+  // A failed listing can't show a channel gone, so only reactivation
+  // applies that run.
   const { reactivated, wentInactive } = reconcileListing(
     channels,
-    listed,
+    listing.listedIds,
     recheckAfterDays,
     now,
+    listing.complete,
   );
   for (const id of reactivated)
     console.log(`REACTIVATED ${id} (${String(channels[id]?.name)})`);
@@ -150,7 +143,14 @@ async function pollAll(
   // Read positions for the full channel set, after discovery.
   const cursors = loadPollCursors(client, Object.keys(channels));
 
-  const plan = planPoll(channels, cursors, wentInactive, config, now);
+  const plan = planPoll(
+    channels,
+    cursors,
+    wentInactive,
+    config,
+    now,
+    accountNames,
+  );
   if (plan.skipped > 0)
     console.log(
       `skipped ${String(plan.skipped)} inactive/unreachable channel(s) (see channels.json)`,
@@ -158,6 +158,7 @@ async function pollAll(
   if (plan.quiet > 0)
     console.log(`quiet: ${String(plan.quiet)} channel(s) not due`);
 
+  const deadline = now() + config.runBudgetSeconds * 1000;
   const ctx: PollRunContext = {
     client,
     tokensByAccount,
@@ -166,8 +167,8 @@ async function pollAll(
     cursors,
     config,
     now,
+    runDeadline: deadline,
   };
-  const deadline = now() + config.runBudgetSeconds * 1000;
   const results = await Promise.allSettled(
     [...plan.byAccount.values()].map((ids) =>
       pollAccount(ids, channels, ctx, deadline),

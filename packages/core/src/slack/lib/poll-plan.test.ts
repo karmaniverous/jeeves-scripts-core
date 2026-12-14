@@ -65,6 +65,7 @@ describe('planPoll', () => {
       new Set(wentInactive ? ['C1'] : []),
       quiet,
       now,
+      ['default'],
     );
     const outcome =
       plan.byAccount.size > 0 ? 'read' : plan.skipped > 0 ? 'skipped' : 'quiet';
@@ -72,23 +73,25 @@ describe('planPoll', () => {
     expect(plan.skipped + plan.quiet).toBe(outcome === 'read' ? 0 : 1);
   });
 
-  it('groups by account (untagged as default), never-polled first, then oldest lastPolledAt', () => {
+  it('groups by account (untagged or unconfigured under the first account), never-polled first, then oldest lastPolledAt', () => {
     const plan = planPoll(
       {
         A: ch({ _account: 'work', lastPolledAt: iso(NOW - 2 * DAY) }),
         B: ch({ _account: 'work', lastPolledAt: iso(NOW - 3 * DAY) }),
         C: ch({ _account: 'work' }),
         D: ch(),
-        E: ch({ _account: 'default', lastPolledAt: iso(NOW - DAY) }),
+        E: ch({ _account: 'main', lastPolledAt: iso(NOW - DAY) }),
+        F: ch({ _account: 'gone', lastPolledAt: iso(NOW - 4 * DAY) }),
       },
       {},
       new Set(),
       quiet,
       now,
+      ['main', 'work'],
     );
     expect(Object.fromEntries(plan.byAccount)).toEqual({
       work: ['C', 'B', 'A'],
-      default: ['D', 'E'],
+      main: ['D', 'F', 'E'],
     });
   });
 });
