@@ -178,12 +178,19 @@ export function applyLocal(
     const { from, to, staged } = m.abs;
     t.log(`${would}MOVE ${m.from} -> ${m.to}`);
     if (t.live) {
-      // The staged copy is ours only when another item took `from` (or it is gone).
-      const ours =
-        fs.existsSync(staged) &&
-        (targets.has(key(from)) || !fs.existsSync(from));
-      if (!ours) fs.rmSync(staged, { force: true });
-      rename(ours ? staged : from, to);
+      // A staged copy is this item's recorded version (its tag says so);
+      // the file at `from` may be another item's that a killed run moved
+      // there. So the staged copy wins, and `from` goes only when it is
+      // no move's target and provably the same bytes (a leftover).
+      const useStaged = fs.existsSync(staged);
+      if (
+        useStaged &&
+        !targets.has(key(from)) &&
+        fs.existsSync(from) &&
+        fs.readFileSync(from).equals(fs.readFileSync(staged))
+      )
+        fs.rmSync(from);
+      rename(useStaged ? staged : from, to);
     }
     const entry = manifest[m.id];
     if (entry !== undefined) manifest[m.id] = { ...entry, path: m.to };

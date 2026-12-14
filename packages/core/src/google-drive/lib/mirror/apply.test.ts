@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { applyLocal, downloadOne, sweepStaged } from './apply.js';
+import { applyLocal, downloadOne } from './apply.js';
 import { tempRoot, tree } from './fake-mirror.test-helper.js';
 
 const write = (root: string, rel: string, text = rel): void => {
@@ -104,10 +104,59 @@ describe('applyLocal', () => {
     expect(fs.readFileSync(path.join(root, 'b.txt'), 'utf8')).toBe('A');
   });
 
-  it('moves the file itself, and drops a leftover staged copy, when no other move took its path', () => {
+  it('takes a staged copy over a file at its source that a killed run moved there, keeping both', () => {
+    const root = tempRoot();
+    // X staged, Z moved onto f, killed; Z then left the tree in Drive.
+    write(root, 'f', 'Z-bytes');
+    write(root, '.f.X.e3b98a4d.move', 'X-bytes');
+    applyLocal(
+      { root, live: true, log: () => undefined },
+      {
+        dirMoves: [],
+        deletes: [{ id: 'Z', path: 'h' }],
+        moves: [{ id: 'X', from: 'f', to: 'g' }],
+      },
+      { X: entry('f'), Z: entry('h') },
+    );
+    expect(tree(root)).toEqual(['f', 'g']);
+    expect(fs.readFileSync(path.join(root, 'g'), 'utf8')).toBe('X-bytes');
+  });
+
+  it('swaps two files with the same bytes, keeping both', () => {
+    const root = tempRoot();
+    write(root, 'a.txt', 'same');
+    write(root, 'b.txt', 'same');
+    applyLocal(
+      { root, live: true, log: () => undefined },
+      {
+        dirMoves: [],
+        deletes: [],
+        moves: [
+          { id: 'A', from: 'a.txt', to: 'b.txt' },
+          { id: 'B', from: 'b.txt', to: 'a.txt' },
+        ],
+      },
+      { A: entry('a.txt'), B: entry('b.txt') },
+    );
+    expect(tree(root)).toEqual(['a.txt', 'b.txt']);
+  });
+
+  it('takes a staged copy whose source is gone and no move targets', () => {
+    const root = tempRoot();
+    write(root, '.f.X.e3b98a4d.move', 'X-bytes');
+    applyLocal(
+      { root, live: true, log: () => undefined },
+      { dirMoves: [], deletes: [], moves: [{ id: 'X', from: 'f', to: 'g' }] },
+      { X: entry('f') },
+    );
+    expect(tree(root)).toEqual(['g']);
+    expect(fs.readFileSync(path.join(root, 'g'), 'utf8')).toBe('X-bytes');
+  });
+
+  it('drops a same-version leftover at the source when a staged copy is taken', () => {
     const root = tempRoot();
     write(root, 'x/f.txt', 'current');
-    write(root, 'x/.f.txt.A.e3b98a4d.move', 'leftover');
+    write(root, 'x/.f.txt.A.e3b98a4d.move', 'current');
     applyLocal(
       { root, live: true, log: () => undefined },
       {
@@ -235,26 +284,5 @@ describe('downloadOne', () => {
         mime: 'x',
       });
     }).toThrow(/outside the mirror root/);
-  });
-});
-
-describe('sweepStaged', () => {
-  it('removes staged move sources left anywhere under the root, and nothing else', () => {
-    const root = tempRoot();
-    write(root, 'd/.x.txt.ID_1-a.0123abcd.move');
-    write(root, 'd/x.txt');
-    write(root, '.notes.move');
-    write(root, 'e/.Mine.v.0123abcd.move');
-    const lines: string[] = [];
-    const owned = (rel: string): boolean => rel === 'e/.Mine.v.0123abcd.move';
-    sweepStaged(root, owned, (l) => lines.push(l));
-    expect(tree(root)).toEqual([
-      '.notes.move',
-      'd/x.txt',
-      'e/.Mine.v.0123abcd.move',
-    ]);
-    expect(lines).toEqual(['SWEPT d/.x.txt.ID_1-a.0123abcd.move']);
-    sweepStaged(path.join(root, 'missing'), owned, (l) => lines.push(l));
-    expect(lines).toHaveLength(1);
   });
 });
