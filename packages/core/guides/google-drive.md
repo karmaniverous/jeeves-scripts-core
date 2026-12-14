@@ -8,6 +8,8 @@ Mirrors Google Drive content **shared to the assistant's Workspace account** int
 
 The sync is strictly **read-only** against Drive: it never writes back. Read-only is enforced by `gog --readonly` on every call (see [Safety](#safety)).
 
+A second runnable, `google-drive-mirror-folder`, keeps an exact local copy of one Drive folder tree instead: see [Folder mirror](#folder-mirror).
+
 Design record: [`guides/google-drive-spec.md`](./google-drive-spec.md) (`§` references in the code point there). Verified on a live instance: sharedWithMe, nested folders, a shared drive the account isn't a member of, and an external owner.
 
 ## Scripts
@@ -15,6 +17,7 @@ Design record: [`guides/google-drive-spec.md`](./google-drive-spec.md) (`§` ref
 | Script | Description |
 | --- | --- |
 | `sync.ts` | Enumerate shares → resolve paths → plan → (with `--live`) delete, move, download within budget, prune, seed metas |
+| `mirror-folder.ts` | Mirror one folder tree exactly ([Folder mirror](#folder-mirror)) |
 
 ## Onboarding
 
@@ -225,11 +228,12 @@ The full lists stay in the `run:<account>` state.
 
 Core's manifests set no `on_failure`; to be alerted when these jobs fail, see [Failure alerts for data-pipeline jobs](./runnables.md#failure-alerts-for-data-pipeline-jobs).
 
-| Job                 | Schedule     | Manifest                      |
-| ------------------- | ------------ | ----------------------------- |
+| Job | Schedule | Manifest |
+| --- | --- | --- |
 | `google-drive-sync` | Every 13 min | core `jobs/google-drive.json` |
+| `google-drive-mirror-folder` | Hourly | core `jobs/google-drive.json` (disabled; one job per mirror, [below](#folder-mirror)) |
 
-`overlap_policy: skip`, `timeout_seconds: 720`, `args: ["--live"]`. The manifest carries a non-null `prerequisite`, so deploy does not auto-register it.
+`google-drive-sync`: `overlap_policy: skip`, `timeout_seconds: 720`, `args: ["--live"]`. The manifest carries a non-null `prerequisite`, so deploy does not auto-register it.
 
 ## Troubleshooting
 
@@ -272,6 +276,8 @@ Core's manifests set no `on_failure`; to be alerted when these jobs fail, see [F
 | `lib/content-key.ts` | md5 / two-stage revision content keys |
 | `lib/prepare.ts` | Snapshot → planner input (exclude, classify, layout, pre-skips) |
 | `lib/plan.ts` | Pure planner: moves (held on enumeration errors), deletes, derived queue, guard, desired dirs |
+| `mirror-folder.ts` | The folder mirror's CLI entry: flags, `configSchema`, the `[skip]` line, SIGTERM, the budget, `JR_RESULT`, exit code |
+| `lib/mirror/` | The folder mirror: `config.ts`, `paths.ts`, `items.ts`, `walk.ts` (batched full walk), `changes.ts` (change feed, lookups), `mode.ts`, `plan-full.ts`, `plan-incremental.ts`, `apply.ts`, `downloads.ts`, `run-limits.ts`, `state.ts`, `mirror.ts` (one run), `summary.ts` |
 | `lib/execute.ts` | Run budget (`createRunBudget`, `budgetExhausted`), budgeted queue worker, failure/backoff/park policy |
 | `lib/convert.ts`, `lib/sheets-md.ts`, `lib/frontmatter.ts` | Materialise files as text |
 | `lib/apply.ts` | Filesystem ops: scan, atomic write, move (Windows-safe rename retry), prune, lock check |
@@ -279,3 +285,102 @@ Core's manifests set no `on_failure`; to be alerted when these jobs fail, see [F
 | `lib/ledger.ts` | Runner-state ledger (read-only in dry run), reset |
 | `lib/summary.ts` | Run summary, `JR_RESULT` meta, exit code |
 | `lib/*.test-helper.ts` | In-memory Drive client, runner state and planner fixtures for tests |
+
+## Folder mirror
+
+The `google-drive-mirror-folder` runnable keeps an **exact local copy of one Drive folder tree**: ordinary files byte for byte, Google formats exported (Docs → PDF, Sheets → XLSX, Slides → PPTX, Drawings → PNG), Drive names as they are (made safe for the filesystem), no conversion to text and no `.meta/` seeding. Shortcuts, forms, maps and sites are skipped.
+
+How it differs from `google-drive-sync`:
+
+|  | `google-drive-sync` | `google-drive-mirror-folder` |
+| --- | --- | --- |
+| Scope | everything shared to an account | one folder tree, by id |
+| Output | Markdown for the index, frontmatter, tagged names, `.meta/` seeding | exact files and Google exports, Drive names |
+| State | runner collection `files:<account>`, per item | four keys per job (below) |
+| Guard | deletions over **both** a fraction and a count | deletions over **either** threshold |
+| Instances | one runnable, many accounts in one block | one job per mirror |
+
+Every `gog` call goes through `buildGogArgs` (`--readonly --no-input --account <a>`) and the shared retry policy ([lib](./lib.md#gogts)), with timeouts of 60 s for listings, change pages and lookups and 120 s for downloads.
+
+### Onboarding
+
+1. Register the account in gog with Drive read access (`gog auth …`), as for the sync.
+2. Add a job per mirror to the instance's `jobs/*.json`, running this runnable under its own id (the id starts with `google-drive-`):
+
+   ```json
+   "google-drive-mirror-reports": {
+     "runnable": "google-drive-mirror-folder",
+     "name": "Reports folder mirror",
+     "schedule": { "freq": "hourly", "interval": 1, "timezone": "UTC" },
+     "args": ["--live"],
+     "overlap_policy": "skip",
+     "timeout_seconds": 3000,
+     "enabled": false
+   }
+   ```
+
+3. Set its config: `jeeves-scripts config set jobs.google-drive-mirror-reports.config '{"rootFolderId":"<id>","account":"<email>","localRoot":{"silo":"<silo>","path":["reports"]}}' --live` ([config](./config.md#job-config)).
+4. Dry run: `jeeves-scripts run google-drive-mirror-reports` prints `MODE full (no-token)`, `WALK …` and `WOULD NEW …` lines and writes nothing. Then enable the job and `jeeves-runner sync-jobs`.
+
+Core's own `google-drive-mirror-folder` manifest ships disabled: its config is the base every mirror job's config is merged over.
+
+### Config
+
+`jobs.<jobId>.config`, merged over `jobs.google-drive-mirror-folder.config`; a strict object, so an unknown key fails. `{}` means not configured: the run prints `[skip] <jobId>: no mirror configured (jobs.<jobId>.config)` and exits 0. A config that sets any key must set `rootFolderId`, `account` and `localRoot`, or registration, `config check`, `list` and `run` fail naming the job.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `rootFolderId` | none | The Drive folder to mirror (a Drive id, never a leading `-`). |
+| `account` | none | The email `gog` acts as. |
+| `localRoot` | none | An absolute path (not a filesystem root), or `{ "silo": "<name>", "path": ["…"] }` under a silo. An unknown silo fails the run. |
+| `label` | the job id | First log line. |
+| `budgetMs` | none | Run time budget from process start; listings spend it too. Keep it below `timeout_seconds` with room for one download. |
+| `maxDeleteShare` | `0.2` | Guard: trips when deletions exceed this share of the manifest's files. `null` turns it off. |
+| `maxDeleteCount` | `null` | Guard: trips when deletions exceed this count. |
+| `incremental` | `true` | Read Drive's change feed between full walks. `false`: every run is a full walk. |
+| `fullWalkEveryDays` | `7` | A full walk at least this often. |
+| `maxAttempts` | `5` | Failed downloads of one file at one `modifiedTime` before it is parked. |
+
+### State
+
+Runner state, namespace `google-drive`, keyed by the job id:
+
+| Key | Holds |
+| --- | --- |
+| `mirror:<jobId>:manifest` | `{ [fileId]: { path, modifiedTime, mime } }`, `path` relative to `localRoot` |
+| `mirror:<jobId>:lastSync` | When the last run with no failed download and no tripped guard ended |
+| `mirror:<jobId>:tree` | The parent-id cache: `rootFolderId`, `driveId`, `walkedAt`, `folders` (`{ [folderId]: { parent, path } }`, the root at `""`), `held` (paths kept for a name collision) |
+| `mirror:<jobId>:changes` | `pageToken`, `driveId`, `lastFullWalkAt`, `fullWalkDue`, `incrementalUnavailable`, `pending` (downloads not yet done: `{ path, modifiedTime, mime, attempts, lastError, parked }`) |
+
+A dry run reads the state and writes none of it, so it never consumes changes. To start a mirror over, delete its four keys; the next run is a full walk.
+
+### Modes
+
+A run is a **full walk** (`MODE full (<reason>)`) when: `--full` (`flag`); `incremental: false` (`incremental-off`); the change feed was unavailable last time (`incremental-unavailable`); there is no page token or tree yet (`no-token`); `rootFolderId` changed (`root-changed`); the guard tripped last time (`due`); or the last full walk is `fullWalkEveryDays` old (`scheduled`). Otherwise it is **incremental** (`MODE incremental`, then `CHANGES <n> (<m> lookups)`), and falls back to a full walk in the same run when the feed rejects the token (`token-invalid`), more than 1,000 changed items need a lookup (`lookups`), a change would collide with another item's name or has an unsafe one (`collision`), or the run would delete more than 25 files or trip the guard (`bulk-delete`).
+
+- **Full walk:** reads the root (`gog drive raw`; a root that is trashed or not a folder fails the run with `ROOT-GONE` and changes nothing), asks for a start page token (`gog drive changes start-token`, with `--drive` for a shared drive), then lists the tree breadth-first, 25 parents a call (`WALK <files> files, <folders> folders`). Siblings whose names collide case-insensitively are all refused (`REFUSED …`) and their paths held: their local copies are kept. An incomplete listing (a page token that repeats, or more than 1,000 pages) fails the run before anything changes. New, changed or missing files are downloaded; a file whose path alone changed is renamed locally; files no longer in the tree are deleted.
+- **Incremental:** `gog drive changes list --all` from the saved token, reduced to the last change per item. gog's entries carry no `parents`, so each changed item is looked up (`gog drive raw … --fields id,name,mimeType,parents,trashed,modifiedTime,driveId`); a lookup that finds nothing counts as removed. Items are placed through the parent-id cache: a file or folder that left the tree (removed, trashed, or moved out) is deleted with everything under it; a folder that entered is walked; a rename or move within the tree renames the local file or directory, with no download.
+
+If the change feed can't be read (an account that can read the folder but is not a member of its shared drive gets a 403), the run logs `INCREMENTAL-UNAVAILABLE <reason>` and does full walks until a later full walk gets a token.
+
+### Downloads, budget and guard
+
+- A download goes to a temp file beside its target and is renamed over it, so a failed download keeps the previous copy. Pending downloads from earlier runs go first.
+- Once the budget is spent, or after SIGTERM, no new download starts: the rest stay pending (`DEFERRED <path>`). The manifest and pending list are saved at most once a minute while downloading.
+- A failed download stays pending (`FAILED <path>: <error>`); after `maxAttempts` failures at one `modifiedTime` it is parked (`PARKED <path>: <error>`) until the file changes.
+- **Guard:** when deletions exceed `maxDeleteShare` of the manifest's files or `maxDeleteCount`, nothing is deleted, the deletions stay in the manifest, downloads still run, the next run is a full walk (`due`), `GUARD mass-deletion blocked=<n>` lines break the deletions down by top-level directory, and the run exits 2. Run once with `--live --allow-mass-delete` to apply them.
+
+Each run ends with one line: `JR_RESULT:{"meta":"<jobId> live|dry mode=incremental|full new=… updated=… moved=… deleted=… deferred=… failed=… parked=… pending=… refused=…[ GUARD=mass-deletion:<n>][ firstErr=\"…\"]"}`.
+
+**Exit codes:** 0 done (deferred and parked files are warnings); 1 invalid config, unknown silo, an incomplete listing or change feed, `ROOT-GONE`, or a download that failed and is not parked; 2 the guard tripped.
+
+### Troubleshooting
+
+| Symptom | Diagnosis |
+| --- | --- |
+| `[skip] <jobId>: no mirror configured` | `jobs.<jobId>.config` is empty |
+| `MODE full (incremental-unavailable)` every run | The account can't read the change feed (for a shared drive: not a member). Add it to the shared drive, or set `incremental: false` to say so |
+| `GUARD mass-deletion` / exit 2 | Review the `GUARD` lines; if intended, run once with `--live --allow-mass-delete` |
+| `PARKED <path>` | The file failed `maxAttempts` times at its current version; `lastError` is in `mirror:<jobId>:changes`. It is retried when it changes, or after deleting its `pending` entry |
+| `ROOT-GONE` | The mirrored folder was removed or trashed (or is not a folder). The local copy is kept; fix `rootFolderId` |
+| `REFUSED … collides with a sibling` | Two Drive items in one folder differ only in case; rename one in Drive |

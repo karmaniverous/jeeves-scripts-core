@@ -13,7 +13,9 @@
 
 import { type GogRunner, gogWithRetry } from '../../lib/gog.js';
 import {
+  ChangeListSchema,
   DownloadResultSchema,
+  type DriveChange,
   type DriveFile,
   DriveFileSchema,
   DriveListSchema,
@@ -21,6 +23,7 @@ import {
   RevisionListSchema,
   SheetMetadataSchema,
   SheetValuesSchema,
+  StartTokenSchema,
 } from './types.js';
 
 /** Executes gog with fully-built args, returning stdout. */
@@ -41,6 +44,21 @@ const FILE_FIELDS =
 const LIST_FIELDS = `nextPageToken,files(${FILE_FIELDS})`;
 const PAGE_SIZE = '1000';
 
+/** Pages followed for one listing before it is called incomplete. */
+export const MAX_PAGES = 1000;
+
+/** Fields `getFile` asks for unless told otherwise. */
+const GET_FIELDS = 'id,name,mimeType,parents,driveId';
+
+/** Formats `exportTo` can ask gog for. */
+export type ExportFormat = 'md' | 'txt' | 'pdf' | 'xlsx' | 'pptx' | 'png';
+
+/** Every change since a page token, and the token to read from next time. */
+export interface ChangeFeed {
+  changes: DriveChange[];
+  newStartPageToken: string;
+}
+
 /** Parent ids per batched `'<id>' in parents or …` query (spec §4.4). */
 export const PARENT_BATCH = 25;
 
@@ -54,15 +72,20 @@ export interface DriveClient {
   readonly account: string;
   listSharedWithMe(): DriveFile[];
   listChildren(parentIds: string[]): DriveFile[];
-  getFile(id: string, asAccount?: string): DriveFile;
+  /** One item's metadata (`gog drive raw`), with `fields` (default: id, name, MIME type, parents, drive). */
+  getFile(id: string, asAccount?: string, fields?: string): DriveFile;
   listDriveNames(asAccount: string): Map<string, string>;
   latestRevisionId(id: string): string | null;
   /** Export a Google-native file; returns the path gog actually wrote (it swaps the extension). */
-  exportTo(id: string, format: 'md' | 'txt', outPath: string): string;
+  exportTo(id: string, format: ExportFormat, outPath: string): string;
   /** Download a blob; returns the path gog actually wrote. */
   downloadTo(id: string, outPath: string): string;
   sheetTabs(id: string): string[];
   sheetValues(id: string, tab: string): unknown[][];
+  /** A start page token for the change feed (of a shared drive with `driveId`). */
+  changesStartToken(driveId?: string): string;
+  /** Every change since `token` (gog follows the pages), and the next start token. */
+  listChanges(token: string, driveId?: string): ChangeFeed;
 }
 
 /** Quote a sheet title for an A1 range (`'It''s'`). */
@@ -93,12 +116,17 @@ export function createDriveClient(
       JSON.parse(call([...args, '--json'], account, options.downloadTimeoutMs)),
     ).path;
 
-  /** Follow `nextPageToken` until exhausted, yielding each parsed page. */
+  /**
+   * Follow `nextPageToken` until exhausted, yielding each parsed page.
+   * A token that repeats, or more than {@link MAX_PAGES} pages, throws:
+   * the listing is incomplete.
+   */
   function* pages<T extends { nextPageToken?: string }>(
     args: string[],
     schema: { parse: (v: unknown) => T },
     as?: string,
   ): Generator<T> {
+    const seen = new Set<string>();
     let page: string | undefined;
     do {
       const parsed = schema.parse(
@@ -106,8 +134,17 @@ export function createDriveClient(
       );
       yield parsed;
       page = parsed.nextPageToken ?? undefined;
+      if (page) {
+        if (seen.has(page) || seen.size >= MAX_PAGES)
+          throw new Error(
+            `gog ${args.slice(0, 2).join(' ')} did not end after ${String(seen.size + 1)} pages; the listing is incomplete`,
+          );
+        seen.add(page);
+      }
     } while (page);
   }
+  const drive = (driveId?: string): string[] =>
+    driveId === undefined ? [] : ['--drive', driveId];
 
   const listAll = (query: string): DriveFile[] => {
     const args = [
@@ -136,20 +173,9 @@ export function createDriveClient(
       }
       return out;
     },
-    getFile: (id, asAccount) =>
+    getFile: (id, asAccount, fields = GET_FIELDS) =>
       DriveFileSchema.parse(
-        JSON.parse(
-          run(
-            [
-              'drive',
-              'raw',
-              id,
-              '--fields',
-              'id,name,mimeType,parents,driveId',
-            ],
-            asAccount,
-          ),
-        ),
+        JSON.parse(run(['drive', 'raw', id, '--fields', fields], asAccount)),
       ),
     listDriveNames: (asAccount) => {
       const names = new Map<string, string>();
@@ -190,5 +216,30 @@ export function createDriveClient(
     sheetValues: (id, tab) =>
       SheetValuesSchema.parse(json(['sheets', 'get', id, quoteSheetTitle(tab)]))
         .values,
+    changesStartToken: (driveId) =>
+      StartTokenSchema.parse(
+        json(['drive', 'changes', 'start-token', ...drive(driveId)]),
+      ).startPageToken,
+    listChanges: (token, driveId) => {
+      const feed = ChangeListSchema.parse(
+        json([
+          'drive',
+          'changes',
+          'list',
+          '--token',
+          token,
+          '--max',
+          PAGE_SIZE,
+          '--all',
+          ...drive(driveId),
+        ]),
+      );
+      const next = feed.newStartPageToken ?? feed.nextPageToken;
+      if (!next)
+        throw new Error(
+          'gog drive changes list returned no next start token; the change feed is incomplete',
+        );
+      return { changes: feed.changes, newStartPageToken: next };
+    },
   };
 }
