@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { pollSlack } from './poll.js';
-import { c1History, usePollFixture } from './poll.test-helper.js';
+import { c1History, pollConfig, usePollFixture } from './poll.test-helper.js';
 
 vi.mock('@karmaniverous/jeeves', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -146,19 +146,17 @@ describe('pollSlack backlogs', () => {
 
   it('always makes progress, even with a budget already spent', async () => {
     fs.mkdirSync(deps().slackDir, { recursive: true });
-    backlog(3);
+    // The first history fetch spends the channel's and the run's budget.
     let clock = 0;
-    await pollSlack(deps({ now: () => (clock += 1_000_000) }));
+    backlog(3, {}, () => (clock += 1_000_000));
+    await pollSlack(deps({ now: () => clock }));
     expect(runner().state.get('slack|lastTs-C1')).toBe('200.000001');
   });
 
   it('starts a channel with no read position at the configured lookback and keeps that start while it is quiet', async () => {
     fs.mkdirSync(deps().slackDir, { recursive: true });
     api['conversations.history'] = () => ({ ok: true, messages: [] });
-    const config = () => ({
-      backfillBudgetSeconds: 60,
-      newChannelLookbackDays: 0,
-    });
+    const config = () => pollConfig({ newChannelLookbackDays: 0 });
     const start = 1_000_000_000_000;
     await pollSlack(deps({ now: () => start, config }));
     const seeded = `${String(start / 1000)}.000000`;
@@ -176,10 +174,8 @@ describe('pollSlack backlogs', () => {
     fs.mkdirSync(deps().slackDir, { recursive: true });
     api['conversations.history'] = () => ({ ok: true, messages: [] });
     const now = 1_000_000_000_000;
-    const lookback = (days: number) => () => ({
-      backfillBudgetSeconds: 60,
-      newChannelLookbackDays: days,
-    });
+    const lookback = (days: number) => () =>
+      pollConfig({ newChannelLookbackDays: days });
     await pollSlack(deps({ now: () => now, config: lookback(2) }));
     expect(oldestFor('C1')).toEqual([
       `${String(now / 1000 - 2 * 86_400)}.000000`,

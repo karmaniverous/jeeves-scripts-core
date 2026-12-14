@@ -26,5 +26,6 @@ Who a Slack user is across workspaces (and other channels) is `people` in the in
 ## Operator rules
 
 - The bot must be a member of a channel for it to be archived.
+- A channel that hasn't updated may be skipped, not abandoned: check its entry in `{stateDir}/slack/channels.json` (`status`, `lastErrorCode`, `nextRecheckAt`, `lastPolledAt`) before assuming the bot left. See [Channel Lifecycle]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/slack.md#channel-lifecycle).
 - Bot tokens come from the gateway's Slack accounts ([Bot Tokens]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/slack.md#bot-tokens)); never put a token in the instance config.
 - Runner LLM workers have no `message` tool: job scripts read and post Slack for them. See [dispatchers.md]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/dispatchers.md) and `jeeves-daily-briefings`.

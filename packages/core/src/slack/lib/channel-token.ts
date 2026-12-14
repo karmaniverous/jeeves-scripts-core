@@ -6,12 +6,15 @@
  * `sharedTeams`, else the account of the channel's workspace
  * (channel-workspace, looked up with the first token), else that first
  * token. Tags the resolved account on the channel entry (`_account`) so
- * later runs skip the lookup.
+ * later runs skip the lookup. A read that fails with a permanent error is
+ * retried with every other token; the first that reads it re-tags the
+ * channel (#87).
  */
 
 import { slackBotTokens } from '../../lib/openclaw-config.js';
 import { teamToAccount as invert } from './account-teams.js';
 import type { ChannelInfo } from './channel-info.js';
+import { permanentHistoryErrorCode } from './channel-status.js';
 import { channelTeamId } from './channel-workspace.js';
 import { RATE_LIMIT_MS, sleep } from './slack-api.js';
 
@@ -71,4 +74,57 @@ export async function resolveChannelToken(
   const resolvedAccount = teamToAccount[teamId] ?? account;
   channelInfo._account = resolvedAccount;
   return tokensByAccount[resolvedAccount] ?? token;
+}
+
+/**
+ * Runs `read` with the channel's resolved token; on a permanent error, tries
+ * every other configured token in turn, with the channel tagged to that
+ * account and its `teamId` cleared (so the workspace is looked up with the
+ * token that reads it). The first to succeed keeps the new tag and its
+ * result is returned; a failed attempt puts the old tag and `teamId` back.
+ * Every token failing re-throws the first (tagged-account) error.
+ *
+ * A permanent `conversations.history` error surfaces on the first page,
+ * before anything is written or a read position advanced, so a retry can't
+ * duplicate or skip a message.
+ */
+export async function readWithTokenFallback<T>(
+  channelId: string,
+  channelInfo: ChannelInfo,
+  tokensByAccount: Record<string, string>,
+  teams: Record<string, string>,
+  read: (token: string) => Promise<T>,
+  isPermanent: (err: unknown) => boolean = (err) =>
+    permanentHistoryErrorCode(err) !== undefined,
+): Promise<T> {
+  const token = await resolveChannelToken(
+    channelId,
+    channelInfo,
+    tokensByAccount,
+    teams,
+  );
+  try {
+    return await read(token);
+  } catch (first) {
+    if (!isPermanent(first)) throw first;
+    const old = { account: channelInfo._account, teamId: channelInfo.teamId };
+    for (const [account, other] of Object.entries(tokensByAccount)) {
+      if (account === old.account) continue;
+      channelInfo._account = account;
+      delete channelInfo.teamId;
+      try {
+        const result = await read(other);
+        const code = permanentHistoryErrorCode(first) ?? 'error';
+        console.log(
+          `RETAG ${channelId} (${channelInfo.name}): ${String(old.account)} -> ${account} (fallback after ${code})`,
+        );
+        return result;
+      } catch {
+        channelInfo._account = old.account;
+        if (old.teamId === undefined) delete channelInfo.teamId;
+        else channelInfo.teamId = old.teamId;
+      }
+    }
+    throw first;
+  }
 }

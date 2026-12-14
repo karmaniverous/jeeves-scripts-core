@@ -64,6 +64,11 @@ describe('slackConfigSchema', () => {
     expect(slackConfigSchema.parse({})).toEqual({
       channels: {},
       backfillBudgetSeconds: 60,
+      runBudgetSeconds: 240,
+      unreachableAfter: 3,
+      recheckAfterDays: 1,
+      quietAfterDays: 30,
+      quietPollHours: 24,
     });
   });
 

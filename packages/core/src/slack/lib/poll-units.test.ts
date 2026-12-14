@@ -30,7 +30,9 @@ vi.mock('../../config/index.js', () => ({
   getBasePathForSlackWorkspace: () => mocks.basePath,
 }));
 
-const { getTokens, resolveChannelToken } = await import('./channel-token.js');
+const { getTokens, readWithTokenFallback, resolveChannelToken } =
+  await import('./channel-token.js');
+const { SlackApiError } = await import('../../lib/slack-client.js');
 const { getTeamId } = await import('./account-teams.js');
 const { enrichFileContent } = await import('./file-content.js');
 const { writeMessage } = await import('./message-writer.js');
@@ -130,6 +132,76 @@ describe('channel-token', () => {
     await expect(resolveChannelToken('C1', channel(), {}, {})).rejects.toThrow(
       'No Slack token available for channel C1.',
     );
+  });
+});
+
+describe('readWithTokenFallback', () => {
+  const tokens = { default: 'xoxb-d', work: 'xoxb-work', other: 'xoxb-o' };
+  const gone = new SlackApiError('conversations.history', 'not_in_channel');
+
+  it('returns the tagged token’s read without trying another', async () => {
+    const read = vi.fn((t: string) => Promise.resolve(t));
+    const info = channel({ _account: 'default', teamId: 'Tmain' });
+    await expect(
+      readWithTokenFallback('C1', info, tokens, {}, read),
+    ).resolves.toBe('xoxb-d');
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(info).toMatchObject({ _account: 'default', teamId: 'Tmain' });
+  });
+
+  it('after a permanent error, re-tags the channel to the first other token that reads it, clearing teamId', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const seen: { token: string; teamId: string | undefined }[] = [];
+    const info = channel({ _account: 'default', teamId: 'Tmain' });
+    const read = (t: string) => {
+      seen.push({ token: t, teamId: info.teamId });
+      return t === 'xoxb-o' ? Promise.resolve('ok') : Promise.reject(gone);
+    };
+    await expect(
+      readWithTokenFallback('C1', info, tokens, {}, read),
+    ).resolves.toBe('ok');
+    expect(seen).toEqual([
+      { token: 'xoxb-d', teamId: 'Tmain' },
+      { token: 'xoxb-work', teamId: undefined },
+      { token: 'xoxb-o', teamId: undefined },
+    ]);
+    expect(info._account).toBe('other');
+    expect(info.teamId).toBeUndefined();
+    expect(console.log).toHaveBeenCalledWith(
+      'RETAG C1 (general): default -> other (fallback after not_in_channel)',
+    );
+  });
+
+  it('re-throws the first error and restores the tag and teamId when every token fails', async () => {
+    const info = channel({ _account: 'work', teamId: 'Twork' });
+    const read = vi.fn((t: string) =>
+      Promise.reject(t === 'xoxb-work' ? gone : new Error(`other ${t}`)),
+    );
+    await expect(
+      readWithTokenFallback('C1', info, tokens, {}, read),
+    ).rejects.toBe(gone);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(info).toMatchObject({ _account: 'work', teamId: 'Twork' });
+  });
+
+  it('restores a missing teamId as missing', async () => {
+    const info = channel({ _account: 'work' });
+    const read = () => Promise.reject(gone);
+    await expect(
+      readWithTokenFallback('C1', info, tokens, {}, read),
+    ).rejects.toBe(gone);
+    expect(info).not.toHaveProperty('teamId');
+    expect(info._account).toBe('work');
+  });
+
+  it('does not retry a transient error', async () => {
+    const info = channel({ _account: 'default' });
+    const transient = new SlackApiError('conversations.history', 'ratelimited');
+    const read = vi.fn(() => Promise.reject(transient));
+    await expect(
+      readWithTokenFallback('C1', info, tokens, {}, read),
+    ).rejects.toBe(transient);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });
 

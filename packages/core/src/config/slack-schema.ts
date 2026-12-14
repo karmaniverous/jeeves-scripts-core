@@ -70,6 +70,27 @@ export const slackConfigSchema = z.object({
    * full history.
    */
   newChannelLookbackDays: z.number().nonnegative().optional(),
+  /**
+   * `slack-poll`: the whole run's time budget. Channels not started by then
+   * are logged and come first next run. Keep it at least 30 s under the
+   * job's `timeout_seconds` (300 in the shipped manifest).
+   */
+  runBudgetSeconds: z.number().int().positive().max(3600).default(240),
+  /**
+   * `slack-poll`: consecutive permanent read errors (on every token) before
+   * a still-listed channel is marked `unreachable` and skipped.
+   */
+  unreachableAfter: z.number().int().positive().default(3),
+  /** `slack-poll`: days between re-checks of an `inactive` or `unreachable` channel. */
+  recheckAfterDays: z.number().int().positive().default(1),
+  /**
+   * `slack-poll`: days since a channel's last message before it counts as
+   * quiet and is polled only every `quietPollHours`; `null` polls every
+   * active channel every run.
+   */
+  quietAfterDays: z.number().int().positive().nullable().default(30),
+  /** `slack-poll`: the longest a quiet channel goes unpolled (1 to 168 hours). */
+  quietPollHours: z.number().int().min(1).max(168).default(24),
   /** `slack-refresh-channel-meta` (spec 2.6); absent: it skips. */
   channelMeta: slackChannelMetaSchema.optional(),
 });

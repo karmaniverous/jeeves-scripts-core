@@ -40,6 +40,12 @@ const channelInfoSchema = z.looseObject({
   _autoDiscovered: z.string().optional(),
   _account: z.string().optional(),
   teamId: z.string().optional(),
+  status: z.enum(['inactive', 'unreachable']).optional(),
+  consecutiveFailures: z.number().int().nonnegative().optional(),
+  lastErrorCode: z.string().optional(),
+  lastListedAt: z.string().optional(),
+  nextRecheckAt: z.string().optional(),
+  lastPolledAt: z.string().optional(),
 });
 
 /** A cached Slack user. */

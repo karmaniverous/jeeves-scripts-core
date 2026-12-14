@@ -25,4 +25,16 @@ export interface ChannelInfo {
   _account?: string;
   /** The channel's workspace (team id), for silo routing; see channel-workspace. */
   teamId?: string;
+  /** The lifecycle state (channel-status); absent means active. */
+  status?: 'inactive' | 'unreachable';
+  /** Consecutive permanent `conversations.history` errors since the last success. */
+  consecutiveFailures?: number;
+  /** The last permanent error code counted (`channel_not_found`, `not_in_channel`, `is_archived`). */
+  lastErrorCode?: string;
+  /** The last run that saw the channel in any account's `conversations.list` (ISO). */
+  lastListedAt?: string;
+  /** When a non-active channel is next tried (ISO). */
+  nextRecheckAt?: string;
+  /** The last run that tried to read the channel (ISO), for fair order. */
+  lastPolledAt?: string;
 }

@@ -27,8 +27,9 @@ flowchart LR
 - Loads Slack bot tokens (see [Bot Tokens](#bot-tokens)).
 - Discovers all channel types the bot is a member of (public, private, IM, MPIM), excluding archived, for every token's account (IMs always count). Each run refreshes known channels' name and flags from Slack and adds new ones with `_autoDiscovered` (timestamp) and `_account` (the token's account name), in the [Slack cache](#slack-cache-state).
 - Reads conversation history since the last read position per channel, oldest first, one page (200 messages) at a time: given `oldest` and no `latest`, Slack returns the messages just after `oldest`, so each page is fetched from the position just saved and nothing is fetched ahead of what is written. The exception is `oldest: '0'`, which Slack treats as unset and answers with the channel's newest messages; the poller never sends it (its floor, `HISTORY_FLOOR`, is `'1'`). Read positions are instance state in the jeeves-runner state store (see [Read Positions](#read-positions-state)).
-- **Backlogs.** A channel gets at most `slack.backfillBudgetSeconds` (default 60) per run, page fetches included. After the budget no further message or page is started (at least one message always is, so a backlog always progresses); the poll logs `backfilling <channelId> (<name>): N written, resuming next run` and moves on to the next channel. A large backlog (a newly joined old channel, a lost position, a first poll) is ingested over several runs, and channels after it are polled every run. Keep the budget well under the job's timeout (300 s).
-- A channel Slack no longer shows to the bot (`channel_not_found`: left, deleted, a DM no longer visible) logs `SKIP <channelId>: ...` (a warning), not `ERROR`.
+- **Backlogs.** A channel gets at most `slack.backfillBudgetSeconds` (default 60) per run, page fetches included. After the budget no further message or page is started (at least one message always is, so a backlog always progresses); the poll logs `backfilling <channelId> (<name>): N written, resuming next run` and moves on to the next channel. A large backlog (a newly joined old channel, a lost position, a first poll) is ingested over several runs.
+- **Run budget and order.** The whole run gets `slack.runBudgetSeconds` (default 240). Channels are read per account: every account's list runs at the same time, and within one account one channel at a time, `RATE_LIMIT_MS` (1.2 s) apart, which is Slack's `conversations.history` floor of 50 calls a minute per workspace per app. Each account reads its channels least-recently-polled first (`lastPolledAt`, never-polled first), so a channel the budget didn't reach comes first next run. Before each channel the shared deadline is checked; past it, the run logs `run budget spent: N channel(s) not reached: <id, id, ...>` and saves the cache. Keep `runBudgetSeconds` at least 30 s under the job's `timeout_seconds` (300 in the shipped manifest, so raise both together); `config check` can't see the manifest, so this isn't checked.
+- A channel that can't be read is handled by its [lifecycle](#channel-lifecycle): a permanent error (`channel_not_found`, `not_in_channel`, `is_archived`) logs `SKIP <channelId>: ...` (a warning) and counts toward `unreachable`; any other error logs `ERROR <channelId>: ...` and is not counted.
 - For a channel with new messages, re-reads its members (`conversations.members`) when they are more than a day old; they are written as each message's `participants`.
 - Fetches thread replies for threaded messages.
 - Enriches text-extractable file attachments (`text`, `post`, `snippet`) by fetching content via `files.info` + `url_private_download` and inlining as `files[].markdown`. Inline cap: 256 KiB (`MAX_INLINE_BYTES` in `lib/file-content.ts`). A file whose Slack-reported size is over the cap is not downloaded; a download whose `Content-Length` is over it is abandoned; a body without a length is read only up to the cap. Such a file gets no `markdown`: `files[].markdownSkipped` says why (e.g. `too large to inline: size 300000 bytes > 262144-byte cap`) and the poll logs a `Skipped content for file` line.
@@ -38,6 +39,41 @@ flowchart LR
 - Handles channel renames by detecting the directory ending in `({channelId})` under another name and renaming it. If that rename fails for any reason (e.g. `EPERM` on Windows while the watcher holds the directory open, or `EBUSY`, `EACCES`, `EXDEV`), the poll logs one `WARN <channelId>: could not rename "<old>" -> "<new>" (<code>); keeping "<old>"` line and keeps writing to the existing directory; the rename is retried on the next run. If a directory with the current name already exists it is used, and any other `({channelId})` directory is left as is.
 - Resolves workspace routing via `getBasePathForSlackWorkspace()` for multi-workspace setups.
 - Names message authors (`userName`: real name, else handle) from the Slack user cache, re-read from `users.list` when more than a day old. An author listed in `people` (`slack` / the channel's `_account`, `default` when unset / user id; [config.md](./config.md#people)) gets the configured name as `userName` and a `personId` field instead; unlisted authors have no `personId`.
+
+## Channel Lifecycle
+
+Every cached channel has a `status` in `channels.json`: none (active), `inactive` or `unreachable`. A cache written before core 0.6 has none, so every channel loads as active.
+
+| Status | Set when | Cleared when |
+| --- | --- | --- |
+| active (no `status`) | a new channel; a recovered or reactivated one |  |
+| `inactive` | the channel is in no account's `conversations.list` this run (left, deleted, a closed DM, or archived: the list excludes archived channels) | it is listed again (`REACTIVATED <id> (<name>)`) |
+| `unreachable` | still listed, but `conversations.history` failed with a permanent code on every token `slack.unreachableAfter` runs in a row (`UNREACHABLE <id> (<name>): N consecutive <code>`) | a re-check reads it (`RECOVERED <id> (<name>)`), or it drops out of every listing and turns `inactive` |
+
+```mermaid
+stateDiagram-v2
+  [*] --> Active
+  Active --> Inactive: not in any account's listing
+  Active --> Unreachable: unreachableAfter permanent read errors
+  Unreachable --> Active: a re-check reads it
+  Unreachable --> Inactive: not in any account's listing
+  Inactive --> Active: listed again
+```
+
+- A channel that turns `inactive` gets one more read that run, which picks up the last messages of a freshly archived channel.
+- An `inactive` or `unreachable` channel is skipped until `nextRecheckAt` (`slack.recheckAfterDays`, default 1, out), then read once and re-scheduled. The run logs `skipped <n> inactive/unreachable channel(s) (see channels.json)` once rather than an error per channel. Reading an `inactive` channel never reactivates it; only a listing does.
+- When an account's listing fails, no channel is marked `inactive` that run (`Channel listing incomplete: no channel marked inactive this run`).
+- **Quiet channels.** An active channel whose read position is older than `slack.quietAfterDays` (default 30) is quiet: it is read only when its `lastPolledAt` is at least `slack.quietPollHours` (default 24) old, and the run logs `quiet: <n> channel(s) not due`. A message in a quiet channel can reach the archive up to `quietPollHours` (plus one run) late; once one is read, the channel is no longer quiet. A channel with no read position is never quiet; `quietAfterDays: null` reads every active channel every run.
+
+Why hasn't a channel updated? Look at its entry in `{stateDir}/slack/channels.json` first: `status`, `lastErrorCode`, `consecutiveFailures`, `nextRecheckAt` and `lastPolledAt` say whether it is skipped, failing, quiet or just not reached.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `slack.runBudgetSeconds` | `240` | The whole run's budget (1 to 3600 s). |
+| `slack.unreachableAfter` | `3` | Consecutive permanent read errors before `unreachable`. |
+| `slack.recheckAfterDays` | `1` | Days between re-checks of `inactive` and `unreachable` channels. |
+| `slack.quietAfterDays` | `30` | Days since a channel's last message before it is quiet; `null` turns quiet throttling off. |
+| `slack.quietPollHours` | `24` | The longest a quiet channel goes unread (1 to 168 hours). |
 
 ## Read Positions (State)
 
@@ -71,7 +107,7 @@ Everything Slack can tell us about a channel or user is read from Slack with the
 
 | File | Content | Refreshed |
 | --- | --- | --- |
-| `{stateDir}/slack/channels.json` | Per channel id: `name`, `type` (`channel`/`dm`/`mpim`), `isPrivate`, `isArchived`, `isSlackConnect`, `sharedTeams`, `participants` (+ `participantsAt`), `_autoDiscovered`, `_account`, `teamId` | Names and flags every run (`conversations.list`); members at most daily, only for channels with new messages; `teamId` once per channel (below) |
+| `{stateDir}/slack/channels.json` | Per channel id: `name`, `type` (`channel`/`dm`/`mpim`), `isPrivate`, `isArchived`, `isSlackConnect`, `sharedTeams`, `participants` (+ `participantsAt`), `_autoDiscovered`, `_account`, `teamId`; and the [lifecycle](#channel-lifecycle) fields `status`, `consecutiveFailures`, `lastErrorCode`, `lastListedAt`, `nextRecheckAt`, `lastPolledAt` | Names and flags every run (`conversations.list`); members at most daily, only for channels with new messages; `teamId` once per channel (below), again after a re-tag; lifecycle fields every run |
 | `{stateDir}/slack/accounts.json` | Per gateway Slack account: its workspace (team id) | Once per account (`auth.test`) |
 | `{stateDir}/slack/users.json` | Per user id: `name` (handle), `alias` (real name), `emails` (profile email; needs `users:read.email`), `is_bot` | At most daily (`users.list`, every account); users no longer listed are kept |
 
@@ -117,6 +153,13 @@ Code reads an entry with `getChannelConfig(channelId)` (`lib/channel-config.ts`)
 3. The flat `channels.slack.botToken` in that file, as account `default`.
 
 No config file, or no token in it, fails the run. Each channel is read with the token of its account (`_account`, else its Slack Connect `sharedTeams`, else whichever token can resolve it).
+
+**Fallback and re-tag (#87).** A Slack Connect channel can end up tagged to an account that can't read it. Two things fix that:
+
+- Discovery: a channel whose tagged account listed it without being a member, while another account is a member, moves to that account (`RETAG <id> (<name>): <old> -> <new> (listed there, not under its tag)`). A channel whose tagged account's listing failed keeps its tag.
+- Reading: a read that fails with a permanent error is tried with every other token. The first that reads it re-tags the channel (`RETAG <id> (<name>): <old> -> <new> (fallback after <code>)`). The error comes on the first page, before anything is written, so the retry can't duplicate or skip a message. `slack-poll` and `slack-backfill-history` both do this; only `slack-poll` saves the new tag.
+
+A re-tag clears the channel's cached `teamId`, so its workspace (and silo) is looked up again with the token that reads it. Messages already archived under the wrong silo are not moved (Decision 36): after upgrading, an instance that sees a `RETAG` line checks that channel's archive placement by hand. The channel's read position never advanced while every read failed, so the next run resumes from it; a channel with no read position at all can be caught up with [`slack-backfill-history`](#re-reading-history).
 
 ## Channel Status Recaps
 
@@ -286,7 +329,11 @@ try {
 | `lib/slack-cache.ts` | The Slack cache files in `{stateDir}/slack` (load, save, user display names) |
 | `lib/channel-workspace.ts` | A channel's workspace (`teamId` on its cache entry), looked up once; DMs take their account's |
 | `lib/account-teams.ts` | Each bot account's workspace (`auth.test`, cached in `{stateDir}/slack/accounts.json`); the primary workspace is the `default` account's |
-| `lib/slack-sync.ts` | Refresh the cache from Slack: discovery, users, members |
+| `lib/slack-sync.ts` | Refresh the cache from Slack: discovery (with the listed ids and the discovery re-tag), users, members |
+| `lib/channel-token.ts` | Bot tokens, a channel's token, and `readWithTokenFallback()` (the read-side re-tag) |
+| `lib/channel-status.ts` | The [channel lifecycle](#channel-lifecycle) rules and quiet channels (pure) |
+| `lib/poll-plan.ts` | Which channels a run reads, grouped by account, least-recently-polled first (pure) |
+| `lib/poll-one.ts` | Read one channel and record the outcome on its cache entry |
 | `lib/map-helpers.ts` | jeeves-watcher map helpers (namespace `slack`): `resolveSlackUserEmails(ids)` from the user cache, `resolveSlackChannelMeta(id)` = the channel's `slack.channels` entry. Point the watcher's `mapHelpers.slack.path` at the built file, `node_modules/@karmaniverous/jeeves-scripts-core/dist/slack/lib/map-helpers.js` in the instance; it finds the instance config from `JEEVES_SCRIPTS_CONFIG`, else the nearest `jeeves-scripts.json` above it (pointer or legacy config), and reloads it when the config file changes |
 | `lib/read-channel.ts` | `pollChannel()`: read one channel oldest first, page by page, writing each message and saving the position after each; optional `before` bound. Shared by `slack-poll` and `slack-backfill-history` |
 | `lib/cursors.ts` | Read-position state in the runner store (`slack` / `lastTs-<channelId>`): Slack ts schema, load, save |

@@ -2,7 +2,8 @@
  * @module slack/lib/slack-sync
  *
  * Refresh the Slack cache (slack-cache) from Slack for slack/poll:
- * channels the bots can read (`conversations.list`, every run), channel
+ * channels the bots can read (`conversations.list`, every run, re-tagging
+ * a channel listed only under another account), channel
  * members (`conversations.members`, at most daily, only for channels
  * with new messages) and users (`users.list`, at most daily). A failed
  * refresh is logged and the cached values are kept.
@@ -84,28 +85,94 @@ export function mergeDiscovered(
   return added;
 }
 
-/** Discover channels for every account; returns the number added. */
+/** What one run's discovery saw across every account. */
+export interface DiscoveryResult {
+  /** Channels added to the cache. */
+  added: number;
+  /** Every channel id any account's `conversations.list` returned, member or not. */
+  listedIds: Set<string>;
+  /** False when some account's listing failed, so `listedIds` may be short. */
+  complete: boolean;
+}
+
+/**
+ * Re-tag every cached channel whose tagged account could list it this run
+ * but isn't a member, when another account is (#87): its `_account` moves
+ * there and its cached `teamId` is cleared, so the next read looks the
+ * workspace up again with a token that can read it. A channel whose tagged
+ * account's listing failed is left alone.
+ */
+function retagListed(
+  channels: Record<string, ChannelInfo>,
+  memberAccounts: ReadonlyMap<string, readonly string[]>,
+  listedAccounts: ReadonlySet<string>,
+  configured: ReadonlySet<string>,
+): void {
+  for (const [id, info] of Object.entries(channels)) {
+    const old = info._account;
+    const members = memberAccounts.get(id);
+    if (old === undefined || members === undefined || members.includes(old))
+      continue;
+    if (configured.has(old) && !listedAccounts.has(old)) continue;
+    const next = members[0];
+    if (next === undefined) continue;
+    info._account = next;
+    delete info.teamId;
+    console.log(
+      `RETAG ${id} (${info.name}): ${old} -> ${next} (listed there, not under its tag)`,
+    );
+  }
+}
+
+/**
+ * Discover channels for every account, then re-tag channels listed (as a
+ * member) only under another account. A failing account is logged and
+ * skipped; the result says the listing was incomplete.
+ */
 export async function discoverAll(
   channels: Record<string, ChannelInfo>,
   tokensByAccount: Record<string, string>,
   discover: (token: string) => Promise<SlackChannel[]> = discoverChannels,
-): Promise<number> {
-  let total = 0;
+): Promise<DiscoveryResult> {
+  let added = 0;
+  let complete = true;
+  const listedIds = new Set<string>();
+  const listedAccounts = new Set<string>();
+  const memberAccounts = new Map<string, string[]>();
   for (const [account, token] of Object.entries(tokensByAccount)) {
+    let listed: SlackChannel[];
     try {
-      const added = mergeDiscovered(channels, await discover(token), account);
-      if (added > 0)
-        console.log(
-          `Auto-discovered ${String(added)} new channel(s) for account "${account}"`,
-        );
-      total += added;
+      listed = await discover(token);
     } catch (err) {
+      complete = false;
       console.error(
         `Channel discovery failed for account "${account}" (non-fatal): ${errorText(err)}`,
       );
+      continue;
     }
+    listedAccounts.add(account);
+    for (const ch of listed) {
+      listedIds.add(ch.id);
+      if (ch.is_member || ch.is_im)
+        memberAccounts.set(ch.id, [
+          ...(memberAccounts.get(ch.id) ?? []),
+          account,
+        ]);
+    }
+    const n = mergeDiscovered(channels, listed, account);
+    if (n > 0)
+      console.log(
+        `Auto-discovered ${String(n)} new channel(s) for account "${account}"`,
+      );
+    added += n;
   }
-  return total;
+  retagListed(
+    channels,
+    memberAccounts,
+    listedAccounts,
+    new Set(Object.keys(tokensByAccount)),
+  );
+  return { added, listedIds, complete };
 }
 
 /** The cache record for a `users.list` member. */
