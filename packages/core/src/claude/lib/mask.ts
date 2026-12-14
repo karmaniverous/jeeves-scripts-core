@@ -29,11 +29,13 @@ interface Rule {
    * @param match - The match.
    * @param groups - Its capture groups (`''` when a group didn't take part).
    * @param before - The text before the match.
+   * @param after - The text after the match.
    */
   replace?: (
     match: string,
     groups: string[],
     before: string,
+    after: string,
   ) => string | undefined;
 }
 
@@ -57,6 +59,17 @@ const jsonQuotesDiffer = (head: string): boolean => {
  * `case 'authorization': return`, since a dict repr quotes its string values.
  */
 const SINGLE_QUOTED_KEY = /'\s*[:=]\s*$/;
+
+/** What can follow a value that runs to the end of its line or string. */
+const LINE_END = /^(?:$|\r?\n|\\[nr]|\\?")/;
+
+/**
+ * Whether an unquoted value after a `'`-closed key is code rather than a
+ * YAML-style `'authorization': token` line: code goes on after the value, or
+ * the value ends in `,`, `;`, `)`, `}` or `]`.
+ */
+const isCodeValue = (value: string, after: string): boolean =>
+  !LINE_END.test(after) || /[,;)}\]]$/.test(value);
 
 /** The `_` parts that make an upper-case variable name a secret's. */
 const SECRET_WORDS = new Set([
@@ -110,8 +123,11 @@ const RULES: readonly Rule[] = [
     // A bare value only in a quoted field or a header (`Authorization:`, or
     // any case after a quote or a line break), so code such as
     // `const authorization = ...` is left alone.
-    replace: (_m, [head = '', scheme = ''], before) =>
-      jsonQuotesDiffer(head) || (!scheme && SINGLE_QUOTED_KEY.test(head))
+    replace: (match, [head = '', scheme = ''], before, after) =>
+      jsonQuotesDiffer(head) ||
+      (!scheme &&
+        SINGLE_QUOTED_KEY.test(head) &&
+        isCodeValue(match.slice(head.length), after))
         ? undefined
         : scheme ||
             /["']/.test(head) ||
@@ -184,7 +200,12 @@ const maskSpan = (span: string, counts: Record<string, number>): string =>
           .slice(0, -2)
           .map((g) => (g as string | undefined) ?? '');
         const masked = replace
-          ? replace(match, groups, text.slice(0, offset))
+          ? replace(
+              match,
+              groups,
+              text.slice(0, offset),
+              text.slice(offset + match.length),
+            )
           : redacted(kind);
         if (masked === undefined) return match;
         counts[kind] = (counts[kind] ?? 0) + 1;

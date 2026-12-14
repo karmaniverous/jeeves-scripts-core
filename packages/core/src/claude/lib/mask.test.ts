@@ -128,6 +128,18 @@ describe('maskSecrets', () => {
       "{'User-Agent': 'x', 'Authorization': 'Bearer [REDACTED:authorization]'}",
     ],
     [
+      "'authorization': abc123opaque",
+      "'authorization': [REDACTED:authorization]",
+    ],
+    [
+      "headers:\n  'Authorization': abc123opaque\n",
+      "headers:\n  'Authorization': [REDACTED:authorization]\n",
+    ],
+    [
+      "'authorization' = abc123opaque",
+      "'authorization' = [REDACTED:authorization]",
+    ],
+    [
       "'authorization': Bearer abc123opaque",
       "'authorization': Bearer [REDACTED:authorization]",
     ],
@@ -158,6 +170,7 @@ describe('maskSecrets', () => {
     "{'authorization': None}",
     "assert 'authorization' == key.lower()",
     "headers = {'Authorization': f'Bearer {token}'}",
+    "{\n  'Authorization': token,\n}",
     '&Config{\n\tAuthorization: cfg.Token,\n}',
   ])('leaves code that names authorization alone: %s', (code) => {
     expect(maskSecrets(line(code))).toEqual({ text: line(code), counts: {} });
