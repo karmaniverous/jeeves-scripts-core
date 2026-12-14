@@ -52,6 +52,12 @@ const jsonQuotesDiffer = (head: string): boolean => {
   return BARE_QUOTE.test(head.slice(0, at)) !== BARE_QUOTE.test(head.slice(at));
 };
 
+/**
+ * A key closed by `'` with no quote after the separator: code such as
+ * `case 'authorization': return`, since a dict repr quotes its string values.
+ */
+const SINGLE_QUOTED_KEY = /'\s*[:=]\s*$/;
+
 /** The `_` parts that make an upper-case variable name a secret's. */
 const SECRET_WORDS = new Set([
   'KEY',
@@ -105,7 +111,7 @@ const RULES: readonly Rule[] = [
     // any case after a quote or a line break), so code such as
     // `const authorization = ...` is left alone.
     replace: (_m, [head = '', scheme = ''], before) =>
-      jsonQuotesDiffer(head)
+      jsonQuotesDiffer(head) || (!scheme && SINGLE_QUOTED_KEY.test(head))
         ? undefined
         : scheme ||
             /["']/.test(head) ||

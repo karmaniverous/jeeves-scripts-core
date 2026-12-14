@@ -35,8 +35,9 @@ describe('maskSecrets on crafted lines', () => {
 describe('maskSecrets on generated lines', () => {
   /** A small seeded generator, so a failure always replays. */
   const random = (seed: number) => () => {
-    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-    return seed / 2_147_483_648;
+    // Park-Miller: 16_807 x 2^31 stays below 2^53, so every step is exact.
+    seed = (seed * 16_807) % 2_147_483_647;
+    return seed / 2_147_483_647;
   };
   const pieces = [
     'authorization',
@@ -79,12 +80,14 @@ describe('maskSecrets on generated lines', () => {
         () => [text()],
       ])();
     const broken: string[] = [];
+    const seen = new Set<string>();
     for (let i = 0; i < 20_000; i++) {
       const raw = JSON.stringify({
         [text()]: value(),
         authorization: value(),
         t: text(),
       });
+      seen.add(raw);
       const { text: masked } = maskSecrets(raw);
       try {
         JSON.parse(masked);
@@ -93,5 +96,7 @@ describe('maskSecrets on generated lines', () => {
       }
     }
     expect(broken).toEqual([]);
+    // The generator must not cycle: nearly every line is new.
+    expect(seen.size).toBeGreaterThan(19_000);
   });
 });
