@@ -64,7 +64,12 @@ export const manifestFileSchema = z.record(z.string(), manifestEntrySchema);
 export type ManifestEntry = z.infer<typeof manifestEntrySchema>;
 
 /** A manifest entry with its id and domain (the file it came from). */
-export type JobManifest = ManifestEntry & { id: string; domain: string };
+export type JobManifest = ManifestEntry & {
+  /** The job id (the entry's key). */
+  id: string;
+  /** The domain: the manifest file's name. */
+  domain: string;
+};
 
 /** Core's `jobs/` directory: two levels up from `src/runnables` or `dist/runnables`. */
 export const coreManifestDir = (): string =>

@@ -29,7 +29,7 @@ node "$JEEVES_SCRIPTS_DIR/bin/jeeves-scripts.js" config check
 
 ## Operator rules
 
-- **Edit the config with `config set` / `config unset`, never by hand and never by a PR** ([config.md]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/config.md#editing-the-config)): dry run first, then `--live`. Both validate as `config check` does and back the file up.
+- **Edit the config with `config set` / `config unset`, never by hand and never by a PR** ([config.md]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/config.md#editing-the-config)): dry run first, then `--live`. Both validate as `config check` does and back the file up. Keys that are only valid together (two new jobs' configs) go in one command as `<path> <value>` pairs, so they are validated and written at once.
 - **If `config check` warns that the config is in the instance repo**, tell the operator; moving it is [a runbook]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/config.md#moving-the-config), not something to do unasked.
 - **Never put a secret in the instance config** or commit one; the config's secret guard rejects them.
 - **Fix shared behaviour in core** (branch, PR, release, bump the pin), never by editing `node_modules` or copying core code into `src/`. What core accepts, and how a feature gets there: [Changing core]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/runnables.md#changing-core).

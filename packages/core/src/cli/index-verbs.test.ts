@@ -14,12 +14,14 @@ const mocks = vi.hoisted(() => ({
   runSkills: vi.fn(),
   openclawPresent: vi.fn(),
   instanceConfigCheck: vi.fn(),
-  configEdit: vi.fn(),
+  configEditMany: vi.fn(),
 }));
 vi.mock('./config-check.js', () => ({
   instanceConfigCheck: mocks.instanceConfigCheck,
 }));
-vi.mock('./config-edit.js', () => ({ configEdit: mocks.configEdit }));
+vi.mock('./config-edit.js', () => ({
+  configEditMany: mocks.configEditMany,
+}));
 vi.mock('./run.js', () => ({ runJob: mocks.runJob }));
 vi.mock('./list.js', () => ({
   listRunnables: mocks.listRunnables,
@@ -99,36 +101,51 @@ describe('CLI verb failures and exit codes', () => {
     });
   });
 
-  it('config set / unset: pass the edit through, print its lines and exit 1 when invalid (#57)', async () => {
-    mocks.configEdit.mockResolvedValueOnce({
+  it('config set / unset: pass the edits through as one write, print its lines and exit 1 when invalid (#57, #93)', async () => {
+    mocks.configEditMany.mockResolvedValueOnce({
       ok: true,
       lines: ['+ a.b: 3'],
       errors: [],
     });
-    await expect(cli('config', 'set', 'a.b', '3', '--live')).resolves.toBe(0);
-    expect(mocks.configEdit).toHaveBeenCalledWith(expect.any(String), {
-      path: 'a.b',
-      edit: { set: 3 },
+    await expect(
+      cli('config', 'set', 'a.b', '3', 'c.d', 'e.f', '--live'),
+    ).resolves.toBe(0);
+    expect(mocks.configEditMany).toHaveBeenCalledWith(expect.any(String), {
+      edits: [
+        { path: 'a.b', edit: { set: 3 } },
+        // A value that looks like a path is still a value.
+        { path: 'c.d', edit: { set: 'e.f' } },
+      ],
       live: true,
       configPath: undefined,
     });
     expect(logs).toContain('+ a.b: 3');
 
-    mocks.configEdit.mockResolvedValueOnce({
+    mocks.configEditMany.mockResolvedValueOnce({
       ok: false,
       lines: [],
       errors: ['bad'],
     });
     await expect(
-      cli('config', 'unset', 'a', '--config', 'f.json'),
+      cli('config', 'unset', 'a', 'b.c', '--config', 'f.json'),
     ).resolves.toBe(1);
-    expect(mocks.configEdit).toHaveBeenLastCalledWith(expect.any(String), {
-      path: 'a',
-      edit: { unset: true },
+    expect(mocks.configEditMany).toHaveBeenLastCalledWith(expect.any(String), {
+      edits: [
+        { path: 'a', edit: { unset: true } },
+        { path: 'b.c', edit: { unset: true } },
+      ],
       live: false,
       configPath: 'f.json',
     });
     expect(errors).toContain('bad');
+  });
+
+  it('config set: an odd number of arguments is a usage error before anything runs (#93)', async () => {
+    await expect(cli('config', 'set', 'a.b', '1', 'c.d')).resolves.toBe(1);
+    expect(errors).toContain(
+      'config set: expects pairs of <path> <value>; got 3 arguments (odd number)',
+    );
+    expect(mocks.configEditMany).not.toHaveBeenCalled();
   });
 
   it('reports an error no verb caught as the program failing', async () => {

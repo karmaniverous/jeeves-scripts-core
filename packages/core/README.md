@@ -112,7 +112,7 @@ One file, `<config dir>/config.json` outside the repo, holds every setting; it n
 }
 ```
 
-Change it with `config set` / `config unset` (dry run unless `--live`; validated, backed up, written atomically). A full config still in the repo works, with a warning to move it.
+Change it with `config set` / `config unset` (dry run unless `--live`; several keys in one command are validated and written together; backed up, written atomically). A full config still in the repo works, with a warning to move it.
 
 See [`guides/config.md`](guides/config.md).
 

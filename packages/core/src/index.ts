@@ -31,6 +31,11 @@ export type {
   TokenCategory,
   Tokens,
 } from './admin/types/token-metrics.js';
+export {
+  instanceConfigCheck,
+  type InstanceConfigCheckDeps,
+} from './cli/config-check.js';
+export type { LoadPluginDeps } from './cli/load-plugin.js';
 export * from './config/index.js';
 export { convertDocxToMd } from './convert/docx-to-md.js';
 export type { ConvertResult } from './convert/lib/convert-files.js';
@@ -153,6 +158,7 @@ export {
   type RunnableConfigSchema,
 } from './runnables/define-runnable.js';
 export * from './runnables/deprecated.js';
+export type { JobManifest, ManifestEntry } from './runnables/manifest.js';
 export {
   definePlugin,
   isJobOverride,
@@ -167,6 +173,7 @@ export {
   type PluginDeclaration,
   pluginDeclarationSchema,
 } from './runnables/plugin.js';
+export type { RegistryEntry } from './runnables/registry.js';
 export {
   argFlag,
   argOptional,
