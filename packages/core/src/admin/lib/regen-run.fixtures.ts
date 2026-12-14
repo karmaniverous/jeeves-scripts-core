@@ -58,7 +58,7 @@ export function harness(stored: Record<string, string> = {}) {
         _t: number,
         cursors: Record<string, unknown>,
         _b: unknown,
-        _s: unknown,
+        _s: Set<string>,
         o: { countedOnly?: boolean },
       ) => {
         log.push('scan-cc');

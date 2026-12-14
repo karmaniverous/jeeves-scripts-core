@@ -103,6 +103,7 @@ const EXPECTED = [
   'imapConnectionSchema',
   'imapPasswordSchema',
   'imapSecretPath',
+  'instanceConfigCheck',
   'instanceSchema',
   'integrations',
   'integrationsSchema',

@@ -17,6 +17,7 @@ import { readJson } from '@karmaniverous/jeeves';
 import { constants } from '../../lib/constants.js';
 import type { TokenCategory } from '../types/token-metrics.js';
 import { TOKEN_CATEGORIES } from '../types/token-metrics.js';
+import { isInternalModel } from './internal-models.js';
 import type { ModelRates, RateCardConfig } from './rate-card-schema.js';
 import { parseRateCard } from './rate-card-schema.js';
 
@@ -48,14 +49,17 @@ export function resetRateCard(): void {
 
 /**
  * Get rates for a specific model. Returns zero rates if the
- * model is not in the rate card (with a console warning).
+ * model is not in the rate card (with a console warning, except for an
+ * internal id, which is zero by design).
  */
 export function getModelRates(model: string): ModelRates {
   const card = loadRateCard();
   const rates = card.models[model];
   if (rates) return rates;
 
-  console.warn(`[rate-card] No rates for model "${model}", using zero`);
+  // An internal id is zero by design; the collector logs it once per run.
+  if (!isInternalModel(model))
+    console.warn(`[rate-card] No rates for model "${model}", using zero`);
   return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 }
 

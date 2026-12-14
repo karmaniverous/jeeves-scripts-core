@@ -63,26 +63,41 @@ const isCoreSkillsDir = (dir: string): boolean =>
     .replace(/\/+$/, '')
     .endsWith(`/node_modules/${CORE_PACKAGE}/skills`);
 
+/** One line of the `status` report; `ok` false fails `status --check`. */
+export interface StatusLine {
+  line: string;
+  ok: boolean;
+}
+
 /**
  * The `status` report. `sources` is OpenClaw's source per loaded skill, or
- * the error listing them.
+ * the error listing them. A line fails the check when the package's skills
+ * folder isn't in `extraDirs`, another core skills folder is, the skill
+ * sources can't be read, or a shipped skill isn't wired or is shadowed.
  */
-export const statusLines = (
+export const statusReport = (
   { root, skills, config }: SkillsContext,
   sources: Map<string, string> | Error,
-): string[] => {
+): StatusLine[] => {
   const dir = skillsDirFor(root);
   const value = path.resolve(root);
   const extraDirs = config?.load?.extraDirs ?? [];
-  const lines = [
-    `skills: ${dir}`,
-    `  extraDirs: ${extraDirs.includes(dir) ? 'wired' : 'missing'}`,
+  const wired = extraDirs.includes(dir);
+  const report: StatusLine[] = [
+    { line: `skills: ${dir}`, ok: true },
+    { line: `  extraDirs: ${wired ? 'wired' : 'missing'}`, ok: wired },
     ...extraDirs
       .filter((d) => d !== dir && isCoreSkillsDir(d))
-      .map((d) => `  extraDirs: stale (another core skills folder: ${d})`),
+      .map((d) => ({
+        line: `  extraDirs: stale (another core skills folder: ${d})`,
+        ok: false,
+      })),
   ];
   if (sources instanceof Error)
-    lines.push(`  skill sources: unavailable (${sources.message})`);
+    report.push({
+      line: `  skill sources: unavailable (${sources.message})`,
+      ok: false,
+    });
   for (const skill of skills) {
     const env = envValue(config, skill);
     const state =
@@ -92,13 +107,13 @@ export const statusLines = (
           ? 'missing'
           : `stale (${SKILLS_ENV}=${JSON.stringify(env)})`;
     const source = sources instanceof Error ? undefined : sources.get(skill);
-    const shadow =
-      source !== undefined && source !== EXTRA_SOURCE
-        ? `; shadowed by a ${source} skill`
-        : '';
-    lines.push(`  ${skill}: ${state}${shadow}`);
+    const shadowed = source !== undefined && source !== EXTRA_SOURCE;
+    report.push({
+      line: `  ${skill}: ${state}${shadowed ? `; shadowed by a ${source} skill` : ''}`,
+      ok: state === 'wired' && !shadowed,
+    });
   }
-  return lines;
+  return report;
 };
 
 /** Ask a yes/no question on the terminal; `false` without one. */
@@ -121,6 +136,8 @@ export interface SkillsOptions {
   root: string;
   /** Apply without asking. */
   yes?: boolean;
+  /** `status` only: exit 1 unless every line is healthy (#111). */
+  check?: boolean;
   /** The shipped skill names. Default: the running core's. */
   skills?: readonly string[];
   /** Runs `openclaw` (tests). */
@@ -135,7 +152,7 @@ export interface SkillsOptions {
 
 /**
  * Run `skills install | uninstall | status`; resolves to the exit code
- * (1 when `openclaw` fails).
+ * (1 when `openclaw` fails, or `status --check` finds a failing line).
  */
 export const runSkills = async (
   action: 'install' | 'uninstall' | 'status',
@@ -153,8 +170,12 @@ export const runSkills = async (
       const sources = await skillSources(run).catch((e: unknown) =>
         e instanceof Error ? e : new Error(String(e)),
       );
-      for (const line of statusLines(context, sources)) log(line);
-      return 0;
+      const report = statusReport(context, sources);
+      for (const { line } of report) log(line);
+      if (options.check !== true) return 0;
+      const failing = report.filter(({ ok }) => !ok);
+      for (const { line } of failing) (options.error ?? console.error)(line);
+      return failing.length > 0 ? 1 : 0;
     }
     const change = (action === 'install' ? installChange : uninstallChange)(
       context,

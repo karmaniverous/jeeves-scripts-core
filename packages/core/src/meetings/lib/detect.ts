@@ -138,6 +138,14 @@ export function isMeetingish(
 }
 
 /**
+ * Read.ai's onboarding mail ("Quick setup before your Zoom meeting
+ * tomorrow", and replies to or forwards of it) comes from the same sender as
+ * its recaps but holds no meeting (#30).
+ */
+const READ_AI_SETUP_RE =
+  /^((re|fwd?):\s*)*quick setup before your\b.*\bmeeting/i;
+
+/**
  * Detect meeting source from email metadata and body content.
  *
  * URL-based Fathom detection outranks sender/subject heuristics
@@ -164,7 +172,8 @@ export function detectMeetingSource(
   )
     return 'apollo';
   if (f.includes('apollo.io') && !s.includes('meeting')) return 'not-meeting';
-  if (f.includes('@e.read.ai') || f.includes('read.ai')) return 'read-ai';
+  if (f.includes('read.ai'))
+    return READ_AI_SETUP_RE.test(s) ? 'not-meeting' : 'read-ai';
   if (f.includes('fathom')) return 'not-meeting';
   if (s.startsWith('fw:') || s.startsWith('fwd:')) return 'forwarded';
   return 'unknown';

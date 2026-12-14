@@ -36,23 +36,13 @@
  * pending file.
  */
 
+import { isInternalModel } from './internal-models.js';
 import type { ModelRates, RateCardConfig } from './rate-card-schema.js';
 import {
   FETCH_BUDGET_MS,
   FETCH_CONCURRENCY,
   fetchAllRates,
 } from './refresh-rates-fetch.js';
-
-/** Model-id prefixes for internal routing entries (always priced at 0). */
-const INTERNAL_PREFIXES = ['openclaw/', 'clawdbot/'];
-
-/**
- * Whether a rate-card model is an internal routing entry with no provider
- * price (e.g. `openclaw/delivery-mirror`).
- */
-export function isInternalModel(modelId: string): boolean {
-  return INTERNAL_PREFIXES.some((p) => modelId.startsWith(p));
-}
 
 /** Injected side effects for {@link runRefreshTokenRates}. */
 export interface RefreshRatesDeps {

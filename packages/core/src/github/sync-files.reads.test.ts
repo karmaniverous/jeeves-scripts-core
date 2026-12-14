@@ -103,6 +103,25 @@ describe('reading the current file', () => {
     );
   });
 
+  it('fails the repo on a failed read on a dry run too, outside the failed= counts', () => {
+    const error = 'gh: Resource not accessible by integration (HTTP 403)';
+    const x = world((c) =>
+      c.includes(`${ORG}/stale/contents/${TARGET}?ref=main`)
+        ? fail(error)
+        : undefined,
+    );
+    expect(() => {
+      syncAll(x.settings({ live: false }), x.deps);
+    }).toThrow(`${ORG}/stale: cannot read ${TARGET} in ${ORG}/stale: ${error}`);
+    expect(x.writes()).toEqual([]);
+    expect(x.runner.state.has(LAST_RUN)).toBe(false);
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringMatching(
+        / files would-created=1 would-updated=0 .* failed=0$/,
+      ),
+    );
+  });
+
   it('treats a 404 as missing, on stderr or (with stderr empty) stdout, and creates the file without a sha', () => {
     const x = world();
     interceptGh(x, (args) =>

@@ -37,6 +37,7 @@ describe('rate-card', () => {
   afterEach(() => {
     resetRateCard();
     vi.mocked(readJson).mockReset();
+    vi.restoreAllMocks();
   });
 
   describe('loadRateCard', () => {
@@ -113,6 +114,23 @@ describe('rate-card', () => {
 
       warnSpy.mockRestore();
     });
+
+    it('prices an internal id at zero without a warning (#108)', () => {
+      vi.mocked(readJson).mockReturnValue(MOCK_RATE_CARD);
+      const warnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+
+      expect(getModelRates('openclaw/automation-result')).toEqual({
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      });
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      warnSpy.mockRestore();
+    });
   });
 
   describe('computeCosts', () => {
@@ -135,6 +153,26 @@ describe('rate-card', () => {
       expect(costs.cacheRead).toBeCloseTo(3);
       // cacheWrite: 0.1M tokens * $18.75/MTok = $1.875
       expect(costs.cacheWrite).toBeCloseTo(1.875);
+    });
+
+    it('costs an internal id not on the card at zero, silently (#108)', () => {
+      vi.mocked(readJson).mockReturnValue(MOCK_RATE_CARD);
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const counts = {
+        input: 1_000_000,
+        output: 1_000_000,
+        cacheRead: 1_000_000,
+        cacheWrite: 1_000_000,
+      };
+      expect(computeCosts('openclaw/automation-result', counts)).toEqual({
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      });
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('returns zero costs for unknown model', () => {

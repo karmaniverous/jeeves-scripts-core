@@ -60,7 +60,7 @@ function harness(useDb: boolean) {
         ccSkipped: 0,
       };
     }),
-    scanClaudeCode: vi.fn(() => {
+    scanClaudeCode: vi.fn<CollectDeps['scanClaudeCode']>(() => {
       log.push('cc');
       return { ccProcessed: 0, ccSkipped: 0 };
     }),
@@ -158,5 +158,41 @@ describe('runCollect', () => {
     expect(h.deps.triggerRateCardRefresh).toHaveBeenCalledWith([MODEL]);
     expect(h.deps.flush).not.toHaveBeenCalled();
     expect(h.log.filter((l) => l.startsWith('set:'))).toEqual([]);
+  });
+
+  it('prices an internal id at zero and writes, logging it once; an unknown provider model still refuses (#108)', async () => {
+    const { runCollect } = await import('./collect-run.js');
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((l: string) => lines.push(l));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const withSeen =
+      (...ids: string[]): CollectDeps['scanClaudeCode'] =>
+      (_from, _to, _cursors, _buckets, seen) => {
+        for (const id of ids) seen.add(id);
+        return { ccProcessed: 0, ccSkipped: 0 };
+      };
+
+    const h = harness(true);
+    h.deps.scanClaudeCode.mockImplementation(
+      withSeen('openclaw/automation-result'),
+    );
+    expect(await runCollect(h.deps)).toBe(0);
+    expect(h.deps.flush).toHaveBeenCalled();
+    expect(
+      lines.filter((l) => l.includes('openclaw/automation-result')),
+    ).toEqual([
+      '[token-metrics] internal model openclaw/automation-result priced at zero',
+    ]);
+
+    const u = harness(true);
+    u.deps.scanClaudeCode.mockImplementation(
+      withSeen('openclaw/automation-result', 'acme/new-model'),
+    );
+    expect(await runCollect(u.deps)).toBe(1);
+    expect(u.deps.triggerRateCardRefresh).toHaveBeenCalledWith([
+      'acme/new-model',
+    ]);
+    expect(u.deps.flush).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

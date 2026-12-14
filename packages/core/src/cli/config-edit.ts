@@ -1,11 +1,11 @@
 /**
  * @module cli/config-edit
  *
- * `jeeves-scripts config set <path> <value> [--live]` and
- * `config unset <path> [--live]` (#57, spec 2.2, row 23): the way to change
- * an instance's config, which lives outside the repo.
+ * `jeeves-scripts config set <path> <value> [<path> <value>...] [--live]`
+ * and `config unset <path> [<path>...] [--live]` (#57, #93): the way to
+ * change an instance's config, which lives outside the repo.
  *
- * The edit is applied to the raw JSON and the whole document is written to
+ * Every edit is applied, in order, to the raw JSON and the whole document is written to
  * a temporary file beside the config, then checked exactly as
  * `config check` checks (core schema with its secret-literal guard, silo
  * references, the plugin's `configSchema` on `local`). Invalid: the
@@ -20,20 +20,18 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
-  applyConfigEdit,
+  applyConfigEdits,
   backupsToPrune,
   configBackupName,
   type ConfigEdit,
   describeConfigEdit,
   parseConfigPath,
+  type PathEdit,
 } from '../config/edit.js';
-import {
-  CONFIG_PATH_ENV,
-  resetConfig,
-  resolveConfig,
-} from '../config/loader.js';
+import { resetConfig, resolveConfig } from '../config/loader.js';
 import {
   instanceConfigCheck,
   type InstanceConfigCheckDeps,
@@ -52,7 +50,17 @@ export interface ConfigEditRequest {
   configPath?: string;
 }
 
-/** Outcome of {@link configEdit}. */
+/** Several edits written together (#93). */
+export interface ConfigEditManyRequest {
+  /** Each path with its edit, applied in order. */
+  edits: readonly Pick<ConfigEditRequest, 'path' | 'edit'>[];
+  /** Write the change; otherwise a dry run. */
+  live?: boolean;
+  /** Explicit config file (`--config`). */
+  configPath?: string;
+}
+
+/** Outcome of {@link configEdit} and {@link configEditMany}. */
 export interface ConfigEditResult {
   /** True when the edited config is valid (and, live, was written). */
   ok: boolean;
@@ -77,23 +85,40 @@ const failed = (errors: string[], lines: string[] = []): ConfigEditResult => ({
 });
 
 /**
- * Apply one `config set` / `unset`. Never throws for a bad edit or an
- * invalid result; those come back as `errors`.
+ * Apply one `config set` / `unset`: {@link configEditMany} with one edit.
  *
  * @param root - Instance repo root.
  */
-export const configEdit = async (
+export const configEdit = (
   root: string,
-  request: ConfigEditRequest,
+  { path: p, edit, live, configPath }: ConfigEditRequest,
+  deps: ConfigEditDeps = {},
+): Promise<ConfigEditResult> =>
+  configEditMany(root, { edits: [{ path: p, edit }], live, configPath }, deps);
+
+/**
+ * Apply several edits to one document and validate and write the result
+ * once, so keys that are only valid together (two jobs' configs) can be set
+ * in one step. Never throws for a bad edit or an invalid result; those come
+ * back as `errors`.
+ *
+ * @param root - Instance repo root.
+ */
+export const configEditMany = async (
+  root: string,
+  request: ConfigEditManyRequest,
   deps: ConfigEditDeps = {},
 ): Promise<ConfigEditResult> => {
   let target: string;
   let original: string;
-  let doc: unknown;
-  let applied: ReturnType<typeof applyConfigEdit>;
-  let keys: readonly string[];
+  let before: unknown;
+  let applied: ReturnType<typeof applyConfigEdits>;
   try {
-    keys = parseConfigPath(request.path);
+    if (request.edits.length === 0) return failed(['no edit given']);
+    const edits: PathEdit[] = request.edits.map(({ path: p, edit }) => ({
+      keys: parseConfigPath(p),
+      edit,
+    }));
     const resolved = resolveConfig({ root, configPath: request.configPath });
     if (resolved.source === 'legacy')
       return failed([
@@ -101,14 +126,18 @@ export const configEdit = async (
       ]);
     target = resolved.path;
     original = fs.readFileSync(target, 'utf8');
-    doc = JSON.parse(original) as unknown;
-    applied = applyConfigEdit(doc, keys, request.edit);
+    before = JSON.parse(original) as unknown;
+    applied = applyConfigEdits(before, edits);
   } catch (e) {
     return failed([e instanceof Error ? e.message : String(e)]);
   }
-  const lines = [`${target}:`, ...describeConfigEdit(keys, applied)];
-
-  if (JSON.stringify(applied.before) === JSON.stringify(applied.after))
+  const lines = [
+    `${target}:`,
+    ...applied.flatMap((a) => describeConfigEdit(a.keys, a)),
+  ];
+  const doc = applied.at(-1)?.doc;
+  // Key order doesn't count: unset and set back again is no change.
+  if (isDeepStrictEqual(doc, before))
     return {
       ok: true,
       lines: [...lines, 'unchanged: nothing written'],
@@ -118,8 +147,7 @@ export const configEdit = async (
   removeStaleTemps(target);
   const temp = `${target}.${String(process.pid)}.tmp`;
   const named = (text: string) => text.split(temp).join(target);
-  fs.writeFileSync(temp, `${JSON.stringify(applied.doc, null, 2)}\n`);
-  const savedEnv = process.env[CONFIG_PATH_ENV];
+  fs.writeFileSync(temp, `${JSON.stringify(doc, null, 2)}\n`);
   let renamed = false;
   try {
     resetConfig();
@@ -172,10 +200,6 @@ export const configEdit = async (
     };
   } finally {
     if (!renamed) fs.rmSync(temp, { force: true });
-    if (savedEnv === undefined)
-      Reflect.deleteProperty(process.env, CONFIG_PATH_ENV);
-    else process.env[CONFIG_PATH_ENV] = savedEnv;
-    resetConfig();
   }
 };
 

@@ -25,7 +25,7 @@ For each file, the collector:
 6. Flushes buckets to disk with **merge-into** semantics — new data is added to any existing bucket file for the same hour.
 7. Saves cursor state (byte offsets + last-processed timestamps) in runner SQLite.
 
-If the collector encounters a model not in the rate card, it **refuses to write any buckets** and triggers a rate card refresh job.
+If the collector encounters a provider model not in the rate card, it **refuses to write any buckets** and triggers a rate card refresh job. Internal `openclaw/…` and `clawdbot/…` ids never block it: they are priced at zero ([below](#how-to-add-new-models-to-the-rate-card)).
 
 If `SESSIONS_DIR` is missing or holds no transcript files (OpenClaw 2026.9+ moved transcripts into its agent SQLite store), the collector logs a warning, skips OpenClaw sources, keeps collecting Claude Code, and exits 0.
 
@@ -188,7 +188,9 @@ The `refresh-token-rates.ts` job runs daily at 05:37 UTC (`timeout_seconds` 120)
 - **Bounded.** Requests run 4 at a time with a 15 s per-request timeout under a 60 s overall budget, so stalled requests can't push the job past the runner timeout before the card is written.
 - **Estimates.** Token metrics are estimates, normalized against provider billing before invoicing, so a reseller price list is accurate enough.
 
-If the collector encounters an unknown model, it:
+**Internal ids need no entry.** OpenClaw's internal `openclaw/…` and `clawdbot/…` ids (`openclaw/automation-result`, `openclaw/delivery-mirror`) are priced at zero automatically when the card doesn't list them (an entry on the card is used as it stands; the seed card lists `delivery-mirror` at 0). `admin-collect-token-metrics` and `admin-regenerate-token-metrics` count their tokens at zero cost and log each one once per run (`[token-metrics] internal model <id> priced at zero`); they never block a write or go in the pending file (#108).
+
+If the collector encounters an unknown provider model (one not on the card and not internal), it:
 
 1. Refuses to write any buckets for that run.
 2. Records the unknown model ids in the pending file, `token-rates.pending.json` next to the card (a JSON array of ids).
@@ -230,4 +232,8 @@ Add `"manual": true` to an entry to maintain its prices by hand. `admin-refresh-
 }
 ```
 
-After adding a model manually, restart the collector or wait for its next scheduled run. If the model is listed in `token-rates.pending.json`, the next refresh run clears it once it finds the model on the card.
+After adding a model manually, check it (#104):
+
+1. `node bin/jeeves-scripts.js run admin-refresh-token-rates --dry-run` reports no failures and no pending model it can't price.
+2. The same without `--dry-run` writes the card and clears the model from `token-rates.pending.json`.
+3. The next `admin-collect-token-metrics` run (or one run now) is `ok` and writes buckets.

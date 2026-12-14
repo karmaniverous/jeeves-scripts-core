@@ -130,7 +130,10 @@ const dispatch = async (
   const { config, deps, today } = run;
   const built = task(run, since, reportFile);
   deps.log(built.source);
-  const report = parseReport(await deps.worker(built.text, reportFile));
+  const report = parseReport(
+    await deps.worker(built.text, reportFile),
+    deps.log,
+  );
   const plan = mergeItems(
     loadToday(today.store).list,
     report.items,

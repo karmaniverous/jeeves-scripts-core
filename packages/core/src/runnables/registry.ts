@@ -27,7 +27,10 @@ export interface RegistryEntry {
   /** Module path under `src/` (and `dist/`), without extension. */
   module: string;
   /** Imports the runnable's module. */
-  load: () => Promise<{ default: unknown }>;
+  load: () => Promise<{
+    /** The module's default export: the runnable. */
+    default: unknown;
+  }>;
 }
 
 /**

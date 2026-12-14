@@ -10,8 +10,9 @@
  *    OpenClaw's whole history) only when nothing was counted before (no
  *    legacy cursor entry, no bucket holding OpenClaw usage; see
  *    fresh-openclaw-history.ts); otherwise the DB collector refuses;
- * 3. refuse to write when a model is missing from the rate card (triggers
- *    a rate refresh);
+ * 3. refuse to write when a provider model is missing from the rate card
+ *    (triggers a rate refresh); an internal id is priced at zero
+ *    (internal-models);
  * 4. name id-only Slack DMs, flush buckets, THEN save cursors.
  * The agent-DB collector (and with it node:sqlite, absent before Node
  * 22.5) is loaded only on the DB branch, so legacy hosts on older Node
@@ -25,6 +26,7 @@ import {
 } from '../../lib/constants.js';
 import type { CursorState, HourlyBucket } from '../types/token-metrics.js';
 import { isFreshOpenClawHistory } from './fresh-openclaw-history.js';
+import { internalModelLine, offCardModels } from './internal-models.js';
 import type { CollectOpenClawParams } from './openclaw-db/collect-openclaw.js';
 import type { DbCursorState } from './openclaw-db/db-cursor.js';
 import type { ScanResult } from './session-scanner.js';
@@ -142,8 +144,11 @@ export async function runCollect(deps: CollectDeps): Promise<number> {
       `${TAG} Claude Code: ${String(ccProcessed)} files processed, ${String(ccSkipped)} skipped`,
     );
 
-    const known = deps.knownModels();
-    const unknownModels = [...seenModels].filter((m) => !(m in known));
+    const { internal, unknown: unknownModels } = offCardModels(
+      seenModels,
+      deps.knownModels(),
+    );
+    for (const id of internal) console.log(internalModelLine(id));
     if (unknownModels.length > 0) {
       console.error(
         `${TAG} Unknown models — refusing to write buckets:`,

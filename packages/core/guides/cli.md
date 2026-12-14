@@ -44,11 +44,11 @@ jeeves-scripts --dir ./new-instance init        # no repo yet
 | `run <id> [args...]` | Run a runnable, or a job that runs another runnable, by id (below), checking the arguments against the flags it declares. `run <id> --help` prints its usage, flags and effective manifest and runs nothing. Exit 0 when done or skipped; 1 on a crash, an unknown id, a registration error or an undeclared option; a runnable may set another code with `process.exitCode`. |
 | `list [glob] [--json]` | Every registered runnable, and every job that runs another runnable (`<jobId> → <runnable>`), whose id matches the glob ([below](#listing-runnables)). Exit 1 on an invalid manifest, delta or registration. |
 | `config check [--config <file>]` | Validate the instance config ([config.md](./config.md#where-the-file-is)) against the schema, its silo references and the gateway Slack accounts `slack.channelMeta` and `skillReview` name, then load and register the instance plugin as `list` does (importing the module of every runnable with a manifest, to read its `configSchema` and parse its job config): its `configSchema` validates the `local` block ([runnables](./runnables.md#instance-runnables-and-overrides)), and registration checks unique ids, the naming rule and core domains, the instance manifests and the `jobs` deltas (an unknown id fails). A plugin that fails to load or register, an invalid manifest or delta, or a rejected `local` is a problem like any other. Silo references are `jobs.<id>.silo` and `integrations.x.accounts.<handle>.silo`. Prints `config check: OK (<path>, from <source>)` (`pointer <file>`, `JEEVES_SCRIPTS_CONFIG`, `--config` or `legacy repo file`), or `config check: FAILED (...)` and one line per problem with exit code 1. When the gateway Slack accounts can't be read (a host without OpenClaw, such as CI), the blocks that name one print `warning: ...` lines on stderr instead of failing; the job checks the accounts when it runs. |
-| `config set <path> <value> [--live] [--config <file>]`, `config unset <path> [--live] [--config <file>]` | Change the instance config: dry run unless `--live`; the result is validated as `config check` validates it; `--live` writes a dated backup (newest 20 kept) and replaces the file atomically. Refused on a legacy config in the repo. Exit 1 on a bad path or an invalid result. See [config.md](./config.md#editing-the-config). |
+| `config set <path> <value> [<path> <value>...] [--live] [--config <file>]`, `config unset <path> [<path>...] [--live] [--config <file>]` | Change the instance config: dry run unless `--live`; several pairs or paths are applied together and validated and written once; an odd number of `set` arguments is a usage error; the result is validated as `config check` validates it; `--live` writes a dated backup (newest 20 kept) and replaces the file atomically. Refused on a legacy config in the repo. Exit 1 on a bad path or an invalid result. See [config.md](./config.md#editing-the-config). |
 | `doctor` | Report on the instance ([below](#doctor)). Exits 0, unless the running Node is below core's floor (exit 1). |
 | `--version`, `--help` | The core version; usage (there is no `help` verb; `<verb> --help` gives a verb's usage). |
 | `init --config-dir <dir> [--name <pkg>] [--core <version>]` | Write an instance repo into the root from the template bundled in core, and its `config.json` into `--config-dir` ([below](#init)). Exit 1 on an invalid name or version; `--config-dir` is required. |
-| `skills install \| uninstall [-y \| --yes]`, `skills status` | Wire core's shipped skills into OpenClaw through `openclaw config set` ([below](#skills)). Exit 1, with `skills <action>: FAILED: <reason>` on stderr, when `openclaw` fails. |
+| `skills install \| uninstall [-y \| --yes]`, `skills status [--check]` | Wire core's shipped skills into OpenClaw through `openclaw config set` ([below](#skills)). Exit 1, with `skills <action>: FAILED: <reason>` on stderr, when `openclaw` fails. |
 | `run slack-backfill-history --channel <id> [--before <ts>]` | Runnable `slack-backfill-history` (no manifest): re-reads one Slack channel from its first message up to `--before` (default: the oldest message archived for it), resumably, without moving `slack-poll`'s read position. See [slack.md](./slack.md#re-reading-history). |
 | `run people-propose [--all] [--out <file>]` | Runnable `people-propose` (no manifest). Read-only: reads `users.list` for every gateway Slack bot account (`slackBotTokens`), skips bots, deactivated users and Slackbot, groups users across workspaces by email (case-insensitive) and real name, and prints `{ summary, people, uncertain }`: a proposed `people` block ([config.md](./config.md#people)) of people with more than one account (`--all`: everyone) and the matches to check by hand (grouped by name only; a name shared inside one workspace; one email on two users of a workspace). Never writes config; `--out` writes the same JSON (UTF-8) to a file and refuses `jeeves-scripts.json` and the instance config file it resolves to. |
 | `run email-apply-labels [--since <date>] [--account <id>] [--max <n>] [--dry-run] [--config <file>]` | Runnable `email-apply-labels` (no manifest). Enqueue the classification labels stored thread state calls for but that were never applied (e.g. while the account was report-only); `drain-updates` applies them. Idempotent. Skips report-only accounts; refuses when every target account is report-only, unless `--dry-run`. See [email.md](./email.md#label-catch-up). |
@@ -118,7 +118,7 @@ Core ships its skills in the package (`skills/<name>/SKILL.md`); they are wired 
 | --- | --- |
 | `skills install` | Adds `<repo>/node_modules/@karmaniverous/jeeves-scripts-core/skills` to `skills.load.extraDirs` (exact match, so running it again changes nothing) and sets `skills.entries.<skill>.env.JEEVES_SCRIPTS_DIR` to the repo root for each shipped skill. |
 | `skills uninstall` | Removes exactly those entries: this repo's folder from `extraDirs`, and each `JEEVES_SCRIPTS_DIR` that names this repo, plus any object that removing them would leave empty (`skills.load`, a skill's `env` or entry, `skills.entries`). |
-| `skills status` | Changes nothing. Reports the folder and each skill as `wired`, `missing` or `stale` (another core skills folder in `extraDirs`, or `JEEVES_SCRIPTS_DIR` naming another repo), and a core skill shadowed by a same-named skill from another source (such as the workspace). |
+| `skills status` | Changes nothing. Reports the folder and each skill as `wired`, `missing` or `stale` (another core skills folder in `extraDirs`, or `JEEVES_SCRIPTS_DIR` naming another repo), and a core skill shadowed by a same-named skill from another source (such as the workspace). With `--check` it prints the same report and exits 1 unless the package's `skills/` folder is in `skills.load.extraDirs` with no other core skills folder beside it, the skill sources could be read, and every shipped skill is `wired` and not shadowed; each failing line also goes to stderr. A post-deploy gate runs `skills status --check` instead of keeping its own list of core skills (#111). |
 
 `install` and `uninstall` print the change and ask `Apply? [y/N]`; `--yes` applies without asking. Without a terminal to ask on (a script, a runner job), they apply nothing and print the command to re-run with `--yes`. Changes go through `openclaw config get`, `openclaw config set --batch-file` (one atomic batch) and `openclaw config unset`, so OpenClaw validates its own config.
 
@@ -154,11 +154,24 @@ JEEVES_SCRIPTS_CONFIG=/tmp/alt.json node bin/jeeves-scripts.js run admin-refresh
 
 The CLI is also importable from `@karmaniverous/jeeves-scripts-core/cli`: `main({ root?, argv? })` runs it and resolves the exit code (the launcher calls it), and `buildProgram({ root })` returns the Commander program without parsing, for tests and wrappers. It is outside the root export (and the TypeDoc API reference, which covers the root export); `src/cli/index.ts` documents both.
 
+The registration check `config check` runs is on the root export: `instanceConfigCheck(root, configPath?, deps?)` resolves to `{ ok, configPath?, source?, errors, warnings }`. It runs core's checks, loads the instance plugin and registers its runnables, the instance manifests and every job's merged config, as `config check` does. It puts `JEEVES_SCRIPTS_CONFIG` and the config root back as they were and forgets the cached config and the plugin's `local` block, so an instance's own tests can call it in-process with a temporary config, with no launcher start-up:
+
+```ts
+import { instanceConfigCheck } from '@karmaniverous/jeeves-scripts-core';
+
+const check = await instanceConfigCheck(repoRoot, tmpConfigFile);
+expect(check.errors).toEqual([]);
+```
+
+`deps` (`InstanceConfigCheckDeps`: `loadPlugin`, and optionally `registry` and `coreManifests`) replaces the default, which is core's real plugin loader.
+
 ## Key files
 
 | File | Purpose |
 | --- | --- |
-| `src/cli/index.ts` | `main`, `buildProgram`, `resolveRoot`, the `config` command |
+| `src/cli/index.ts` | `main`, `buildProgram`, `resolveRoot` |
+| `src/cli/config-command.ts` | The `config` command: `check`, `set` and `unset` |
+| `src/cli/config-edit.ts` | `configEditMany` (and `configEdit`, one edit): apply, validate once, back up, write atomically |
 | `src/cli/list.ts` | `listRunnables`, `formatList`, `registerWithManifests`, `jobHelp` |
 | `src/cli/doctor.ts` | `doctorReport` |
 | `src/cli/node-version.ts` | `NODE_FLOOR` (kept equal to `engines.node` by a test), `nodeCheck` |
