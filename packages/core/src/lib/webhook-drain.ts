@@ -149,7 +149,9 @@ export function drainPayload(
     pruneUnmatched(unmatched.dir, unmatched, new Date(target.now));
   } catch (err) {
     // Retention is housekeeping: the payload is already persisted.
-    console.error(`[webhook] pruning unmatched payloads failed: ${String(err)}`);
+    console.error(
+      `[webhook] pruning unmatched payloads failed: ${String(err)}`,
+    );
   }
   return outcome;
 }

@@ -178,7 +178,10 @@ describe('jiraDrain', () => {
   });
 
   it('still routes an event that has a route even when it is listed as noise', async () => {
-    const d = deps({ webhookEvent: 'jira:issue_created', issue: { key: 'A-1' } });
+    const d = deps({
+      webhookEvent: 'jira:issue_created',
+      issue: { key: 'A-1' },
+    });
     d.unmatched.noiseEvents = ['jira:issue_created'];
     await jiraDrain(d);
     expect(result()).toMatchObject({ action: 'upsert', key: 'A-1' });

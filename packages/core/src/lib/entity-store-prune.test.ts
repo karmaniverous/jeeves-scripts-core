@@ -74,7 +74,7 @@ describe('pruneUnmatched', () => {
   it('skips a file another drain run deleted after the listing', () => {
     file('kept', 0);
     const list = fs.readdirSync(dir, { withFileTypes: true });
-    const ghost = { ...list[0]!, name: 'ghost', isFile: () => true };
+    const ghost = { name: 'ghost', isFile: () => true };
     vi.spyOn(fs, 'readdirSync').mockReturnValueOnce([...list, ghost] as never);
     expect(
       pruneUnmatched(domainDir, { retentionDays: 14, maxCount: 1 }, now),
