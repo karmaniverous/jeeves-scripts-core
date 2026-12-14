@@ -24,7 +24,7 @@ vi.mock('@karmaniverous/jeeves', async (importOriginal) => ({
   sleepAsync: () => Promise.resolve(),
 }));
 
-const { api, deps, runner, histories } = usePollFixture();
+const { api, deps, fake, runner, histories } = usePollFixture();
 
 /** Serve C1 `n` messages, Slack-ordered (see `c1History`). */
 const backlog = (n: number, onFetch?: () => void) => {
@@ -207,5 +207,52 @@ describe('slack-backfill-history validation and restarts (#61 review)', () => {
     clock = 0;
     await backfillHistory({ channel: 'C1' }, run);
     expect(runner().state.get('slack|lastTs-C1')).toBe(position);
+  });
+
+  it('reads with another token when the tagged one cannot (#87)', async () => {
+    await seed(30, 10);
+    fake().calls.length = 0;
+    const history = c1History(30);
+    api['conversations.history'] = (q, token) =>
+      token === 'xa'
+        ? { ok: false, error: 'not_in_channel' }
+        : history(q, token);
+    await backfillHistory(
+      { channel: 'C1' },
+      backfillDeps({ tokens: () => ({ default: 'xa', work: 'xb' }) }),
+    );
+    expect(console.log).toHaveBeenCalledWith(
+      'RETAG C1 (general): default -> work (fallback after not_in_channel)',
+    );
+    const readers = fake()
+      .calls.filter((c) => c.url.pathname === '/api/conversations.history')
+      .map((c) => c.headers.authorization);
+    expect(readers).toEqual(['Bearer xa', 'Bearer xb']);
+    expect(progress()).toBeUndefined();
+  });
+
+  it('does not try another token after a permanent error on a later page (#87)', async () => {
+    await seed(30, 10);
+    fake().calls.length = 0;
+    let pages = 0;
+    api['conversations.history'] = (_q, token) =>
+      token === 'xa' && pages++ === 0
+        ? {
+            ok: true,
+            messages: [{ ts: '100.000001', user: 'U1', text: 'old' }],
+            has_more: true,
+          }
+        : { ok: false, error: 'not_in_channel' };
+    await expect(
+      backfillHistory(
+        { channel: 'C1' },
+        backfillDeps({ tokens: () => ({ default: 'xa', work: 'xb' }) }),
+      ),
+    ).rejects.toMatchObject({ code: 'not_in_channel' });
+    const readers = fake()
+      .calls.filter((c) => c.url.pathname === '/api/conversations.history')
+      .map((c) => c.headers.authorization);
+    expect(readers).toEqual(['Bearer xa', 'Bearer xa']);
+    expect(progress()).toContain('100.000001');
   });
 });

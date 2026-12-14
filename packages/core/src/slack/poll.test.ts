@@ -36,8 +36,8 @@ describe('pollSlack', () => {
     expect(
       written.filter((f) => f.endsWith('.json')).length,
     ).toBeGreaterThanOrEqual(3);
-    expect(console.error).toHaveBeenCalledWith(
-      'ERROR C2: Slack conversations.history failed: not_in_channel',
+    expect(console.warn).toHaveBeenCalledWith(
+      'SKIP C2: Slack conversations.history failed: not_in_channel',
     );
     expect(console.log).toHaveBeenCalledWith('Total: 3 new messages');
     expect(runner().state.get('slack|lastTs-C1')).toBe('100.2');

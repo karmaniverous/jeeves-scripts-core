@@ -11,13 +11,19 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, vi } from 'vitest';
 
+import { slackConfigSchema } from '../config/slack-schema.js';
 import { fakeFetch } from '../lib/fake-fetch.test-helper.js';
 import { fakeRunnerClient } from '../lib/fake-runner-client.test-helper.js';
 import { useTempConfig } from '../lib/temp-config.test-helper.js';
-import type { SlackPollDeps } from './poll.js';
+import type { SlackPollConfig, SlackPollDeps } from './poll.js';
 
-/** A scripted Slack Web API method. */
-type Handler = (q: URLSearchParams) => unknown;
+/** The `slack` defaults, with `over` on top. */
+export const pollConfig = (
+  over: Partial<SlackPollConfig> = {},
+): SlackPollConfig => ({ ...slackConfigSchema.parse({}), ...over });
+
+/** A scripted Slack Web API method; `token` is the request's bot token. */
+type Handler = (q: URLSearchParams, token: string) => unknown;
 
 /** Two channels: C1 has two messages and a thread; C2 can't be read. */
 const defaultApi = (): Record<string, Handler> => ({
@@ -94,8 +100,10 @@ export const c1History =
  * Register the fixture's hooks; returns accessors valid inside tests. The
  * API handlers reset before each test.
  */
-export const usePollFixture = () => {
-  const baseDir = useTempConfig();
+export const usePollFixture = (
+  blocks: Parameters<typeof useTempConfig>[0] = {},
+) => {
+  const baseDir = useTempConfig(blocks);
   const api: Record<string, Handler> = {};
   let runner: ReturnType<typeof fakeRunnerClient>;
   let fake: ReturnType<typeof fakeFetch>;
@@ -106,11 +114,15 @@ export const usePollFixture = () => {
     runner = fakeRunnerClient();
     fake = fakeFetch((call) => {
       const handler = api[call.url.pathname.replace('/api/', '')];
-      return { body: handler ? handler(call.url.searchParams) : { ok: true } };
+      const token = (call.headers.authorization ?? '').replace('Bearer ', '');
+      return {
+        body: handler ? handler(call.url.searchParams, token) : { ok: true },
+      };
     });
     vi.stubGlobal('fetch', fake.fetch);
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -121,7 +133,7 @@ export const usePollFixture = () => {
     slackDir: path.join(baseDir(), 'content', 'slack'),
     tokens: () => ({ default: 'xoxb-test' }),
     runner: () => runner.client,
-    config: () => ({ backfillBudgetSeconds: 60 }),
+    config: () => pollConfig(),
     now: () => 0,
     ...over,
   });

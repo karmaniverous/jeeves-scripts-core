@@ -120,8 +120,110 @@ describe('mergeDiscovered', () => {
       .mockResolvedValueOnce([{ id: 'C1', name: 'a', is_member: true }]);
     await expect(
       discoverAll(channels, { bad: 'x', good: 'y' }, discover),
-    ).resolves.toBe(1);
+    ).resolves.toEqual({
+      added: 1,
+      listedIds: new Set(['C1']),
+      complete: false,
+    });
     expect(channels.C1?._account).toBe('good');
+  });
+});
+
+describe('discoverAll re-tag (#87)', () => {
+  const lists =
+    (byToken: Record<string, { id: string; is_member?: boolean }[]>) =>
+    (token: string) =>
+      Promise.resolve(
+        (byToken[token] ?? []).map((c) => ({ ...c, name: c.id.toLowerCase() })),
+      );
+  const cached = (account: string): Record<string, ChannelInfo> => ({
+    C1: { name: 'c1', type: 'channel', _account: account, teamId: 'Tx' },
+  });
+
+  it('moves a channel to the account that is a member, clearing teamId, and returns every listed id', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const channels = cached('a');
+    const result = await discoverAll(
+      channels,
+      { a: 'ta', b: 'tb' },
+      lists({
+        ta: [{ id: 'C1' }, { id: 'C9' }],
+        tb: [{ id: 'C1', is_member: true }],
+      }),
+    );
+    expect(result).toEqual({
+      added: 0,
+      listedIds: new Set(['C1', 'C9']),
+      complete: true,
+    });
+    expect(channels.C1).not.toHaveProperty('teamId');
+    expect(channels.C1?._account).toBe('b');
+    expect(console.log).toHaveBeenCalledWith(
+      'RETAG C1 (c1): a -> b (listed there, not under its tag)',
+    );
+  });
+
+  it.each<
+    [
+      string,
+      string,
+      Record<string, string>,
+      Record<string, { id: string; is_member?: boolean }[]>,
+    ]
+  >([
+    [
+      'its account is a member',
+      'a',
+      { a: 'ta', b: 'tb' },
+      {
+        ta: [{ id: 'C1', is_member: true }],
+        tb: [{ id: 'C1', is_member: true }],
+      },
+    ],
+    [
+      'no account is a member',
+      'a',
+      { a: 'ta', b: 'tb' },
+      { ta: [{ id: 'C1' }], tb: [{ id: 'C1' }] },
+    ],
+    [
+      'its account’s listing failed',
+      'a',
+      { a: 'bad', b: 'tb' },
+      { tb: [{ id: 'C1', is_member: true }] },
+    ],
+  ])('keeps the tag when %s', async (_name, account, tokens, byToken) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const channels = cached(account);
+    const discover = (t: string) =>
+      t === 'bad'
+        ? Promise.reject(new Error('invalid_auth'))
+        : lists(byToken)(t);
+    await discoverAll(channels, tokens, discover);
+    expect(channels.C1).toMatchObject({ _account: account, teamId: 'Tx' });
+  });
+
+  it('re-tags a channel whose account is no longer configured', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const channels = cached('gone');
+    await discoverAll(
+      channels,
+      { b: 'tb' },
+      lists({ tb: [{ id: 'C1', is_member: true }] }),
+    );
+    expect(channels.C1?._account).toBe('b');
+  });
+
+  it('leaves an untagged channel to token resolution', async () => {
+    const channels: Record<string, ChannelInfo> = {
+      C1: { name: 'c1', type: 'channel' },
+    };
+    await discoverAll(
+      channels,
+      { b: 'tb' },
+      lists({ tb: [{ id: 'C1', is_member: true }] }),
+    );
+    expect(channels.C1?._account).toBeUndefined();
   });
 });
 

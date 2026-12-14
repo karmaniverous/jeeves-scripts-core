@@ -8,7 +8,9 @@
  * `slack.backfillBudgetSeconds`; its progress is kept in runner state
  * (`slack-backfill` / `<channel>`) so rerunning resumes, and is cleared
  * when the channel is done. Files dedupe by `ts`, so re-reading is safe.
- * On demand only (no manifest).
+ * A channel its tagged token can't read is tried with every other token
+ * (lib/channel-token `readWithTokenFallback`). On demand only (no
+ * manifest).
  */
 
 import fs from 'node:fs';
@@ -27,7 +29,7 @@ import { constants } from '../lib/constants.js';
 import { defineRunnable } from '../runnables/define-runnable.js';
 import { accountTeams } from './lib/account-teams.js';
 import { resolveChannelDir } from './lib/channel-dir.js';
-import { getTokens, resolveChannelToken } from './lib/channel-token.js';
+import { getTokens, readWithTokenFallback } from './lib/channel-token.js';
 import { slackTsSchema } from './lib/cursors.js';
 import { pollChannel } from './lib/read-channel.js';
 import { HISTORY_FLOOR } from './lib/slack-api.js';
@@ -147,41 +149,54 @@ export async function backfillHistory(
 
   const tokens = deps.tokens();
   const teams = await accountTeams(tokens);
-  const token = await resolveChannelToken(channelId, info, tokens, teams);
-  const channelDir = await resolveChannelDir(channelId, info, token, teams);
-
   const client = deps.runner();
   try {
     const saved = flags.before ? undefined : readProgress(client, channelId);
-    const before =
-      flags.before ?? saved?.before ?? oldestArchivedTs(channelDir);
-    if (!before)
-      throw new Error(
-        `Nothing archived for ${channelId} in ${channelDir}; pass --before <ts>`,
-      );
-    const start = saved?.position ?? HISTORY_FLOOR;
-    console.log(
-      `[slack-backfill] ${channelId} (${info.name}): from ${start} up to ${before}`,
-    );
-
-    const { written, more } = await pollChannel({
+    // A token that can't read the channel (#87) fails on the first page;
+    // the next token is tried and re-tags it.
+    const { written, more } = await readWithTokenFallback(
       channelId,
-      channelInfo: info,
-      token,
+      info,
+      tokens,
       teams,
-      userMap: userNames(loadUserCache()),
-      oldest: start,
-      before,
-      advance: (ts) => {
-        client.setState(
-          BACKFILL_STATE_NAMESPACE,
+      async (token, started) => {
+        const channelDir = await resolveChannelDir(
           channelId,
-          JSON.stringify({ before, position: ts } satisfies Progress),
+          info,
+          token,
+          teams,
         );
+        const before =
+          flags.before ?? saved?.before ?? oldestArchivedTs(channelDir);
+        if (!before)
+          throw new Error(
+            `Nothing archived for ${channelId} in ${channelDir}; pass --before <ts>`,
+          );
+        const start = saved?.position ?? HISTORY_FLOOR;
+        console.log(
+          `[slack-backfill] ${channelId} (${info.name}): from ${start} up to ${before}`,
+        );
+        return pollChannel({
+          channelId,
+          channelInfo: info,
+          token,
+          teams,
+          userMap: userNames(loadUserCache()),
+          oldest: start,
+          before,
+          started,
+          advance: (ts) => {
+            client.setState(
+              BACKFILL_STATE_NAMESPACE,
+              channelId,
+              JSON.stringify({ before, position: ts } satisfies Progress),
+            );
+          },
+          deadline: deps.now() + deps.config().backfillBudgetSeconds * 1000,
+          now: deps.now,
+        });
       },
-      deadline: deps.now() + deps.config().backfillBudgetSeconds * 1000,
-      now: deps.now,
-    });
+    );
 
     // `more` means at least one message was started, so progress is saved.
     if (more) {

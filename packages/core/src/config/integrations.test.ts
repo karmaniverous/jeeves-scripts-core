@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deriveIntegrations } from './integrations.js';
 import { type Config } from './schema.js';
+import { slackConfigSchema } from './slack-schema.js';
 
 let baseDir: string;
 
@@ -40,7 +41,7 @@ const baseConfig = (
     ...integrations,
   },
   siloRouting: { silos: {} },
-  slack: { channels: {}, backfillBudgetSeconds: 60 },
+  slack: slackConfigSchema.parse({}),
   people: {},
   library: { mirrors: [] },
   jobs: {},

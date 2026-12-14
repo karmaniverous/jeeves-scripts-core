@@ -19,6 +19,13 @@
  * others; a channel with no read position starts `slack.newChannelLookbackDays`
  * back (unset: full history). Decisions about a
  * channel (project, home dir) are config: `slack.channels`.
+ *
+ * Each channel has a lifecycle (lib/channel-status): one gone from every
+ * listing turns `inactive`, one that keeps failing reads `unreachable`;
+ * both are skipped until a re-check is due. The run reads the planned
+ * channels (lib/poll-plan) per account concurrently, each account at
+ * Slack's pace, least-recently-polled first, until `slack.runBudgetSeconds`
+ * is spent.
  */
 
 import fs from 'node:fs';
@@ -33,14 +40,13 @@ import type { SlackConfig } from '../config/slack-schema.js';
 import { constants } from '../lib/constants.js';
 import { defineRunnable } from '../runnables/define-runnable.js';
 import { accountTeams } from './lib/account-teams.js';
-import { getTokens, resolveChannelToken } from './lib/channel-token.js';
-import {
-  CursorStoreError,
-  loadPollCursors,
-  saveCursor,
-} from './lib/cursors.js';
-import { pollChannel } from './lib/read-channel.js';
-import { HISTORY_FLOOR, RATE_LIMIT_MS, sleep } from './lib/slack-api.js';
+import type { ChannelInfo } from './lib/channel-info.js';
+import { reconcileListing } from './lib/channel-status.js';
+import { getTokens } from './lib/channel-token.js';
+import { loadPollCursors } from './lib/cursors.js';
+import { pollOne, type PollRunContext } from './lib/poll-one.js';
+import { planPoll } from './lib/poll-plan.js';
+import { RATE_LIMIT_MS, sleep } from './lib/slack-api.js';
 import {
   loadChannelCache,
   saveChannelCache,
@@ -48,18 +54,66 @@ import {
 } from './lib/slack-cache.js';
 import { discoverAll, refreshUsers } from './lib/slack-sync.js';
 
-/** A Slack ts `days` before `now` (epoch ms), never before {@link HISTORY_FLOOR}. */
-const tsDaysBefore = (now: number, days: number): string =>
-  `${String(Math.max(Number(HISTORY_FLOOR), Math.floor(now / 1000 - days * 86_400)))}.000000`;
+/** The `slack` config keys slack-poll reads. */
+export type SlackPollConfig = Pick<
+  SlackConfig,
+  | 'backfillBudgetSeconds'
+  | 'newChannelLookbackDays'
+  | 'runBudgetSeconds'
+  | 'unreachableAfter'
+  | 'recheckAfterDays'
+  | 'quietAfterDays'
+  | 'quietPollHours'
+>;
 
-/** A channel Slack no longer lets this bot see (left, deleted, closed DM). */
-const isGone = (err: unknown): boolean =>
-  err instanceof Error && /\bchannel_not_found\b/.test(err.message);
+/** Reconcile the cache with this run's listings, logging reactivations. */
+function reconcile(
+  channels: Record<string, ChannelInfo>,
+  listing: { listedIds: Set<string>; complete: boolean },
+  recheckAfterDays: number,
+  now: () => number,
+): Set<string> {
+  // A failed listing can't show a channel gone, so only reactivation
+  // applies that run.
+  const { reactivated, wentInactive } = reconcileListing(
+    channels,
+    listing.listedIds,
+    recheckAfterDays,
+    now,
+    listing.complete,
+  );
+  for (const id of reactivated)
+    console.log(`REACTIVATED ${id} (${String(channels[id]?.name)})`);
+  return new Set(wentInactive);
+}
+
+/**
+ * Read one account's channels in order, one at a time at Slack's pace,
+ * until they run out or the shared deadline passes.
+ *
+ * @returns The messages written and the ids not reached.
+ */
+async function pollAccount(
+  ids: readonly string[],
+  channels: Record<string, ChannelInfo>,
+  ctx: PollRunContext,
+  deadline: number,
+): Promise<{ written: number; notReached: string[] }> {
+  let written = 0;
+  for (const [i, id] of ids.entries()) {
+    const info = channels[id];
+    if (info === undefined) continue;
+    if (ctx.now() >= deadline) return { written, notReached: ids.slice(i) };
+    await sleep(RATE_LIMIT_MS);
+    written += await pollOne(id, info, ctx);
+  }
+  return { written, notReached: [] };
+}
 
 async function pollAll(
   client: RunnerClient,
   tokensByAccount: Record<string, string>,
-  config: Pick<SlackConfig, 'backfillBudgetSeconds' | 'newChannelLookbackDays'>,
+  config: SlackPollConfig,
   now: () => number,
 ): Promise<void> {
   const accountNames = Object.keys(tokensByAccount);
@@ -73,60 +127,70 @@ async function pollAll(
     console.log(`Account "${account}" -> workspace ${teamId}`);
 
   const channels = loadChannelCache();
-  await discoverAll(channels, tokensByAccount);
+  const listing = await discoverAll(channels, tokensByAccount);
+  if (!listing.complete)
+    console.warn(
+      'Channel listing incomplete: no channel marked inactive this run',
+    );
   saveChannelCache(channels);
+  const wentInactive = reconcile(
+    channels,
+    listing,
+    config.recheckAfterDays,
+    now,
+  );
   const userMap = userNames(await refreshUsers(tokensByAccount));
   // Read positions for the full channel set, after discovery.
   const cursors = loadPollCursors(client, Object.keys(channels));
 
+  const plan = planPoll(
+    channels,
+    cursors,
+    wentInactive,
+    config,
+    now,
+    accountNames,
+  );
+  if (plan.skipped > 0)
+    console.log(
+      `skipped ${String(plan.skipped)} inactive/unreachable channel(s) (see channels.json)`,
+    );
+  if (plan.quiet > 0)
+    console.log(`quiet: ${String(plan.quiet)} channel(s) not due`);
+
+  const deadline = now() + config.runBudgetSeconds * 1000;
+  const ctx: PollRunContext = {
+    client,
+    tokensByAccount,
+    teams,
+    userMap,
+    cursors,
+    config,
+    now,
+    runDeadline: deadline,
+  };
+  const results = await Promise.allSettled(
+    [...plan.byAccount.values()].map((ids) =>
+      pollAccount(ids, channels, ctx, deadline),
+    ),
+  );
+  // A store failure (CursorStoreError) aborts the run.
+  const failed = results.find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
+
   let totalWritten = 0;
-
-  for (const [id, info] of Object.entries(channels)) {
-    await sleep(RATE_LIMIT_MS);
-    const advance = (ts: string): void => {
-      cursors[id] = ts;
-      saveCursor(client, id, ts);
-    };
-    const lookback = config.newChannelLookbackDays;
-    let oldest = cursors[id];
-    if (oldest === undefined && lookback !== undefined) {
-      // Seed the position where the channel was first seen, so a quiet
-      // channel keeps that start instead of sliding forward every run and
-      // skipping what was posted between runs. A store failure aborts.
-      oldest = tsDaysBefore(now(), lookback);
-      advance(oldest);
+  const notReached: string[] = [];
+  for (const r of results)
+    if (r.status === 'fulfilled') {
+      totalWritten += r.value.written;
+      notReached.push(...r.value.notReached);
     }
-    try {
-      const token = await resolveChannelToken(id, info, tokensByAccount, teams);
-      const { written, more } = await pollChannel({
-        channelId: id,
-        channelInfo: info,
-        token,
-        teams,
-        userMap,
-        oldest: oldest ?? HISTORY_FLOOR,
-        advance,
-        deadline: now() + config.backfillBudgetSeconds * 1000,
-        now,
-      });
-      if (written > 0) {
-        console.log(`${id} (${info.name}): ${String(written)} new`);
-        totalWritten += written;
-      }
-      if (more)
-        console.log(
-          `backfilling ${id} (${info.name}): ${String(written)} written, resuming next run`,
-        );
-    } catch (err) {
-      // A store failure aborts the run instead of being swallowed.
-      if (err instanceof CursorStoreError) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      if (isGone(err)) console.warn(`SKIP ${id}: ${msg}`);
-      else console.error(`ERROR ${id}: ${msg}`);
-    }
-  }
+  if (notReached.length > 0)
+    console.log(
+      `run budget spent: ${String(notReached.length)} channel(s) not reached: ${notReached.join(', ')}`,
+    );
 
-  // Persist the channel cache (accounts, workspaces and members learned).
+  // Persist the channel cache (accounts, workspaces, members and status).
   saveChannelCache(channels);
 
   if (totalWritten > 0) {
@@ -142,11 +206,8 @@ export interface SlackPollDeps {
   tokens: () => Record<string, string>;
   /** Runner state (read positions). */
   runner: () => RunnerClient;
-  /** The `slack` config block (backfill budget, new-channel lookback). */
-  config: () => Pick<
-    SlackConfig,
-    'backfillBudgetSeconds' | 'newChannelLookbackDays'
-  >;
+  /** The `slack` config keys slack-poll reads. */
+  config: () => SlackPollConfig;
   /** The clock (epoch ms). */
   now: () => number;
 }
