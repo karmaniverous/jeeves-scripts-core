@@ -136,6 +136,27 @@ describe('maskSecrets', () => {
       "headers:\n  'Authorization': [REDACTED:authorization]\n",
     ],
     [
+      "headers:\n  'Authorization': abc123opaque \n",
+      "headers:\n  'Authorization': [REDACTED:authorization] \n",
+    ],
+    [
+      "headers:\n  'Authorization': abc123opaque\t\n",
+      "headers:\n  'Authorization': [REDACTED:authorization]\t\n",
+    ],
+    [
+      "headers:\n  'Authorization': abc123opaque  # prod\n",
+      "headers:\n  'Authorization': [REDACTED:authorization]  # prod\n",
+    ],
+    // Accepted over-masks: code whose value ends its line looks like YAML.
+    [
+      "case 'authorization': break",
+      "case 'authorization': [REDACTED:authorization]",
+    ],
+    [
+      "{\n  'Authorization': token\n}",
+      "{\n  'Authorization': [REDACTED:authorization]\n}",
+    ],
+    [
       "'authorization' = abc123opaque",
       "'authorization' = [REDACTED:authorization]",
     ],
@@ -171,6 +192,9 @@ describe('maskSecrets', () => {
     "assert 'authorization' == key.lower()",
     "headers = {'Authorization': f'Bearer {token}'}",
     "{\n  'Authorization': token,\n}",
+    "case 'authorization': break;",
+    "f('authorization': x)",
+    "[\n  'authorization': x]",
     '&Config{\n\tAuthorization: cfg.Token,\n}',
   ])('leaves code that names authorization alone: %s', (code) => {
     expect(maskSecrets(line(code))).toEqual({ text: line(code), counts: {} });
