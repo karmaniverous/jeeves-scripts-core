@@ -18,6 +18,9 @@ const redacted = (kind: string): string => `[REDACTED:${kind}]`;
  */
 const V = String.raw`[^\s"\\]`;
 
+/** Horizontal space inside a JSON string: raw, or a `\t` escape. */
+const WS = String.raw`(?:\s|\\t)`;
+
 /** One masking rule: what it matches and what it keeps of the match. */
 interface Rule {
   kind: string;
@@ -59,23 +62,25 @@ const jsonQuotesDiffer = (head: string): boolean => {
  * `case 'authorization': return`, since a dict repr quotes its string values.
  * {@link isCodeValue} decides; the value is masked unless it is code.
  */
-const SINGLE_QUOTED_KEY = /'\s*[:=]\s*$/;
+const SINGLE_QUOTED_KEY = /'\s*(?::|=>?)(?:\s|\\t)*$/;
 
 /**
- * What can follow a value that runs to the end of its line or string:
- * trailing spaces or tabs (raw or a `\t` escape), then the end of the text, a
- * line break (raw or a `\n` or `\r` escape), a closing quote or a `#`
+ * What can follow a value that runs to the end of its line or string, in a
+ * JSON line: trailing space (raw, or a `\t`, `\f` or `\u000b` escape), then
+ * the end of the text, a `\n` or `\r` escape, a closing quote or a `#`
  * comment.
  */
-const LINE_END = /^(?:[ \t]|\\t)*(?:$|\r?\n|\\[nr]|\\?"|#)/;
+const LINE_END = /^(?:[^\S\r\n]|\\[tf]|\\u000[bB])*(?:$|\\[nr]|\\?"|#)/;
 
 /**
  * Whether an unquoted value after a `'`-closed key is code rather than a
  * YAML-style `'authorization': token` line. It is code, and kept, only if
  * something other than {@link LINE_END} follows it on the line, or it ends in
- * `,`, `;`, `)`, `}` or `]`. Anything else is masked, so
- * `case 'authorization': break` and a dict's last entry without a comma are
- * masked too: accepted over-masks, pinned in tests.
+ * `,`, `;`, `)`, `}` or `]`. The value takes in a scheme-like word before a
+ * credential of 8 or more characters (`ApiKey abc123opaque`). Anything else
+ * is masked, so `case 'authorization': break`,
+ * `case 'authorization': return token_value` and a dict's last entry without
+ * a comma are masked too: accepted over-masks, pinned in tests.
  */
 const isCodeValue = (value: string, after: string): boolean =>
   !LINE_END.test(after) || /[,;)}\]]$/.test(value);
@@ -107,6 +112,63 @@ const isSecretName = (name: string): boolean =>
  */
 const HEADER_LEAD = /(?:^|["']|\\[nr])$/;
 
+/** A scheme the authorization rule knows. */
+const SCHEME = String.raw`(?:bearer|basic|token)${WS}+`;
+
+/**
+ * The authorization rule's pattern: the key and separator (`:`, `=` or
+ * `=>`) with any opening quote (group 1); then a quoted value, with a known
+ * scheme (group 2), up to its closing quote; else a known scheme (group 3)
+ * or another scheme word before a credential of 8 or more characters (group
+ * 4), then a bare value.
+ */
+const AUTHORIZATION = new RegExp(
+  String.raw`((?:(?<=\\[nrt])|\b)authorization\b(?:\\?["'])?\s*(?::|=>?)${WS}*(?:\\?["']\s*)?)` +
+    String.raw`(?:(?<=["']${WS}*)(${SCHEME})?(?:[^"'\\]|\\t)+` +
+    String.raw`|(${SCHEME})?([A-Za-z][\w-]*${WS}+(?=[^\s"'\\]{8}))?[^\s"'\\]+)`,
+  'gi',
+);
+
+/**
+ * Whether an authorization value is masked: always after a known scheme;
+ * a bare value only in a quoted field or a header (`Authorization:`, or any
+ * case after a quote or a line break), so code such as
+ * `const authorization = ...` is left alone. A key right after a `\t`
+ * escape is Go-style indentation, so its bare unquoted value is kept.
+ */
+const masksAuthorization = (
+  value: string,
+  [head = '', , scheme = '']: string[],
+  before: string,
+  after: string,
+): boolean => {
+  if (jsonQuotesDiffer(head)) return false;
+  if (scheme) return true;
+  if (SINGLE_QUOTED_KEY.test(head) && isCodeValue(value, after)) return false;
+  if (/["']/.test(head)) return true;
+  return (
+    !before.endsWith('\\t') &&
+    (head.startsWith('Authorization') ||
+      (/^authorization\s*:/i.test(head) && HEADER_LEAD.test(before)))
+  );
+};
+
+/**
+ * The authorization rule's replacement: the key, any scheme word, then the
+ * mask, or `undefined` to keep the match.
+ */
+const maskAuthorization: NonNullable<Rule['replace']> = (
+  match,
+  groups,
+  before,
+  after,
+) => {
+  const [head = '', quoted = '', scheme = '', word = ''] = groups;
+  return masksAuthorization(match.slice(head.length), groups, before, after)
+    ? `${head}${quoted}${scheme}${word}${redacted('authorization')}`
+    : undefined;
+};
+
 /** The rules, most specific first. */
 const RULES: readonly Rule[] = [
   {
@@ -125,25 +187,8 @@ const RULES: readonly Rule[] = [
   },
   {
     kind: 'authorization',
-    re: new RegExp(
-      String.raw`((?:(?<=\\[nr])|\b)authorization\b(?:\\?["'])?\s*[:=]\s*(?:\\?["']\s*)?)((?:bearer|basic|token)\s+)?[^\s"'\\]+`,
-      'gi',
-    ),
-    // A bare value only in a quoted field or a header (`Authorization:`, or
-    // any case after a quote or a line break), so code such as
-    // `const authorization = ...` is left alone.
-    replace: (match, [head = '', scheme = ''], before, after) =>
-      jsonQuotesDiffer(head) ||
-      (!scheme &&
-        SINGLE_QUOTED_KEY.test(head) &&
-        isCodeValue(match.slice(head.length), after))
-        ? undefined
-        : scheme ||
-            /["']/.test(head) ||
-            head.startsWith('Authorization') ||
-            (/^authorization\s*:/i.test(head) && HEADER_LEAD.test(before))
-          ? `${head}${scheme}${redacted('authorization')}`
-          : undefined,
+    re: AUTHORIZATION,
+    replace: maskAuthorization,
   },
   {
     kind: 'aws-access-key',
