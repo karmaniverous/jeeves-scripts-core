@@ -31,7 +31,7 @@ The package `bin` (`jeeves-scripts ...` after `npm install -g @karmaniverous/jee
 
 and runs that repo's `bin/jeeves-scripts.js` with the rest of the command line, so the repo's pinned core runs, whatever version is installed globally. With no repo found (or one without its launcher yet), it runs only `init`, `--help` and `--version` itself, in the named directory or the working directory; anything else exits 1 saying how to point it at a repo. A repo initialised but not yet installed (launcher present, core not resolvable) is treated the same, and the error says to run `npm install` there. Runner jobs never use it.
 
-So with a repo found, `jeeves-scripts --version` reports the core version **pinned in that repo**, not the globally installed one: installing a new global changes nothing that runs. Changing the version that runs means changing the repo's pin (`package.json`, then `npm install`).
+So with an installed repo found, `jeeves-scripts --version` reports the core version **pinned in that repo**, not the globally installed one: installing a new global changes nothing that runs. Changing the version that runs means changing the repo's pin (`package.json`, then `npm install`).
 
 ```bash
 jeeves-scripts --dir /srv/jeeves-scripts list   # any directory
