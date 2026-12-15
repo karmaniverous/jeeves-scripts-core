@@ -34,6 +34,7 @@ const EXPECTED = [
   'bucketsSchema',
   'calendarConfigSchema',
   'checkDkim',
+  'claudeSchema',
   'componentConfigPath',
   'configCheck',
   'configObjectSchema',

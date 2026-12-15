@@ -122,7 +122,7 @@ Without `--live` it logs the file it would write and `[dry-run] would post to <c
 
 Without `--live` the worker is still dispatched (the report is real) but no file, record or cursor is written, the pinned message is left alone and nothing is posted: the worker writes its report to a temporary directory that the run removes (even when the run fails), not to `inboxDir`, which a dry run never creates. Re-running with no new input and no undelivered record does nothing.
 
-The file is an authored record, not a mirror: harvested items are the worker's paraphrase with attribution and links. Nothing here redacts; the watcher redacts secrets at index time (Decision 70).
+The file is an authored record, not a mirror: harvested items are the worker's paraphrase with attribution and links. Nothing here redacts, and the watcher doesn't redact imported content yet (jeeves-watcher#284, which Decision 70 relies on, is open); `claude-drain` masks its own files ([claude](./claude.md#claude-drain)).
 
 ### The harvest task
 

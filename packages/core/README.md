@@ -41,6 +41,7 @@ Runnable ids named in the docs are core's registered ids ([`guides/runnables.md`
 | [`guides/lib.md`](guides/lib.md) | Shared infrastructure: constants, gateway, workers, gh, gog, entity store |
 | [`guides/admin.md`](guides/admin.md) | Token metrics, rate card, session refresh, housekeeping (`.tmp` sweep, Qdrant health) |
 | [`guides/calendar.md`](guides/calendar.md) | Google Calendar polling |
+| [`guides/claude.md`](guides/claude.md) | Claude Code transcripts and Claude's records filed from jeeves-server |
 | [`guides/convert.md`](guides/convert.md) | DOCX and PDF to Markdown, PDF pages to PNG, reading PDFs from a session |
 | [`guides/dispatchers.md`](guides/dispatchers.md) | Task-file dispatchers and job-side Slack I/O |
 | [`guides/email.md`](guides/email.md) | Gmail (gog) and IMAP polling, download, backfills |

@@ -15,6 +15,7 @@ export {
 export * from './github-sync-files-schema.js';
 // Every Zod schema is public (Decision 31), so plugins can compose and
 // extend them and the docs can describe each type.
+export * from './claude-schema.js';
 export {
   type ImapPassword,
   imapSecretPath,

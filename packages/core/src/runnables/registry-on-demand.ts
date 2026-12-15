@@ -26,6 +26,12 @@ export const onDemandJobs: readonly RegistryEntry[] = [
     load: () => import('../admin/report-token-metrics.js'),
   },
   {
+    id: 'claude-drain',
+    domain: 'claude',
+    module: 'claude/drain',
+    load: () => import('../claude/drain.js'),
+  },
+  {
     id: 'convert-docx-to-md',
     domain: 'convert',
     module: 'convert/convert-docx-to-md',
