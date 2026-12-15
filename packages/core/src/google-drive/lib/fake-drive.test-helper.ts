@@ -65,5 +65,11 @@ export function fakeDrive(
     },
     sheetTabs: () => [],
     sheetValues: () => [],
+    changesStartToken: () => {
+      throw new Error('fake: changesStartToken not implemented');
+    },
+    listChanges: () => {
+      throw new Error('fake: listChanges not implemented');
+    },
   };
 }

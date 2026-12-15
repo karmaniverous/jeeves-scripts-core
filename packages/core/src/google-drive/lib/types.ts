@@ -39,6 +39,33 @@ export const DriveListSchema = z.object({
   nextPageToken: z.string().optional(),
 });
 
+/** One entry of `gog drive changes list --json` (Drive's `Change`, gog's field mask). */
+export const DriveChangeSchema = z.object({
+  fileId: z.string().optional(),
+  removed: z.boolean().optional(),
+  /** `file` or `drive` (Drive's `changeType`; gog asks for `type`). */
+  type: z.string().optional(),
+  changeType: z.string().optional(),
+  time: z.string().optional(),
+  driveId: z.string().optional(),
+  file: DriveFileSchema.partial().optional(),
+});
+export type DriveChange = z.infer<typeof DriveChangeSchema>;
+
+/**
+ * `gog drive changes list --all --json`: every change since the token.
+ * With `--all`, gog follows the pages itself and puts the feed's
+ * `newStartPageToken` in `nextPageToken`.
+ */
+export const ChangeListSchema = z.object({
+  changes: z.array(DriveChangeSchema).default([]),
+  nextPageToken: z.string().optional(),
+  newStartPageToken: z.string().optional(),
+});
+
+/** `gog drive changes start-token --json`. */
+export const StartTokenSchema = z.object({ startPageToken: z.string().min(1) });
+
 /** `gog drive download --json` result; `path` is where gog actually wrote. */
 export const DownloadResultSchema = z.object({ path: z.string() });
 
