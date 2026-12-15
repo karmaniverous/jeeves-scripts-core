@@ -21,6 +21,9 @@ const V = String.raw`[^\s"\\]`;
 /** Horizontal space inside a JSON string: raw, or a `\t` escape. */
 const WS = String.raw`(?:\s|\\t)`;
 
+/** A key-value separator: `:`, `=` or `=>`. */
+const SEP = String.raw`(?::|=>?)`;
+
 /** One masking rule: what it matches and what it keeps of the match. */
 interface Rule {
   kind: string;
@@ -62,7 +65,7 @@ const jsonQuotesDiffer = (head: string): boolean => {
  * `case 'authorization': return`, since a dict repr quotes its string values.
  * {@link isCodeValue} decides; the value is masked unless it is code.
  */
-const SINGLE_QUOTED_KEY = /'\s*(?::|=>?)(?:\s|\\t)*$/;
+const SINGLE_QUOTED_KEY = new RegExp(String.raw`'\s*${SEP}${WS}*$`);
 
 /**
  * What can follow a value that runs to the end of its line or string, in a
@@ -116,16 +119,17 @@ const HEADER_LEAD = /(?:^|["']|\\[nr])$/;
 const SCHEME = String.raw`(?:bearer|basic|token)${WS}+`;
 
 /**
- * The authorization rule's pattern: the key and separator (`:`, `=` or
- * `=>`) with any opening quote (group 1); then a quoted value, with a known
- * scheme (group 2), up to its closing quote; else a known scheme (group 3)
- * or another scheme word before a credential of 8 or more characters (group
- * 4), then a bare value.
+ * The authorization rule's pattern: the key and separator (group 1); then an
+ * opening quote (group 2), any known scheme (group 3) and the value up to the
+ * next quote, an escaped backslash or the end of the string; else a known
+ * scheme (group 4), or another scheme word before a credential of 8 or more
+ * characters, then a bare value. No lookbehind spans a run, so a crafted
+ * line costs linear time.
  */
 const AUTHORIZATION = new RegExp(
-  String.raw`((?:(?<=\\[nrt])|\b)authorization\b(?:\\?["'])?\s*(?::|=>?)${WS}*(?:\\?["']\s*)?)` +
-    String.raw`(?:(?<=["']${WS}*)(${SCHEME})?(?:[^"'\\]|\\t)+` +
-    String.raw`|(${SCHEME})?([A-Za-z][\w-]*${WS}+(?=[^\s"'\\]{8}))?[^\s"'\\]+)`,
+  String.raw`((?:(?<=\\[nrt])|\b)authorization\b(?:\\?["'])?\s*${SEP}${WS}*)` +
+    String.raw`(?:(\\?["']\s*)(${SCHEME})?(?:[^"'\\]|\\[^"\\])+` +
+    String.raw`|(${SCHEME})?(?:[A-Za-z][\w-]*${WS}+(?=[^\s"'\\]{8}))?[^\s"'\\]+)`,
   'gi',
 );
 
@@ -138,7 +142,8 @@ const AUTHORIZATION = new RegExp(
  */
 const masksAuthorization = (
   value: string,
-  [head = '', , scheme = '']: string[],
+  head: string,
+  scheme: string,
   before: string,
   after: string,
 ): boolean => {
@@ -154,18 +159,25 @@ const masksAuthorization = (
 };
 
 /**
- * The authorization rule's replacement: the key, any scheme word, then the
- * mask, or `undefined` to keep the match.
+ * The authorization rule's replacement: the key, any opening quote and known
+ * scheme, then the mask (which takes in any other scheme word), or
+ * `undefined` to keep the match.
  */
 const maskAuthorization: NonNullable<Rule['replace']> = (
   match,
-  groups,
+  [key = '', open = '', quotedScheme = '', scheme = ''],
   before,
   after,
 ) => {
-  const [head = '', quoted = '', scheme = '', word = ''] = groups;
-  return masksAuthorization(match.slice(head.length), groups, before, after)
-    ? `${head}${quoted}${scheme}${word}${redacted('authorization')}`
+  const head = `${key}${open}`;
+  return masksAuthorization(
+    match.slice(head.length),
+    head,
+    scheme,
+    before,
+    after,
+  )
+    ? `${head}${quotedScheme}${scheme}${redacted('authorization')}`
     : undefined;
 };
 

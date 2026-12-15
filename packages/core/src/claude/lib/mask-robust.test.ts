@@ -22,6 +22,14 @@ describe('maskSecrets on crafted lines', () => {
       `{"t":"authorization=${' '.repeat(500_000)}\\"${' '.repeat(500_000)}"}`,
     ],
     [
+      'authorization= with spaces before an escape',
+      `{"t":"authorization=${' '.repeat(1_000_000)}\\\\"}`,
+    ],
+    [
+      'authorization= with tab escapes before an escape',
+      `{"t":"authorization=${'\\t'.repeat(500_000)}\\\\"}`,
+    ],
+    [
       'quoted .env values left open by a trailing backslash',
       ` A_KEY=\\"x\\\\${' A_KEY=\\"x\\\\'.repeat(100_000)}`,
     ],

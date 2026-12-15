@@ -96,11 +96,11 @@ describe('maskSecrets: authorization', () => {
     ],
     [
       'Authorization: SSWS 00abc123opaque',
-      'Authorization: SSWS [REDACTED:authorization]',
+      'Authorization: [REDACTED:authorization]',
     ],
     [
       "'Authorization': ApiKey abc123opaque",
-      "'Authorization': ApiKey [REDACTED:authorization]",
+      "'Authorization': [REDACTED:authorization]",
     ],
     [
       "{'Authorization': 'AWS4-HMAC-SHA256 Credential=k/s3, Signature=abc123'}",
@@ -118,10 +118,34 @@ describe('maskSecrets: authorization', () => {
       "'authorization' => abc123opaque",
       "'authorization' => [REDACTED:authorization]",
     ],
+    [
+      'GET /x Authorization: deadbeefcafe0123 User-Agent: curl/8.0',
+      'GET /x Authorization: [REDACTED:authorization] curl/8.0',
+    ],
+    [
+      "headers:\n  'Authorization': abc123opaque #production\n",
+      "headers:\n  'Authorization': [REDACTED:authorization]\n",
+    ],
+    [
+      'Authorization: SSWS\t00abc123opaque',
+      'Authorization: [REDACTED:authorization]',
+    ],
+    [
+      'Authorization: Bearer\tabc123',
+      'Authorization: Bearer\t[REDACTED:authorization]',
+    ],
+    [
+      "{'Authorization': 'Bearer abc\tdef\nghi'}",
+      "{'Authorization': 'Bearer [REDACTED:authorization]'}",
+    ],
+    [
+      "headers:\r\n  'Authorization': abc123opaque\r\n",
+      "headers:\r\n  'Authorization': [REDACTED:authorization]\r\n",
+    ],
     // Accepted over-masks: code whose value ends its line looks like YAML.
     [
       "case 'authorization': return token_value",
-      "case 'authorization': return [REDACTED:authorization]",
+      "case 'authorization': [REDACTED:authorization]",
     ],
     [
       "case 'authorization': break",
