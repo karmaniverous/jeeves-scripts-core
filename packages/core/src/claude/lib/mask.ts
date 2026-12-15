@@ -55,18 +55,27 @@ const jsonQuotesDiffer = (head: string): boolean => {
 };
 
 /**
- * A key closed by `'` with no quote after the separator: code such as
+ * A key closed by `'` with no quote after the separator: maybe code such as
  * `case 'authorization': return`, since a dict repr quotes its string values.
+ * {@link isCodeValue} decides; the value is masked unless it is code.
  */
 const SINGLE_QUOTED_KEY = /'\s*[:=]\s*$/;
 
-/** What can follow a value that runs to the end of its line or string. */
-const LINE_END = /^(?:$|\r?\n|\\[nr]|\\?")/;
+/**
+ * What can follow a value that runs to the end of its line or string:
+ * trailing spaces or tabs (raw or a `\t` escape), then the end of the text, a
+ * line break (raw or a `\n` or `\r` escape), a closing quote or a `#`
+ * comment.
+ */
+const LINE_END = /^(?:[ \t]|\\t)*(?:$|\r?\n|\\[nr]|\\?"|#)/;
 
 /**
  * Whether an unquoted value after a `'`-closed key is code rather than a
- * YAML-style `'authorization': token` line: code goes on after the value, or
- * the value ends in `,`, `;`, `)`, `}` or `]`.
+ * YAML-style `'authorization': token` line. It is code, and kept, only if
+ * something other than {@link LINE_END} follows it on the line, or it ends in
+ * `,`, `;`, `)`, `}` or `]`. Anything else is masked, so
+ * `case 'authorization': break` and a dict's last entry without a comma are
+ * masked too: accepted over-masks, pinned in tests.
  */
 const isCodeValue = (value: string, after: string): boolean =>
   !LINE_END.test(after) || /[,;)}\]]$/.test(value);
