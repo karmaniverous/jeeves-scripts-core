@@ -2,6 +2,101 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] - 2026-12-15
+
+### 🚀 Features
+
+- *(config)* Config set and unset take several keys in one validated write
+- *(cli)* Skills status --check exits 1 unless every core skill is wired
+- *(gog)* One transient-error rule and retry policy for every gog call
+- *(google-drive)* Say why a sync failed at the end of its output
+- *(slack)* Channel lifecycle, token fallback re-tag and a budgeted, fair poll
+- *(claude)* Claude-drain files Claude transcripts and records under claude.root
+- *(google-drive)* Google-drive-mirror-folder, an exact Drive folder mirror
+- *(webhooks)* Keep unmatched payloads outside the content root, with retention and a noise filter
+
+### 🐛 Bug Fixes
+
+- *(meetings)* Read.ai setup emails are not meetings
+- *(punch-list)* A bad harvest source drops that source, not the report
+- *(punch-list)* Read the telemetry reference path without an unchecked index
+- *(config)* InstanceConfigCheck leaves no state behind
+- *(cli)* Load tsx lazily, show config set pairs in its usage, widen the Read.ai setup subject
+- *(slack)* Channel-meta read-back compares Slack links by their text
+- *(admin)* Internal model ids never block token-metrics collection
+- Review follow-ups for internal model ids, Slack links and skills --check
+- *(github)* Github-sync-files dry runs report what they would write
+- *(gog)* Review fixes for the retry policy and failure lines
+- *(slack)* Review follow-ups for the channel lifecycle
+- *(slack)* Try every fallback token past a token-level error
+- *(slack)* Move past only access errors on a fallback token
+- *(slack)* Fall back only before a token's first history page
+- *(slack)* Pin backfill's first-page fallback boundary
+- *(claude)* Mask a private key only within one JSON string, and a block with no END marker
+- *(claude)* Render the watcher rule's free text unescaped
+- *(claude)* Render a system record's own content in the watcher rule
+- *(claude)* Stage a long line's parts under the state directory, outside the Claude root
+- *(claude)* Fewer false masks in code, whole quoted .env values, base64 exemption for attachments only
+- *(claude)* Mask lower-case and escaped-newline Authorization headers, whole quoted .env values, in linear time
+- *(claude)* Single-quoted Authorization values, no tab lead, linear Authorization head, shell-escaped .env values
+- *(claude)* Authorization masking keeps JSON valid, takes single-quoted keys; .env values keep escaped control characters
+- *(claude)* Keep single-quoted-key code unmasked; a generated-line test that doesn't cycle
+- *(claude)* Mask a single-quoted key's unquoted value that runs to the end of its line
+- *(google-drive)* Let a mirror run take SIGTERM between downloads
+- *(google-drive)* Stage move sources so swaps and chains keep every file
+- *(google-drive)* Keep the incremental planner's paths consistent
+- *(google-drive)* Give the mirror's change-feed read ten minutes
+- *(google-drive)* Make staged moves replayable; drop plans into a folder that left
+- *(google-drive)* Tag staged moves by version; never sweep what the mirror holds
+- *(google-drive)* Case-insensitive sweep ownership; take a staged copy only when it is ours
+- *(google-drive)* A staged copy always wins; drop the source only when it is the same bytes
+- *(google-drive)* Journal staged moves so a rerun never undoes a finished swap
+- *(google-drive)* Record local changes before making them, and finish a killed run's first
+- *(google-drive)* Fall back on a folder renamed onto a left folder's path; record only real changes
+- *(google-drive)* Rebase left-folder paths on later renames; dry-run lookups before phase move
+- *(google-drive)* Dry-run lookups follow any prefix of the recorded renames
+- *(webhooks)* Skip unmatched files a concurrent drain run already pruned
+- *(webhooks)* Noise and prune diagnostics on stderr; a failed prune never fails a delivery
+- *(claude)* Mask a YAML-style Authorization value before trailing space or a comment
+- *(claude)* Mask authorization values after a tab, another scheme or =>
+- *(claude)* Linear-time authorization rule; mask an unknown scheme with its credential
+- *(claude)* A quoted authorization value runs over escaped backslashes
+
+### 💼 Other
+
+- Merge remote-tracking branch 'origin/main' into feature/claude-drain
+
+### 📚 Documentation
+
+- *(github)* A dry run's protected and failed counts are always 0
+- *(slack)* Name each command's log for a post-first-page fallback failure
+- *(claude)* Stale-parts note, resend behaviour and the log dependency's doc
+- *(webhooks)* Noise applies only without a route, lists replace defaults
+- *(claude)* Say a line-ending value after a quoted authorization key is masked
+- *(claude)* Describe what the authorization mask keeps and masks
+- *(claude)* Say how far the authorization mask reaches for each kind of value
+- *(claude)* A long comment after a YAML-style authorization value is masked with it
+
+### 🎨 Styling
+
+- *(webhooks)* Format the review-fix tests
+
+### 🧪 Testing
+
+- Tighten the config-check state test, the Read.ai near misses and config set help
+- Restore console spies after each rate-card test; clarify pending-model comments
+- *(github)* A failed read fails its repo on a dry run too
+- *(gog)* Pin each client-error reason to step 3; drop a dead step-6 pattern
+- *(gog)* File the TLS handshake timeout row under step 4
+- *(claude)* A long line's parts are removed once it is filed
+- *(google-drive)* Narrow the mirror's not-found match; co-locate download tests
+- *(google-drive)* Keep the sweep test's directories distinct on case-insensitive disks
+- *(google-drive)* Pin the dry-run lookup across a case-only directory rename's two steps
+- *(claude)* WIP cases for review 6345583934 (fix not yet applied; 3 fail)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(claude)* Remove a stray test output
 ## [0.5.2] - 2026-12-11
 
 ### 🚀 Features
@@ -11,6 +106,10 @@ All notable changes to this project will be documented in this file.
 ### 📚 Documentation
 
 - *(skills)* Jeeves-scripts lists every domain skill
+
+### ⚙️ Miscellaneous Tasks
+
+- Release @karmaniverous/jeeves-scripts-core v0.5.2
 ## [0.5.1] - 2026-12-11
 
 ### 🚀 Features
