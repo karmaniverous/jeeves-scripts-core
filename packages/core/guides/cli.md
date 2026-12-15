@@ -31,6 +31,8 @@ The package `bin` (`jeeves-scripts ...` after `npm install -g @karmaniverous/jee
 
 and runs that repo's `bin/jeeves-scripts.js` with the rest of the command line, so the repo's pinned core runs, whatever version is installed globally. With no repo found (or one without its launcher yet), it runs only `init`, `--help` and `--version` itself, in the named directory or the working directory; anything else exits 1 saying how to point it at a repo. A repo initialised but not yet installed (launcher present, core not resolvable) is treated the same, and the error says to run `npm install` there. Runner jobs never use it.
 
+So with an installed repo found, `jeeves-scripts --version` reports the core version **pinned in that repo**, not the globally installed one: installing a new global changes nothing that runs. Changing the version that runs means changing the repo's pin (`package.json`, then `npm install`).
+
 ```bash
 jeeves-scripts --dir /srv/jeeves-scripts list   # any directory
 jeeves-scripts doctor                           # inside the repo
@@ -119,6 +121,8 @@ Core ships its skills in the package (`skills/<name>/SKILL.md`); they are wired 
 | `skills install` | Adds `<repo>/node_modules/@karmaniverous/jeeves-scripts-core/skills` to `skills.load.extraDirs` (exact match, so running it again changes nothing) and sets `skills.entries.<skill>.env.JEEVES_SCRIPTS_DIR` to the repo root for each shipped skill. |
 | `skills uninstall` | Removes exactly those entries: this repo's folder from `extraDirs`, and each `JEEVES_SCRIPTS_DIR` that names this repo, plus any object that removing them would leave empty (`skills.load`, a skill's `env` or entry, `skills.entries`). |
 | `skills status` | Changes nothing. Reports the folder and each skill as `wired`, `missing` or `stale` (another core skills folder in `extraDirs`, or `JEEVES_SCRIPTS_DIR` naming another repo), and a core skill shadowed by a same-named skill from another source (such as the workspace). With `--check` it prints the same report and exits 1 unless the package's `skills/` folder is in `skills.load.extraDirs` with no other core skills folder beside it, the skill sources could be read, and every shipped skill is `wired` and not shadowed; each failing line also goes to stderr. A post-deploy gate runs `skills status --check` instead of keeping its own list of core skills (#111). |
+
+The `extraDirs` entry names the repo's core folder, not a version, so a core upgrade keeps the wiring. Re-run `skills install` after an upgrade only when the release adds or renames skills (compare the package's `skills/` folder between the two versions); `skills status` then shows the new skill as `missing` until you do. `skills install` never removes anything, so a renamed skill's old `skills.entries.<old-name>` stays in OpenClaw's config until someone unsets it.
 
 `install` and `uninstall` print the change and ask `Apply? [y/N]`; `--yes` applies without asking. Without a terminal to ask on (a script, a runner job), they apply nothing and print the command to re-run with `--yes`. Changes go through `openclaw config get`, `openclaw config set --batch-file` (one atomic batch) and `openclaw config unset`, so OpenClaw validates its own config.
 
