@@ -7,11 +7,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { linearDrain, type LinearDrainDeps, linearDrainDeps } from './drain.js';
 
 let dir: string;
+let state: string;
 let lines: string[];
 
 const deps = (body: unknown): LinearDrainDeps => ({
   domainDir: dir,
   maxHistory: 50,
+  unmatched: {
+    dir: path.join(state, 'webhooks', 'linear'),
+    retentionDays: 14,
+    maxCount: 5000,
+    noiseEvents: ['AuditEntry'],
+  },
   readBody: () => Promise.resolve(body as Record<string, unknown>),
   now: () => '2026-01-01T00:00:00.000Z',
   log: (line) => lines.push(line),
@@ -27,10 +34,12 @@ const result = (): Record<string, unknown> =>
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'linear-drain-'));
+  state = fs.mkdtempSync(path.join(os.tmpdir(), 'linear-state-'));
   lines = [];
 });
 afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(state, { recursive: true, force: true });
 });
 
 describe('linearDrain', () => {
@@ -102,9 +111,19 @@ describe('linearDrain', () => {
       type: 'Reaction',
       entityAction: 'unmatched',
     });
-    expect(fs.readdirSync(path.join(dir, '_unmatched'))[0]).toMatch(
-      /-create-Reaction\.json$/,
-    );
+    const unmatched = path.join(state, 'webhooks', 'linear', '_unmatched');
+    expect(fs.readdirSync(unmatched)[0]).toMatch(/-create-Reaction\.json$/);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('drops an unknown type listed as noise, matched on type alone', async () => {
+    await linearDrain(deps({ action: 'create', type: 'AuditEntry' }));
+    expect(result()).toEqual({
+      action: 'create',
+      type: 'AuditEntry',
+      entityAction: 'noise',
+    });
+    expect(fs.existsSync(path.join(state, 'webhooks'))).toBe(false);
   });
 
   it.each([
@@ -138,5 +157,7 @@ describe('linearDrainDeps', () => {
     const live = linearDrainDeps();
     expect(path.basename(live.domainDir)).toBe('linear');
     expect(live.maxHistory).toBe(50);
+    expect(path.basename(live.unmatched.dir)).toBe('linear');
+    expect(live.unmatched.noiseEvents).toEqual([]);
   });
 });
