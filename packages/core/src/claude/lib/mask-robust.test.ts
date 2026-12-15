@@ -30,6 +30,10 @@ describe('maskSecrets on crafted lines', () => {
       `{"t":"authorization=${'\\t'.repeat(500_000)}\\\\"}`,
     ],
     [
+      'a quoted authorization value of escaped backslashes',
+      `{"t":"authorization: '${'\\\\'.repeat(250_000)}"}`,
+    ],
+    [
       'quoted .env values left open by a trailing backslash',
       ` A_KEY=\\"x\\\\${' A_KEY=\\"x\\\\'.repeat(100_000)}`,
     ],

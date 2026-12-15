@@ -142,6 +142,23 @@ describe('maskSecrets: authorization', () => {
       "headers:\r\n  'Authorization': abc123opaque\r\n",
       "headers:\r\n  'Authorization': [REDACTED:authorization]\r\n",
     ],
+    [
+      '{"Authorization": "Bearer abc123opaque"}',
+      '{"Authorization": "Bearer [REDACTED:authorization]"}',
+    ],
+    [
+      '{"Authorization": "abc123opaque"}',
+      '{"Authorization": "[REDACTED:authorization]"}',
+    ],
+    [
+      "{'Authorization': 'Basic abc\\def'}",
+      "{'Authorization': 'Basic [REDACTED:authorization]'}",
+    ],
+    ['Authorization: SSWS 00abc123', 'Authorization: [REDACTED:authorization]'],
+    [
+      'Authorization: X-Custom-Scheme abc123opaque',
+      'Authorization: [REDACTED:authorization]',
+    ],
     // Accepted over-masks: code whose value ends its line looks like YAML.
     [
       "case 'authorization': return token_value",
@@ -198,6 +215,7 @@ describe('maskSecrets: authorization', () => {
     "{ 'authorization' => x, }",
     "case 'authorization': return someFunction(x)",
     "case 'authorization': return x",
+    "case 'authorization': return abcdefg",
     "case 'authorization':\treturn parse(v);",
   ])('leaves code that names authorization alone: %s', (code) => {
     expect(maskSecrets(line(code))).toEqual({ text: line(code), counts: {} });

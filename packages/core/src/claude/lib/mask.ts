@@ -121,14 +121,14 @@ const SCHEME = String.raw`(?:bearer|basic|token)${WS}+`;
 /**
  * The authorization rule's pattern: the key and separator (group 1); then an
  * opening quote (group 2), any known scheme (group 3) and the value up to the
- * next quote, an escaped backslash or the end of the string; else a known
+ * next quote or the end of the string; else a known
  * scheme (group 4), or another scheme word before a credential of 8 or more
  * characters, then a bare value. No lookbehind spans a run, so a crafted
  * line costs linear time.
  */
 const AUTHORIZATION = new RegExp(
   String.raw`((?:(?<=\\[nrt])|\b)authorization\b(?:\\?["'])?\s*${SEP}${WS}*)` +
-    String.raw`(?:(\\?["']\s*)(${SCHEME})?(?:[^"'\\]|\\[^"\\])+` +
+    String.raw`(?:(\\?["']\s*)(${SCHEME})?(?:[^"'\\]|\\[^"])+` +
     String.raw`|(${SCHEME})?(?:[A-Za-z][\w-]*${WS}+(?=[^\s"'\\]{8}))?[^\s"'\\]+)`,
   'gi',
 );
