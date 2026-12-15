@@ -96,3 +96,10 @@ export {
 export * from './silo-schema.js';
 export * from './slack-schema.js';
 export * from './transcripts-schema.js';
+export {
+  deriveWebhooks,
+  type NoiseEvents,
+  type ResolvedWebhooksConfig,
+  webhooks,
+} from './webhooks.js';
+export * from './webhooks-schema.js';

@@ -30,7 +30,7 @@ flowchart TD
   drain -->|"Cycle create/update"| cycle["cycle/{number}.json"]
   drain -->|"Project create/update"| project["project/{uuid}.json"]
   drain -->|"IssueLabel create/update"| label["label/{uuid}.json"]
-  drain -->|unrecognised| unmatched["_unmatched/ts-action-type.json"]
+  drain -->|unrecognised| unmatched["{stateDir}/webhooks/linear/_unmatched/ts-action-type.json\n(or dropped as noise)"]
 
   sync_i["sync-issues.ts\n(every 23 min)"] -->|"GraphQL /graphql"| issue
   sync_c["sync-comments.ts\n(every 29 min)"] -->|"GraphQL /graphql"| comment
@@ -77,8 +77,6 @@ Supporting modules in `lib/`:
   label/
     {uuid}.json
     ...
-  _unmatched/                  ← raw payloads for events not yet routed
-    1718800000000-create-Unknown.json
 ```
 
 ### Entity Key Extraction
@@ -129,6 +127,24 @@ Each entity file is a JSON object with the following structure:
 ```
 
 **Reverse-diff model:** `history` entries are JSON patches that transform the **current** snapshot back to the **previous** state. Apply patches in order from newest to oldest to reconstruct any prior state.
+
+## Unmatched payloads
+
+A payload no route matches is written to `{stateDir}/webhooks/linear/_unmatched/<ms>-<label>.json` (`paths.stateDir`, default `{baseDir}/state`), outside the content root, so the watcher never indexes it. Each drain run prunes that directory: files older than `retentionDays` go, then the oldest beyond `maxCount`. An unmatched event listed as noise is dropped without a file: the result line says `"entityAction":"noise"` and `[webhook] dropped noise event: <label>` goes to stderr, so stdout keeps its one result line. Noise applies only when no route matches: a listed event that has a route is still routed. A configured noise list replaces the default; it is not added to it. Pruning never fails a delivery: a prune error is logged on stderr and the run still succeeds. Linear matches noise on the payload's `type`.
+
+The `webhooks` config block sets retention and noise, for every drain:
+
+```jsonc
+"webhooks": {
+  "unmatched": {
+    "retentionDays": 14, // default 14
+    "maxCount": 5000,    // default 5000, per drain
+    "noiseEvents": { "linear": ["AuditEntry"] } // default none
+  }
+}
+```
+
+**Upgrading from before 0.6.0.** Earlier versions wrote unmatched payloads to `_unmatched/` inside the domain directory, where they were indexed and never removed. Core doesn't move or delete them. Once the instance runs 0.6.0, delete `<domain dir>/_unmatched/` by hand; the watcher removes the deleted files' points itself. Then check that a `watcher_scan` under that old path counts 0.
 
 ## Webhook Payload Format
 

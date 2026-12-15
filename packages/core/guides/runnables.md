@@ -20,7 +20,7 @@ A runnable id is the public contract: runner jobs run `node $JEEVES_SCRIPTS_DIR/
 | `convert` |  | `convert-docx-to-md`, `convert-pdf-to-md`, `convert-pdf-to-png` ([convert](./convert.md#runnables)) |
 | `email` | `email-poll`, `email-download`, `email-drain-updates`, `email-backfill-historical`, `email-respond` | `email-apply-labels`, `email-inventory` |
 | `github` | `github-sync-repos`, `github-sync-issues`, `github-watch`, `github-build-registry`, `github-poll-collabs`, `github-drain-collabs`, `github-sync-files` |  |
-| `google-drive` | `google-drive-sync` |  |
+| `google-drive` | `google-drive-sync`, `google-drive-mirror-folder` |  |
 | `jira` | `jira-refresh-fields`, `jira-sort-backlog` | `jira-backfill`, `jira-drain` |
 | `library` | `library-sync-mirrors` ([library](./library.md#library-mirrors)) |  |
 | `linear` | `linear-sync-issues`, `linear-sync-comments` | `linear-backfill`, `linear-drain` |
@@ -91,7 +91,7 @@ export default defineRunnable({
 
 The values come from `jobs.<id>.config` in the instance config, the runnable's merged with the job's ([config](./config.md#job-config)). Registration parses the config of every job, so `config check`, `list`, `doctor` and `run` fail the same way, naming the job id, on an invalid one; a runnable without a manifest has its config parsed when it runs.
 
-**Declaring a `configSchema` is a promise.** It states that the runnable keys everything it owns by `ctx.jobId` (state files and keys, worker job ids, output paths, task files) and reads its settings from `ctx.config`, never from a hard-coded id or a fixed config key. That is what lets a manifest entry run it again under another job id with its own settings: a runnable that hard-codes its id would share state with every other job running it, so only one with a `configSchema` may be run that way. Core's own runnables declare none yet.
+**Declaring a `configSchema` is a promise.** It states that the runnable keys everything it owns by `ctx.jobId` (state files and keys, worker job ids, output paths, task files) and reads its settings from `ctx.config`, never from a hard-coded id or a fixed config key. That is what lets a manifest entry run it again under another job id with its own settings: a runnable that hard-codes its id would share state with every other job running it, so only one with a `configSchema` may be run that way. `google-drive-mirror-folder` is core's first: each mirror is a job running it under its own id with its own config ([google-drive](./google-drive.md#folder-mirror)).
 
 ### Failures, skips and exit codes
 

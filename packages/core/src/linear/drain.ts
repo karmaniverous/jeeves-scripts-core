@@ -17,7 +17,9 @@
  *   Project create/update
  *   IssueLabel create/update
  *
- * Unrecognised events are written to `{domainDir}/_unmatched/`.
+ * Unrecognised events are written to `{stateDir}/webhooks/linear/_unmatched/`
+ * (outside the content root, pruned each run by the `webhooks` config
+ * block's retention), except known noise, which is dropped.
  */
 
 import path from 'node:path';
@@ -25,9 +27,10 @@ import path from 'node:path';
 import { nowIso } from '@karmaniverous/jeeves';
 
 import { getBasePathForLinear, integrations } from '../config/index.js';
+import { unmatchedFor, type UnmatchedSettings } from '../config/webhooks.js';
 import { readStdinJson } from '../lib/entity-store.js';
 import {
-  applyDrainRoute,
+  drainPayload,
   type DrainRoute,
   objectField,
   type WebhookBody,
@@ -98,6 +101,8 @@ export interface LinearDrainDeps {
   domainDir: string;
   /** History entries kept per entity. */
   maxHistory: number;
+  /** Where unmatched payloads go, their retention and the noise list. */
+  unmatched: UnmatchedSettings;
   /** The payload (default: stdin). */
   readBody: () => Promise<WebhookBody>;
   /** ISO timestamp. */
@@ -121,15 +126,17 @@ export async function linearDrain(deps: LinearDrainDeps): Promise<void> {
     !type
   )
     throw new Error('Missing action or type in payload');
-  const outcome = applyDrainRoute(
+  const outcome = drainPayload(
     linearRoute(type, action),
     body,
     `${action}-${type}`,
+    type,
     { domainDir: deps.domainDir, maxHistory: deps.maxHistory, now: deps.now() },
+    deps.unmatched,
   );
   const result =
-    outcome.kind === 'unmatched'
-      ? { action, type, entityAction: 'unmatched' }
+    outcome.kind === 'unmatched' || outcome.kind === 'noise'
+      ? { action, type, entityAction: outcome.kind }
       : outcome.kind === 'upsert'
         ? {
             action,
@@ -154,6 +161,7 @@ export async function linearDrain(deps: LinearDrainDeps): Promise<void> {
 export const linearDrainDeps = (): LinearDrainDeps => ({
   domainDir: path.join(getBasePathForLinear(), 'linear'),
   maxHistory: integrations().linear.maxHistory,
+  unmatched: unmatchedFor('linear'),
   readBody: readStdinJson,
   now: nowIso,
   log: (line) => {

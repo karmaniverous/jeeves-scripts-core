@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   jiraDrain,
@@ -13,6 +13,7 @@ import {
 } from './drain.js';
 
 let dir: string;
+let state: string;
 let lines: string[];
 
 const deps = (
@@ -22,6 +23,12 @@ const deps = (
   domainDir: dir,
   fieldsFilename: '_fields.json',
   maxHistory: 2,
+  unmatched: {
+    dir: path.join(state, 'webhooks', 'jira'),
+    retentionDays: 14,
+    maxCount: 2,
+    noiseEvents: ['issue_property_set'],
+  },
   readBody: () => Promise.resolve(body as Record<string, unknown>),
   now: () => '2026-01-01T00:00:00.000Z',
   log: (line) => lines.push(line),
@@ -38,10 +45,13 @@ const result = (): Record<string, unknown> =>
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jira-drain-'));
+  state = fs.mkdtempSync(path.join(os.tmpdir(), 'jira-state-'));
   lines = [];
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(state, { recursive: true, force: true });
 });
 
 describe('jiraDrain', () => {
@@ -142,12 +152,54 @@ describe('jiraDrain', () => {
     expect(result()).toMatchObject({ event, action, type, key: 7 });
   });
 
-  it('writes an unknown event to _unmatched', async () => {
+  it('writes an unknown event to _unmatched outside the domain directory, keeping at most maxCount', async () => {
+    const unmatched = path.join(state, 'webhooks', 'jira', '_unmatched');
     await jiraDrain(deps({ webhookEvent: 'worklog_created', x: 1 }));
     expect(result()).toEqual({ event: 'worklog_created', action: 'unmatched' });
-    const files = fs.readdirSync(path.join(dir, '_unmatched'));
+    const files = fs.readdirSync(unmatched);
     expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/-worklog_created\.json$/);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    for (const e of ['worklog_updated', 'worklog_deleted'])
+      await jiraDrain(deps({ webhookEvent: e }));
+    expect(fs.readdirSync(unmatched)).toHaveLength(2);
+  });
+
+  it('drops a noise event without writing it, noting it on stderr only', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const out = vi.spyOn(console, 'log');
+    await jiraDrain(deps({ webhookEvent: 'issue_property_set' }));
+    expect(result()).toEqual({ event: 'issue_property_set', action: 'noise' });
+    expect(fs.existsSync(path.join(state, 'webhooks'))).toBe(false);
+    expect(err).toHaveBeenCalledWith(
+      '[webhook] dropped noise event: issue_property_set',
+    );
+    expect(out).not.toHaveBeenCalled();
+  });
+
+  it('still routes an event that has a route even when it is listed as noise', async () => {
+    const d = deps({
+      webhookEvent: 'jira:issue_created',
+      issue: { key: 'A-1' },
+    });
+    d.unmatched.noiseEvents = ['jira:issue_created'];
+    await jiraDrain(d);
+    expect(result()).toMatchObject({ action: 'upsert', key: 'A-1' });
+    expect(stored('issue', 'A-1')).toBeDefined();
+  });
+
+  it('logs a failed prune on stderr and still reports the delivery', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const real = fs.existsSync;
+    vi.spyOn(fs, 'existsSync').mockImplementation((p) => {
+      if (String(p).endsWith('_unmatched')) throw new Error('EACCES');
+      return real(p);
+    });
+    await jiraDrain(deps({ webhookEvent: 'issue_property_set' }));
+    expect(result()).toEqual({ event: 'issue_property_set', action: 'noise' });
+    expect(err).toHaveBeenCalledWith(
+      '[webhook] pruning unmatched payloads failed: Error: EACCES',
+    );
   });
 
   it.each([
@@ -178,6 +230,11 @@ describe('jiraDrainDeps', () => {
     expect(live.fieldsFilename).toBe('_fields.json');
     expect(live.maxHistory).toBe(50);
     expect(live.now()).toMatch(/^\d{4}-/);
+    expect(live.unmatched.dir.split(path.sep).slice(-2)).toEqual([
+      'webhooks',
+      'jira',
+    ]);
+    expect(live.unmatched.noiseEvents).toContain('issue_property_set');
   });
 });
 

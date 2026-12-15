@@ -126,6 +126,12 @@ export const scheduledJobs: readonly RegistryEntry[] = [
     load: () => import('../github/watch.js'),
   },
   {
+    id: 'google-drive-mirror-folder',
+    domain: 'google-drive',
+    module: 'google-drive/mirror-folder',
+    load: () => import('../google-drive/mirror-folder.js'),
+  },
+  {
     id: 'google-drive-sync',
     domain: 'google-drive',
     module: 'google-drive/sync',

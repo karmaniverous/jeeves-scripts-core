@@ -33,6 +33,7 @@ import {
 import { reportDirIssue } from './slack-channel-meta-schema.js';
 import { slackConfigSchema } from './slack-schema.js';
 import { transcriptsSchema } from './transcripts-schema.js';
+import { webhooksSchema } from './webhooks-schema.js';
 
 /** The `instance` block: who this instance is and where it lives. */
 export const instanceSchema = z.object({
@@ -83,6 +84,8 @@ export const configObjectSchema = z.object({
   transcripts: transcriptsSchema.optional(),
   /** The daily Skill Workshop review (`admin-review-skill-proposals`); absent: it skips. */
   skillReview: skillReviewSchema.optional(),
+  /** Retention and noise for webhook payloads no route matches (#69). */
+  webhooks: webhooksSchema.optional(),
   /** Per-job deltas. */
   jobs: jobsSchema,
   /**

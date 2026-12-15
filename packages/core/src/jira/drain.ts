@@ -16,7 +16,9 @@
  *   sprint_created, sprint_updated, sprint_deleted
  *   board_created, board_updated, board_deleted
  *
- * Unrecognised events are written to `{domainDir}/_unmatched/`.
+ * Unrecognised events are written to `{stateDir}/webhooks/jira/_unmatched/`
+ * (outside the content root, pruned each run by the `webhooks` config
+ * block's retention), except known noise, which is dropped.
  */
 
 import fs from 'node:fs';
@@ -25,9 +27,10 @@ import path from 'node:path';
 import { nowIso } from '@karmaniverous/jeeves';
 
 import { getBasePathForJira, integrations } from '../config/index.js';
+import { unmatchedFor, type UnmatchedSettings } from '../config/webhooks.js';
 import { readStdinJson } from '../lib/entity-store.js';
 import {
-  applyDrainRoute,
+  drainPayload,
   type DrainRoute,
   objectField,
   type WebhookBody,
@@ -139,6 +142,8 @@ export interface JiraDrainDeps {
   fieldsFilename: string;
   /** History entries kept per entity. */
   maxHistory: number;
+  /** Where unmatched payloads go, their retention and the noise list. */
+  unmatched: UnmatchedSettings;
   /** The payload (default: stdin). */
   readBody: () => Promise<WebhookBody>;
   /** ISO timestamp. */
@@ -161,14 +166,17 @@ export async function jiraDrain(deps: JiraDrainDeps): Promise<void> {
     event,
     loadFieldMap(deps.domainDir, deps.fieldsFilename),
   );
-  const outcome = applyDrainRoute(route, body, event, {
-    domainDir: deps.domainDir,
-    maxHistory: deps.maxHistory,
-    now: deps.now(),
-  });
+  const outcome = drainPayload(
+    route,
+    body,
+    event,
+    event,
+    { domainDir: deps.domainDir, maxHistory: deps.maxHistory, now: deps.now() },
+    deps.unmatched,
+  );
   const result =
-    outcome.kind === 'unmatched'
-      ? { event, action: 'unmatched' }
+    outcome.kind === 'unmatched' || outcome.kind === 'noise'
+      ? { event, action: outcome.kind }
       : outcome.kind === 'upsert'
         ? {
             event,
@@ -194,6 +202,7 @@ export const jiraDrainDeps = (): JiraDrainDeps => {
     domainDir: path.join(getBasePathForJira(), 'jira'),
     fieldsFilename: jira.fieldsFilename,
     maxHistory: jira.maxHistory,
+    unmatched: unmatchedFor('jira'),
     readBody: readStdinJson,
     now: nowIso,
     log: (line) => {
