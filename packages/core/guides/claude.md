@@ -107,11 +107,7 @@ It places only what it recognises: Claude Code's log format is internal, so when
       },
       "json": {
         "type": "object",
-        "required": [
-          "v",
-          "metadata",
-          "message"
-        ],
+        "required": ["v", "metadata", "message"],
         "properties": {
           "v": {
             "const": 1
@@ -127,14 +123,7 @@ It places only what it recognises: Claude Code's log format is internal, so when
           "type": "string",
           "description": "Who spoke: human, claude, tool, agent, system or unknown",
           "uiHint": "select",
-          "enum": [
-            "human",
-            "claude",
-            "tool",
-            "agent",
-            "system",
-            "unknown"
-          ],
+          "enum": ["human", "claude", "tool", "agent", "system", "unknown"],
           "set": "{{#if json.message.recordId}}claude{{else if (eq json.message.type \"assistant\")}}claude{{else if (eq json.message.message.content.[0].type \"tool_result\")}}tool{{else if (eq json.message.origin.kind \"human\")}}human{{else if (eq json.message.origin.kind \"peer\")}}agent{{else if (eq json.message.origin.kind \"task-notification\")}}system{{else if (eq json.message.type \"system\")}}system{{else if json.message.origin}}unknown{{else if json.message.isMeta}}system{{else if (eq json.message.message.content.[0].text \"[Request interrupted by user]\")}}system{{else if (eq json.message.message.content.[0].text \"[Request interrupted by user for tool use]\")}}system{{else if (eq json.message.message.content \"[Request interrupted by user]\")}}system{{else}}unknown{{/if}}"
         },
         "claude_participant": {
