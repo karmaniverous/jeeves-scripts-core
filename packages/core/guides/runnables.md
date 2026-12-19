@@ -227,6 +227,15 @@ Registration (`config check`, `list`, `doctor`, `run`) fails, naming the job id 
 
 Only instance manifests may set `runnable`. Delete an entry to retire its job: it leaves the effective manifests, so jeeves-runner's `sync-jobs` reports the runner job as an orphan and disables it only with `--prune`, as for any removed job.
 
+### Retiring or deleting a core job
+
+A core manifest entry can't be deleted from an instance, so deleting the job in the runner does not retire it:
+
+- **Deleting the runner job only removes it from the runner.** The entry is still in the effective manifests, so the next `jeeves-runner sync-jobs` finds no such job and adds it back, as a new job.
+- **To keep it gone, set `jobs.<id>.enabled` to `false`** ([deltas](#instance-deltas)). The job is still listed, so `sync-jobs` still registers it when it is missing, but as a disabled job: it never runs. Set the delta before you delete the job, or the next sync re-creates it enabled. (A job the runner already has keeps its `enabled` across syncs unless `--reset-enabled`, so on a job that exists, disable it in the runner as well.)
+- **Removing it for good needs a core change:** delete the entry from core's manifest (and the runnable, if nothing else uses it) in a core release.
+- **A legacy job needs none of this.** A runner job that no manifest lists (for example, an old job whose script is no longer on disk) is not re-created by `sync-jobs`, so it can simply be deleted; only a legacy `jobsDir` file that still lists it would bring it back.
+
 ## Instance deltas
 
 An instance never copies a core manifest. It adjusts a runnable's manifest (core's or its own) with a delta under `jobs.<id>` in the instance config (see [config](./config.md)):
