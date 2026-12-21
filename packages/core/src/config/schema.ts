@@ -32,6 +32,7 @@ import {
 } from './skill-review-schema.js';
 import { reportDirIssue } from './slack-channel-meta-schema.js';
 import { slackConfigSchema } from './slack-schema.js';
+import { tokenMetricsSchema } from './token-metrics-schema.js';
 import { transcriptsSchema } from './transcripts-schema.js';
 import { webhooksSchema } from './webhooks-schema.js';
 
@@ -86,6 +87,8 @@ export const configObjectSchema = z.object({
   skillReview: skillReviewSchema.optional(),
   /** Retention and noise for webhook payloads no route matches (#69). */
   webhooks: webhooksSchema.optional(),
+  /** Bedrock naming and pricing for token metrics (#124); absent: no Bedrock model can be priced. */
+  tokenMetrics: tokenMetricsSchema.optional(),
   /** Per-job deltas. */
   jobs: jobsSchema,
   /**

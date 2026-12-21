@@ -50,8 +50,8 @@ import { openTokenMetricsState } from './lib/token-metrics-state.js';
 
 /**
  * Record the unknown models as pending (refresh-token-rates adds them from
- * OpenRouter), then trigger the refresh job via the runner HTTP API (the
- * port comes from the runner's own config). Fire-and-forget: the collector
+ * their price source), then trigger the refresh job via the runner HTTP API
+ * (the port comes from the runner's own config). Fire-and-forget: the collector
  * doesn't wait for it to complete; a refused trigger is logged.
  *
  * @param unknownModels - Provider model ids missing from the rate card

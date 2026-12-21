@@ -172,14 +172,14 @@ The template ships a seed card at `config/token-rates.seed.json` (default instan
 `admin-refresh-token-rates` validates the card before fetching and again after writing. It exits non-zero (the runner records an error) if:
 
 - the card is missing and can't be seeded, or is unreadable or invalid (bad JSON, missing rate category, no models);
-- any provider model on the card (other than `manual` entries, below), or any pending model, can't be priced: OpenRouter returns 404, the request fails, or the fetch time budget runs out. Everything that _could_ be priced is still written first, so one bad model never blocks the rest;
+- any provider model on the card (other than `manual` entries, below), or any pending model, can't be priced: OpenRouter returns 404, a Bedrock model can't be found in the AWS Price List (see [Bedrock](#bedrock)), the request fails, or the fetch time budget runs out. Everything that _could_ be priced is still written first, so one bad model never blocks the rest;
 - the card is invalid after writing.
 
 `admin-refresh-token-rates --dry-run` fetches and prints the changes without seeding, writing the card, or touching the pending file.
 
 ### Automatic (recommended)
 
-The `refresh-token-rates.ts` job runs daily at 05:37 UTC (`timeout_seconds` 120). It is a plain script with no LLM session: for each model on the card it reads base-tier prices from the public OpenRouter model endpoint, `GET https://openrouter.ai/api/v1/model/<provider>/<model>` (no auth), converts per-token USD to $/MTok, and writes any changed rates atomically in one write (advancing `updatedAt` and appending a dated note to `source`).
+The `refresh-token-rates.ts` job runs daily at 05:37 UTC (`timeout_seconds` 120). It is a plain script with no LLM session: for each model on the card it reads base-tier prices: Bedrock models from the AWS Price List (see [Bedrock](#bedrock)), every other model from the public OpenRouter model endpoint, `GET https://openrouter.ai/api/v1/model/<provider>/<model>` (no auth), converts per-token USD to $/MTok, and writes any changed rates atomically in one write (advancing `updatedAt` and appending a dated note to `source`).
 
 - **Base tier only.** Prompt-length `overrides` (higher long-context prices) and `input_cache_write_1h` are ignored; Anthropic `input_cache_write` is the 5-minute tier, which is what the card stores. A missing cache price means the provider has none and is stored as 0.
 - **Ids are sent as-is, except provider prefixes.** OpenRouter resolves model aliases itself (e.g. `anthropic/claude-opus-5-5` returns `anthropic/claude-opus-5.5`), but some providers have a different prefix there: `xai/` is sent as `x-ai/` (`OPENROUTER_PROVIDER_ALIASES` in `lib/openrouter-pricing.ts`). A model OpenRouter doesn't list fails the run: remove its card entry once no session uses it, or, while sessions still use it, mark it `"manual": true` (see [Manual](#manual)).
@@ -187,6 +187,35 @@ The `refresh-token-rates.ts` job runs daily at 05:37 UTC (`timeout_seconds` 120)
 - **Manual entries are skipped.** An entry with `"manual": true` is never looked up, so its hand-maintained prices are neither overwritten nor reported as a failure.
 - **Bounded.** Requests run 4 at a time with a 15 s per-request timeout under a 60 s overall budget, so stalled requests can't push the job past the runner timeout before the card is written.
 - **Estimates.** Token metrics are estimates, normalized against provider billing before invoicing, so a reseller price list is accurate enough.
+
+### Bedrock
+
+Amazon Bedrock models are priced from the public AWS Price List instead of OpenRouter (#124). OpenClaw reports their usage under provider `amazon-bedrock` with the id it called: an application inference profile ARN, a system inference profile id (`global.anthropic.claude-opus-5-5`, `us.openai.gpt-6-2-sol`) or a bare model id. The optional `tokenMetrics.bedrock` block of `jeeves-scripts.json` says how to name and price them; on a managed instance, jeeves-tools writes it when it creates the instance's profiles:
+
+```json
+{
+  "tokenMetrics": {
+    "bedrock": {
+      "region": "us-east-1",
+      "profiles": {
+        "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc123": "global.anthropic.claude-opus-5-5"
+      },
+      "priceListModels": {
+        "anthropic.claude-opus-5-5": "Claude Opus 5.5",
+        "openai.gpt-6-2-sol": "OpenAI GPT-6.2 Sol",
+        "cohere.embed-v4:0": "Embed v4"
+      }
+    }
+  }
+}
+```
+
+- **Profile map.** The collectors (OpenClaw and Claude Code, which logs Bedrock ids without a provider) key usage through `profiles`: a profile ARN listed there is counted as `amazon-bedrock/<the id it copies>`, so usage is bucketed by model, not by ARN, and stays continuous when a profile is recreated. An ARN not listed is kept as it is, goes in the pending file and fails the refresh (`profile ARN not in tokenMetrics.bedrock.profiles`) until it is added. System profile ids, system profile ARNs (keyed by the profile id they name) and model ids need no entry. Claude Code is keyed by the id it writes to its transcript: a Bedrock id is priced from the Price List, but a plain `claude-…` name is keyed `anthropic/…` and priced at Anthropic API rates, which differ from Bedrock's (for example, geographic profiles cost about 10% more). Check one transcript from a Claude Code session on Bedrock to see which it writes.
+- **Price source.** For a card key `amazon-bedrock/<id>`, `admin-refresh-token-rates` strips the profile prefix (`global.`, `us.`, `eu.`, `apac.`, `jp.`, `au.`, `ca.`, `us-gov.`), looks the rest up in `priceListModels` to get the model's Price List name, and reads that model from `https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/<region>/index.json` (no credentials), fetched once per run. Only on-demand rows priced per 1M tokens are read.
+- **One region.** Every Bedrock key is priced in `tokenMetrics.bedrock.region`, the region the instance calls Bedrock in. A geographic profile of another area (`eu.`, `apac.`) or a profile ARN in another region is priced at that region's rates, which can differ or be missing; give such a model a `manual` entry.
+- **Scope.** A `global.` profile reads the `*_global_standard` rows; a geographic profile or an in-region model reads `*_standard` (about 10% higher in us-east-1).
+- **Base tier only**, as with OpenRouter: long-context rows and the 1-hour cache write are ignored. Cache write is the 5-minute tier, or the 30-minute one where it is the only tier (OpenAI). An embedding model lists only `InputTokenCount`, which is read as its input rate; absent rows are 0.
+- **What fails.** A Bedrock key fails the run when `tokenMetrics.bedrock` is missing, the base model has no `priceListModels` entry, the name is not in the region's Price List, or it has no input price for the scope. A model neither source lists (or a first-party Amazon model, which is in a different offer) is priced with a `manual` entry under its `amazon-bedrock/<id>` key.
 
 **Internal ids need no entry.** OpenClaw's internal `openclaw/…` and `clawdbot/…` ids (`openclaw/automation-result`, `openclaw/delivery-mirror`) are priced at zero automatically when the card doesn't list them (an entry on the card is used as it stands; the seed card lists `delivery-mirror` at 0). `admin-collect-token-metrics` and `admin-regenerate-token-metrics` count their tokens at zero cost and log each one once per run (`[token-metrics] internal model <id> priced at zero`); they never block a write or go in the pending file (#108).
 
@@ -196,7 +225,7 @@ If the collector encounters an unknown provider model (one not on the card and n
 2. Records the unknown model ids in the pending file, `token-rates.pending.json` next to the card (a JSON array of ids).
 3. Triggers the rate card refresh job and exits with code 1.
 
-`admin-refresh-token-rates` fetches each pending id from OpenRouter and adds it to the card once valid prices come back. After writing the card, the refresh re-reads the pending file and drops only the ids now on the card, so ids the collector adds while a refresh is fetching prices are kept. The file isn't locked, so an id added in the brief moment between that re-read and the write can be dropped; the collector records it again on its next run. Ids OpenRouter doesn't know stay in it and fail the run until someone adds them by hand, usually as a `manual` entry (below). The next collector run (97 minutes later) picks up the updated card and processes the held data.
+`admin-refresh-token-rates` fetches each pending id from its price source and adds it to the card once valid prices come back. After writing the card, the refresh re-reads the pending file and drops only the ids now on the card, so ids the collector adds while a refresh is fetching prices are kept. The file isn't locked, so an id added in the brief moment between that re-read and the write can be dropped; the collector records it again on its next run. Ids neither source can price (a model OpenRouter doesn't know, or a Bedrock model the AWS Price List can't price, see [Bedrock](#bedrock)) stay in it and fail the run until someone adds them by hand, usually as a `manual` entry (below), or, for a Bedrock profile ARN, maps the ARN in `tokenMetrics.bedrock.profiles`: the refresh then reads the pending ARN as the model it copies and prices that. To clear an id no session uses any more, delete it from `token-rates.pending.json`. The next collector run (97 minutes later) picks up the updated card and processes the held data.
 
 ### Manual
 

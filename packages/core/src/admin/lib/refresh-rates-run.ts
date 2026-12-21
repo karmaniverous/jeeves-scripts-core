@@ -6,13 +6,14 @@
  *
  * For every model on the rate card (except internal routing entries, see
  * {@link isInternalModel}, and `manual` entries, which are maintained by
- * hand) it fetches base-tier prices from OpenRouter
- * (openrouter-pricing.ts) and updates entries whose prices differ.
+ * hand) it fetches base-tier prices from its price source (price-sources.ts:
+ * the AWS Price List for Bedrock models, OpenRouter for the rest) and
+ * updates entries whose prices differ.
  *
  * It also adds new models. When collect-token-metrics meets a model that
  * isn't on the card, it refuses to flush, records the id in the pending
  * file (TOKEN_RATES_PENDING_PATH) and triggers this job. Each pending id
- * is fetched the same way and added once OpenRouter returns valid prices;
+ * is fetched the same way and added once its source returns valid prices;
  * after the card is written the pending file is re-read and only ids now
  * on the card are dropped, so ids the collector adds mid-run are kept.
  *
@@ -23,9 +24,10 @@
  * records an error) when:
  * - the rate card is missing and can't be seeded, or is unreadable or
  *   invalid;
- * - any looked-up card model or pending model is unknown to
- *   OpenRouter (404) or its fetch fails. Everything resolvable is still
- *   applied first, so one bad model never blocks the rest;
+ * - any looked-up card model or pending model can't be priced (unknown to
+ *   OpenRouter, not in the AWS Price List or not mapped) or its fetch
+ *   fails. Everything resolvable is still applied first, so one bad model
+ *   never blocks the rest;
  * - the card is invalid after writing.
  *
  * Fetches (refresh-rates-fetch.ts) run {@link FETCH_CONCURRENCY} at a time
@@ -36,6 +38,7 @@
  * pending file.
  */
 
+import { isBedrockKey } from './bedrock-model-key.js';
 import { isInternalModel } from './internal-models.js';
 import type { ModelRates, RateCardConfig } from './rate-card-schema.js';
 import {
@@ -114,7 +117,13 @@ function refreshNote(changes: readonly RateChange[], now: string): string {
     updated.length ? `${updated.join(', ')} updated` : '',
     added.length ? `${added.join(', ')} added` : '',
   ].filter(Boolean);
-  return `OpenRouter refresh ${now.slice(0, 10)}: ${parts.join('; ')} from openrouter.ai/api/v1/model (base tier).`;
+  const sources = [
+    changes.some((c) => !isBedrockKey(c.model))
+      ? 'openrouter.ai/api/v1/model'
+      : '',
+    changes.some((c) => isBedrockKey(c.model)) ? 'the AWS Price List' : '',
+  ].filter(Boolean);
+  return `Rate refresh ${now.slice(0, 10)}: ${parts.join('; ')} from ${sources.join(' and ')} (base tier).`;
 }
 
 /** Write the updated card, then re-read it; throws if it no longer validates. */
@@ -175,7 +184,7 @@ export async function runRefreshTokenRates(
   const manual = ids.filter((id) => card.models[id]?.manual === true);
   const pending = unresolved([...new Set(deps.readPending())], card.models);
   log(
-    `[refresh-token-rates] Rate card OK (${String(ids.length)} models, ${String(manual.length)} manual, ${String(pending.length)} pending); checking OpenRouter`,
+    `[refresh-token-rates] Rate card OK (${String(ids.length)} models, ${String(manual.length)} manual, ${String(pending.length)} pending); checking prices`,
   );
 
   const changes: RateChange[] = [];

@@ -22,18 +22,11 @@
  * billing before invoicing, so a reseller price list is accurate enough.
  */
 
+import type { JsonFetcher } from './http-get-json.js';
 import type { ModelRates } from './rate-card-schema.js';
 
 /** OpenRouter single-model endpoint base. */
 export const OPENROUTER_MODEL_URL = 'https://openrouter.ai/api/v1/model/';
-
-/** Per-request timeout for OpenRouter calls, in ms. */
-export const OPENROUTER_TIMEOUT_MS = 15_000;
-
-/** HTTP GET returning status and parsed JSON body (null when not JSON). */
-export type JsonFetcher = (
-  url: string,
-) => Promise<{ status: number; body: unknown }>;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -143,26 +136,4 @@ export async function fetchOpenRouterRates(
       ),
     },
   };
-}
-
-/**
- * Production {@link JsonFetcher} using global fetch with a timeout.
- *
- * @param url - URL to GET.
- * @returns Status and parsed JSON body (null when the body is not JSON).
- */
-export async function httpGetJson(
-  url: string,
-): Promise<{ status: number; body: unknown }> {
-  const res = await fetch(url, {
-    headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
-  });
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  return { status: res.status, body };
 }

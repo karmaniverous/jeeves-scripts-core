@@ -40,7 +40,7 @@ describe('runRefreshTokenRates', () => {
     expect(out.models['o/gpt']).toEqual(r(2, 10, 0.2, 2.5));
     expect(out.models['openclaw/delivery-mirror']).toEqual(r(0, 0));
     expect(out.source).toContain('seed.');
-    expect(out.source).toContain('OpenRouter refresh 2026-10-06: o/gpt');
+    expect(out.source).toContain('Rate refresh 2026-10-06: o/gpt');
     expect(d.fetchRates).not.toHaveBeenCalledWith('openclaw/delivery-mirror');
   });
 
@@ -52,7 +52,33 @@ describe('runRefreshTokenRates', () => {
     );
     await runRefreshTokenRates(d);
     expect(d.written[0]!.source).toBe(
-      'OpenRouter refresh 2026-10-06: a/m updated; b/new added from openrouter.ai/api/v1/model (base tier).',
+      'Rate refresh 2026-10-06: a/m updated; b/new added from openrouter.ai/api/v1/model (base tier).',
+    );
+  });
+
+  it('names the AWS Price List as the source of Bedrock changes', async () => {
+    const bedrock = 'amazon-bedrock/global.anthropic.claude-opus-5-5';
+    const d = deps(
+      { ...card({ 'a/m': r(2, 10), [bedrock]: r(5, 25) }), source: '' },
+      { 'a/m': r(3, 10), [bedrock]: r(4, 20, 0.2, 5) },
+    );
+    await runRefreshTokenRates(d);
+    expect(d.written[0]!.source).toBe(
+      `Rate refresh 2026-10-06: a/m, ${bedrock} updated from openrouter.ai/api/v1/model and the AWS Price List (base tier).`,
+    );
+  });
+
+  it('names only the AWS Price List when only Bedrock entries changed', async () => {
+    const bedrock = 'amazon-bedrock/us.openai.gpt-6-2-sol';
+    const d = deps(
+      { ...card({ [bedrock]: r(2, 10) }), source: '' },
+      {
+        [bedrock]: r(2.2, 11),
+      },
+    );
+    await runRefreshTokenRates(d);
+    expect(d.written[0]!.source).toBe(
+      `Rate refresh 2026-10-06: ${bedrock} updated from the AWS Price List (base tier).`,
     );
   });
 

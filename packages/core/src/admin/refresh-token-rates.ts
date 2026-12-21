@@ -2,8 +2,9 @@
  * @module refresh-token-rates
  *
  * Seeds the token rate card if missing, then refreshes every model's
- * $/MTok rates from the public OpenRouter model endpoint
- * (openrouter.ai/api/v1/model/<id>), adding models the collector recorded
+ * $/MTok rates: Bedrock models (`amazon-bedrock/…`) from the public AWS
+ * Price List, everything else from the public OpenRouter model endpoint
+ * (openrouter.ai/api/v1/model/<id>); see lib/price-sources.ts. It adds models the collector recorded
  * as pending (constants().TOKEN_RATES_PENDING_PATH). No LLM session is involved.
  * Changed rates are written atomically; the job fails if any provider
  * model can't be resolved, after applying the rest. See
@@ -18,9 +19,11 @@
 
 import { argFlag, atomicWrite } from '@karmaniverous/jeeves';
 
+import { loadConfig } from '../config/loader.js';
 import { constants } from '../lib/constants.js';
 import { defineRunnable } from '../runnables/define-runnable.js';
-import { fetchOpenRouterRates, httpGetJson } from './lib/openrouter-pricing.js';
+import { httpGetJson } from './lib/http-get-json.js';
+import { priceSources } from './lib/price-sources.js';
 import {
   readPendingModels,
   writePendingModels,
@@ -31,6 +34,7 @@ import {
   type RefreshRatesDeps,
   refreshTokenRatesMain,
 } from './lib/refresh-rates-run.js';
+import { canonicalModelKey } from './lib/usage-model-key.js';
 
 export default defineRunnable({
   id: 'admin-refresh-token-rates',
@@ -56,15 +60,18 @@ export function refreshRatesDeps(
       );
     },
     read: () => readRateCardFile(constants().TOKEN_RATES_PATH),
-    fetchRates: async (id) =>
-      (await fetchOpenRouterRates(id, httpGet))?.rates ?? null,
+    fetchRates: priceSources(httpGet, loadConfig().tokenMetrics?.bedrock),
     write: (card) => {
       atomicWrite(
         constants().TOKEN_RATES_PATH,
         `${JSON.stringify(card, null, 1)}\n`,
       );
     },
-    readPending: () => readPendingModels(constants().TOKEN_RATES_PENDING_PATH),
+    // A pending Bedrock ARN mapped since it was recorded is priced as its model.
+    readPending: () =>
+      readPendingModels(constants().TOKEN_RATES_PENDING_PATH).map(
+        canonicalModelKey,
+      ),
     writePending: (ids) => {
       writePendingModels(constants().TOKEN_RATES_PENDING_PATH, ids);
     },

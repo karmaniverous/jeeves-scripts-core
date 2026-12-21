@@ -17,6 +17,8 @@ import path from 'node:path';
 
 import { constants } from '../../lib/constants.js';
 import type { TokenCategory } from '../types/token-metrics.js';
+import { BEDROCK_PROVIDER, isBedrockModelId } from './bedrock-model-key.js';
+import { modelKeyFor } from './usage-model-key.js';
 
 /** Prefix of every Claude Code channel key (`cc:<project>`). */
 export const CC_CHANNEL_PREFIX = 'cc:';
@@ -52,7 +54,8 @@ export function projectToChannel(dirName: string): {
  * Map a bare Claude Code model name to a provider-prefixed rate-card key.
  *
  * Claude Code logs use bare names like `claude-opus-4-6`.
- * The rate card uses `anthropic/claude-opus-4-6`.
+ * The rate card uses `anthropic/claude-opus-4-6`. Bedrock ids (a profile
+ * ARN, `global.anthropic.…`, `anthropic.…`) become `amazon-bedrock/…` keys.
  */
 function mapModelKey(rawModel: string): string | null {
   if (rawModel === '<synthetic>') return null;
@@ -71,6 +74,10 @@ function mapModelKey(rawModel: string): string | null {
 
     return `anthropic/${rawModel}`;
   }
+
+  // Claude Code on Bedrock logs a Bedrock id: price it as one (#124).
+  if (isBedrockModelId(rawModel))
+    return modelKeyFor(BEDROCK_PROVIDER, rawModel);
 
   // Unknown model — return as-is, let the unknown-model gate catch it
   return rawModel;

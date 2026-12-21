@@ -1,5 +1,5 @@
 /**
- * Bounded concurrency and the overall time budget for OpenRouter fetches.
+ * Bounded concurrency and the overall time budget for price fetches.
  */
 
 import { describe, expect, it, vi } from 'vitest';
