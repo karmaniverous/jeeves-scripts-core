@@ -203,6 +203,7 @@ The worker picks the target by asking which change would make the content wrong.
 | `lib/rate-card-seed.ts` | Seed-if-missing: copies `config/token-rates.seed.json` into place, never overwrites |
 | `lib/refresh-rates-run.ts` | admin-refresh-token-rates orchestration: read card, fetch rates (skipping `manual` entries), apply changes, write, re-validate, prune the pending file; decides job success |
 | `lib/refresh-rates-fetch.ts` | Bounded price fetching (OpenRouter and the AWS Price List): concurrency limit and overall time budget |
+| `lib/http-get-json.ts` | The HTTP GET every price source uses (15 s per request) |
 | `lib/openrouter-pricing.ts` | OpenRouter single-model price fetch and per-token → $/MTok conversion |
 | `lib/aws-bedrock-pricing.ts` | AWS Price List (Bedrock foundation models) index and per-scope rates |
 | `lib/price-sources.ts` | Picks each model's price source: AWS Price List for `amazon-bedrock/…`, OpenRouter otherwise |

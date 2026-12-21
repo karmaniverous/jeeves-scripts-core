@@ -17,10 +17,8 @@ import {
   ratesFor,
 } from './aws-bedrock-pricing.js';
 import { isBedrockKey, parseBedrockKey } from './bedrock-model-key.js';
-import {
-  fetchOpenRouterRates,
-  type JsonFetcher,
-} from './openrouter-pricing.js';
+import type { JsonFetcher } from './http-get-json.js';
+import { fetchOpenRouterRates } from './openrouter-pricing.js';
 import type { ModelRates } from './rate-card-schema.js';
 
 /** Fetch rates for one rate-card model; null when OpenRouter has no such model. */

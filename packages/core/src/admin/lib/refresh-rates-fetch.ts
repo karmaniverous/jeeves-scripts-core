@@ -14,7 +14,7 @@ export const FETCH_CONCURRENCY = 4;
 
 /**
  * Overall time budget for fetching, in ms. With the 15 s per-request
- * timeout in openrouter-pricing.ts, the fetch phase ends by ~75 s, well
+ * timeout in http-get-json.ts, the fetch phase ends by ~75 s, well
  * inside the 120 s runner timeout, leaving time to write the card.
  */
 export const FETCH_BUDGET_MS = 60_000;

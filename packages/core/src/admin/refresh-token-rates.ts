@@ -22,7 +22,7 @@ import { argFlag, atomicWrite } from '@karmaniverous/jeeves';
 import { loadConfig } from '../config/loader.js';
 import { constants } from '../lib/constants.js';
 import { defineRunnable } from '../runnables/define-runnable.js';
-import { httpGetJson } from './lib/openrouter-pricing.js';
+import { httpGetJson } from './lib/http-get-json.js';
 import { priceSources } from './lib/price-sources.js';
 import {
   readPendingModels,

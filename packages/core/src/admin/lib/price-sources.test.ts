@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { BedrockPricingConfig } from '../../config/token-metrics-schema.js';
 import { priceListFixture } from './aws-bedrock-pricing.fixtures.js';
-import type { JsonFetcher } from './openrouter-pricing.js';
+import type { JsonFetcher } from './http-get-json.js';
 import { priceSources } from './price-sources.js';
 
 const BEDROCK: BedrockPricingConfig = {
