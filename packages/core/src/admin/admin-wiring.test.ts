@@ -139,6 +139,15 @@ describe('refresh-token-rates fetchRates', () => {
       output: 2,
     });
   });
+
+  it('sends Bedrock keys to the AWS source, which needs tokenMetrics.bedrock', async () => {
+    const deps = refreshRatesDeps(() =>
+      Promise.resolve({ status: 404, body: null }),
+    );
+    await expect(
+      deps.fetchRates('amazon-bedrock/global.anthropic.claude-opus-5-5'),
+    ).rejects.toThrow(/tokenMetrics.bedrock is not configured/);
+  });
 });
 
 describe('regenerate wiring collaborators', () => {

@@ -19,6 +19,7 @@ import { mergeUsage, tsToHour } from './bucket-io.js';
 import { detectChannel, registerChannelName } from './channel-mapper.js';
 import { scanClaudeCodeSessions } from './claude-code-session-scan.js';
 import { jsonlLines, ResumeCursor } from './jsonl-cursor.js';
+import { modelKeyFor } from './usage-model-key.js';
 import { normalizeUsage, parseUsageLine } from './usage-parser.js';
 
 /** Result returned by scanAllSessions. */
@@ -86,7 +87,7 @@ function processOCFile(
     }
     resume.consume(line);
 
-    const modelKey = [parsed.provider, parsed.model].join('/');
+    const modelKey = modelKeyFor(parsed.provider, parsed.model);
     seenModels.add(modelKey);
     const usage = normalizeUsage(parsed.rawUsage, modelKey);
     const hour = tsToHour(parsed.tsMs);

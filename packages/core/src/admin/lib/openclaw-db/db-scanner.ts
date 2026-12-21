@@ -24,6 +24,7 @@
 import type { HourlyBucket } from '../../types/token-metrics.js';
 import { mergeUsage, tsToHour } from '../bucket-io.js';
 import { registerChannelName } from '../channel-mapper.js';
+import { modelKeyFor } from '../usage-model-key.js';
 import { normalizeUsage, parseUsageLine } from '../usage-parser.js';
 import { resolveChannel } from './channel-from-meta.js';
 import type { DbCursorState } from './db-cursor.js';
@@ -158,7 +159,7 @@ export function scanTranscripts(
           break;
         }
         if (parsed.tsMs >= options.fromMs) {
-          const modelKey = [parsed.provider, parsed.model].join('/');
+          const modelKey = modelKeyFor(parsed.provider, parsed.model);
           seenModels.add(modelKey);
           mergeUsage(
             buckets,
