@@ -68,6 +68,20 @@ describe('runRefreshTokenRates', () => {
     );
   });
 
+  it('names only the AWS Price List when only Bedrock entries changed', async () => {
+    const bedrock = 'amazon-bedrock/us.openai.gpt-6-2-sol';
+    const d = deps(
+      { ...card({ [bedrock]: r(2, 10) }), source: '' },
+      {
+        [bedrock]: r(2.2, 11),
+      },
+    );
+    await runRefreshTokenRates(d);
+    expect(d.written[0]!.source).toBe(
+      `Rate refresh 2026-10-06: ${bedrock} updated from the AWS Price List (base tier).`,
+    );
+  });
+
   it('applies resolvable updates, then fails for unknown or erroring models', async () => {
     const d = deps(
       card({ 'a/m': r(1, 1), 'x/gone': r(1, 1), 'y/err': r(1, 1) }),

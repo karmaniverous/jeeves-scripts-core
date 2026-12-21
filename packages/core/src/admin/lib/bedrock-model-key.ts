@@ -11,15 +11,13 @@
  * Price List lookup it needs (profile scope and base model id).
  */
 
+import { PROFILE_ARN_PATTERN } from '../../config/token-metrics-schema.js';
+
 /** The provider id OpenClaw reports Bedrock usage under. */
 export const BEDROCK_PROVIDER = 'amazon-bedrock';
 
 /** Rate-card key prefix for Bedrock models. */
 export const BEDROCK_KEY_PREFIX = `${BEDROCK_PROVIDER}/`;
-
-/** An application inference profile ARN. */
-const PROFILE_ARN =
-  /^arn:aws[a-z-]*:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\//;
 
 /** Cross-region system profile prefixes: `global.` and the geographic ones. */
 const PROFILE_PREFIX = /^(global|us-gov|us|eu|apac|jp|au|ca)\./;
@@ -47,7 +45,7 @@ export function isBedrockKey(key: string): boolean {
 
 /** Whether a Bedrock id is an application inference profile ARN. */
 export function isProfileArn(id: string): boolean {
-  return PROFILE_ARN.test(id);
+  return PROFILE_ARN_PATTERN.test(id);
 }
 
 /**

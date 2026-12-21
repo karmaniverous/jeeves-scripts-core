@@ -4,7 +4,7 @@
  * A small AWS Price List file in the shape of `AmazonBedrockFoundationModels`
  * (us-east-1, checked 2026-12-21): an Anthropic model with standard, global,
  * long-context and 1-hour rows, an OpenAI model with only a 30-minute cache
- * write, an embedding model, and rows the index must skip.
+ * write, a made-up model with both write tiers, an embedding model, and rows the index must skip.
  */
 
 interface Row {
@@ -85,6 +85,21 @@ const ROWS: Row[] = [
     model: 'OpenAI GPT-6.2 Sol',
     usage: 'cache_write_tokens_30m_global_standard',
     usd: '2.5000000000',
+  },
+  {
+    model: 'Two Write Tiers',
+    usage: 'input_tokens_global_standard',
+    usd: '1.0000000000',
+  },
+  {
+    model: 'Two Write Tiers',
+    usage: 'cache_write_tokens_global_standard',
+    usd: '1.2500000000',
+  },
+  {
+    model: 'Two Write Tiers',
+    usage: 'cache_write_tokens_30m_global_standard',
+    usd: '1.5000000000',
   },
   { model: 'Embed v4', usage: 'InputTokenCount', usd: '0.1200000000' },
   {

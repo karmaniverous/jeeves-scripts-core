@@ -101,7 +101,10 @@ describe('indexPriceList', () => {
               },
             },
           },
-          E: 'not a record',
+          E: {
+            t: 'not a record',
+            u: { priceDimensions: { d: { unit: '1M tokens' } } },
+          },
         },
       },
     };
@@ -138,6 +141,12 @@ describe('ratesFor', () => {
       cacheRead: 0.1,
       cacheWrite: 2.5,
     });
+  });
+
+  it('prefers the 5-minute cache write over the 30-minute one', () => {
+    expect(ratesFor(index.get('Two Write Tiers')!, 'global')?.cacheWrite).toBe(
+      1.25,
+    );
   });
 
   it('prices an embedding model from InputTokenCount, the rest at 0', () => {

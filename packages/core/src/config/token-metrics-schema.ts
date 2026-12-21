@@ -13,11 +13,14 @@
 
 import { z } from 'zod';
 
-/** An application inference profile ARN. */
+/** A Bedrock application inference profile ARN. */
+export const PROFILE_ARN_PATTERN =
+  /^arn:aws[a-z-]*:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[A-Za-z0-9]+$/;
+
 const profileArnSchema = z
   .string()
   .regex(
-    /^arn:aws[a-z-]*:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[A-Za-z0-9]+$/,
+    PROFILE_ARN_PATTERN,
     'must be a Bedrock application inference profile ARN',
   );
 

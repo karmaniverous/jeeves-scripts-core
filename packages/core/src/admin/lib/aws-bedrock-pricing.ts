@@ -17,6 +17,7 @@
  * and output rows mean the model has none and map to 0.
  */
 
+import { isRecord } from '../../lib/is-record.js';
 import type { ModelRates } from './rate-card-schema.js';
 
 /** Price List bulk file for one region. */
@@ -25,10 +26,6 @@ export const priceListUrl = (region: string): string =>
 
 /** One on-demand token price: usage-type suffix → $/MTok. */
 export type TokenPrices = ReadonlyMap<string, number>;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /** `USE1-MP:USE1_input_tokens_standard-Units` → `input_tokens_standard`. */
 export function usageSuffix(usagetype: string): string | null {
