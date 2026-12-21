@@ -34,6 +34,7 @@ import {
   type RefreshRatesDeps,
   refreshTokenRatesMain,
 } from './lib/refresh-rates-run.js';
+import { canonicalModelKey } from './lib/usage-model-key.js';
 
 export default defineRunnable({
   id: 'admin-refresh-token-rates',
@@ -66,7 +67,11 @@ export function refreshRatesDeps(
         `${JSON.stringify(card, null, 1)}\n`,
       );
     },
-    readPending: () => readPendingModels(constants().TOKEN_RATES_PENDING_PATH),
+    // A pending Bedrock ARN mapped since it was recorded is priced as its model.
+    readPending: () =>
+      readPendingModels(constants().TOKEN_RATES_PENDING_PATH).map(
+        canonicalModelKey,
+      ),
     writePending: (ids) => {
       writePendingModels(constants().TOKEN_RATES_PENDING_PATH, ids);
     },
