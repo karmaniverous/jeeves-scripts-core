@@ -11,6 +11,9 @@ import {
 const ARN =
   'arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc123def';
 
+const SYSTEM_ARN =
+  'arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-opus-5-5';
+
 describe('usageModelKey', () => {
   it('joins provider and model for any other provider', () => {
     expect(usageModelKey('anthropic', 'claude-opus-5-5')).toBe(
@@ -36,8 +39,15 @@ describe('usageModelKey', () => {
     );
   });
 
+  it('replaces a system profile ARN with the profile id it names', () => {
+    expect(usageModelKey('amazon-bedrock', SYSTEM_ARN)).toBe(
+      'amazon-bedrock/us.anthropic.claude-opus-5-5',
+    );
+  });
+
   it('only resolves ARNs under the Bedrock provider', () => {
     expect(usageModelKey('other', ARN, { [ARN]: 'x' })).toBe(`other/${ARN}`);
+    expect(usageModelKey('other', SYSTEM_ARN)).toBe(`other/${SYSTEM_ARN}`);
   });
 });
 
@@ -76,6 +86,8 @@ describe('predicates', () => {
 describe('isBedrockModelId', () => {
   it.each([
     [ARN, true],
+    [SYSTEM_ARN, true],
+    ['jp.anthropic.claude-opus-5-5', true],
     ['global.anthropic.claude-opus-5-5', true],
     ['us.anthropic.claude-sonnet-5-5', true],
     ['anthropic.claude-haiku-5-5', true],
