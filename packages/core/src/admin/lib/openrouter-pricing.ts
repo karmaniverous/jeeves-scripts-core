@@ -27,7 +27,7 @@ import type { ModelRates } from './rate-card-schema.js';
 /** OpenRouter single-model endpoint base. */
 export const OPENROUTER_MODEL_URL = 'https://openrouter.ai/api/v1/model/';
 
-/** Per-request timeout for OpenRouter calls, in ms. */
+/** Per-request timeout for OpenRouter calls and the AWS Price List download, in ms. */
 export const OPENROUTER_TIMEOUT_MS = 15_000;
 
 /** HTTP GET returning status and parsed JSON body (null when not JSON). */
@@ -146,7 +146,8 @@ export async function fetchOpenRouterRates(
 }
 
 /**
- * Production {@link JsonFetcher} using global fetch with a timeout.
+ * Production {@link JsonFetcher} using global fetch with a timeout; also
+ * fetches the AWS Price List file (price-sources.ts).
  *
  * @param url - URL to GET.
  * @returns Status and parsed JSON body (null when the body is not JSON).

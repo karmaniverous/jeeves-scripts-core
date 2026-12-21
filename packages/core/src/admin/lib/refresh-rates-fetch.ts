@@ -1,14 +1,15 @@
 /**
  * @module refresh-rates-fetch
  *
- * Bounded fetching for refresh-token-rates: many OpenRouter lookups with
- * limited concurrency under one overall time budget, so stalled requests
+ * Bounded fetching for refresh-token-rates: many price lookups (OpenRouter,
+ * or the AWS Price List for Bedrock models) with limited concurrency under
+ * one overall time budget, so stalled requests
  * can't push the job past its runner timeout before the card is written.
  */
 
 import type { ModelRates } from './rate-card-schema.js';
 
-/** Parallel OpenRouter requests. */
+/** Parallel price lookups. */
 export const FETCH_CONCURRENCY = 4;
 
 /**

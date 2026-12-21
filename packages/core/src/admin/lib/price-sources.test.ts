@@ -53,6 +53,27 @@ describe('priceSources', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
+  it('shares one Price List download between concurrent lookups, success or failure', async () => {
+    const get = fetcher();
+    const rates = priceSources(get, BEDROCK);
+    await Promise.all([
+      rates('amazon-bedrock/global.anthropic.claude-opus-5-5'),
+      rates('amazon-bedrock/global.openai.gpt-6-2-sol'),
+    ]);
+    expect(get).toHaveBeenCalledTimes(1);
+
+    const failing = vi.fn<JsonFetcher>(() =>
+      Promise.resolve({ status: 500, body: null }),
+    );
+    const broken = priceSources(failing, BEDROCK);
+    const results = await Promise.allSettled([
+      broken('amazon-bedrock/global.anthropic.claude-opus-5-5'),
+      broken('amazon-bedrock/global.openai.gpt-6-2-sol'),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+
   it('prices other models from OpenRouter, null when it has none', async () => {
     const rates = priceSources(fetcher(), BEDROCK);
     await expect(rates('vendor/model')).resolves.toEqual({
