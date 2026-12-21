@@ -6,9 +6,9 @@
  * runner trigger, so it records the provider model ids it found missing
  * from the rate card here (internal `openclaw/` and `clawdbot/` ids are
  * priced at zero and never recorded); the refresh job adds each one once
- * its price source returns valid prices. After writing the card it re-reads this file and drops only the
- * ids now on the card, so ids the collector adds while prices are being
- * fetched are kept.
+ * its price source returns valid prices. After writing the card it re-reads
+ * this file and drops only the ids now on the card, so ids the collector
+ * adds while prices are being fetched are kept.
  *
  * Neither the add nor the prune is locked: each is a read-modify-write.
  * If the collector adds an id in the short window between the refresh

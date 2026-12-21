@@ -47,7 +47,10 @@ export const bedrockPricingSchema = z.object({
 
 /** The `tokenMetrics` block. */
 export const tokenMetricsSchema = z.object({
-  /** Bedrock naming and pricing; absent: Bedrock usage keeps its raw ids. */
+  /**
+   * Bedrock naming and pricing; absent: application profile ARNs keep their
+   * ids and no Bedrock model can be priced.
+   */
   bedrock: bedrockPricingSchema.optional(),
 });
 

@@ -34,7 +34,8 @@ export function modelKeyFor(provider: string, model: string): string {
 }
 
 /**
- * A rate-card key with a Bedrock profile ARN resolved, if its ARN is now in
+ * A rate-card key with a Bedrock profile ARN resolved: a system profile ARN
+ * to the profile id it names, an application profile ARN if it is now in
  * `tokenMetrics.bedrock.profiles`; any other key unchanged. Lets the rate
  * refresh price a pending `amazon-bedrock/<ARN>` once its profile is mapped,
  * instead of failing on the ARN forever.
