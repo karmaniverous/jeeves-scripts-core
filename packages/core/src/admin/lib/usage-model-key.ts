@@ -3,8 +3,9 @@
  *
  * The rate-card key for a usage record, with Bedrock application inference
  * profile ARNs resolved through `tokenMetrics.bedrock.profiles` in the
- * instance config (#124). Reads config only for a Bedrock ARN, so other
- * providers never need it. See bedrock-model-key.ts for the pure rules.
+ * instance config (#124); a system profile ARN becomes the profile id it
+ * names without config. Reads config only for an application profile ARN,
+ * so nothing else needs it. See bedrock-model-key.ts for the pure rules.
  * {@link canonicalModelKey} applies the same resolution to a stored key.
  */
 
@@ -17,8 +18,9 @@ import {
 } from './bedrock-model-key.js';
 
 /**
- * Rate-card key for one usage record (`provider/model`, a known profile ARN
- * replaced by the id it copies).
+ * Rate-card key for one usage record (`provider/model`, a known application
+ * profile ARN replaced by the id it copies, a system profile ARN by the
+ * profile id it names).
  *
  * @param provider - Provider id from the usage record.
  * @param model - Model id from the usage record.

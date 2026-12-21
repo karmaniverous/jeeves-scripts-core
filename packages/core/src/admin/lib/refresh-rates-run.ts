@@ -25,8 +25,9 @@
  * - the rate card is missing and can't be seeded, or is unreadable or
  *   invalid;
  * - any looked-up card model or pending model can't be priced (unknown to
- *   OpenRouter, not in the AWS Price List or not mapped) or its fetch fails. Everything resolvable is still
- *   applied first, so one bad model never blocks the rest;
+ *   OpenRouter, not in the AWS Price List or not mapped) or its fetch
+ *   fails. Everything resolvable is still applied first, so one bad model
+ *   never blocks the rest;
  * - the card is invalid after writing.
  *
  * Fetches (refresh-rates-fetch.ts) run {@link FETCH_CONCURRENCY} at a time

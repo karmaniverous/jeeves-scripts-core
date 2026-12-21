@@ -87,7 +87,7 @@ export const configObjectSchema = z.object({
   skillReview: skillReviewSchema.optional(),
   /** Retention and noise for webhook payloads no route matches (#69). */
   webhooks: webhooksSchema.optional(),
-  /** Bedrock naming and pricing for token metrics (#124); absent: raw ids, OpenRouter only. */
+  /** Bedrock naming and pricing for token metrics (#124); absent: application profile ARNs stay as called and can't be priced. */
   tokenMetrics: tokenMetricsSchema.optional(),
   /** Per-job deltas. */
   jobs: jobsSchema,

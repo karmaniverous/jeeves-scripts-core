@@ -39,11 +39,18 @@ describe('usageModelKey', () => {
     );
   });
 
-  it('replaces a system profile ARN with the profile id it names', () => {
-    expect(usageModelKey('amazon-bedrock', SYSTEM_ARN)).toBe(
-      'amazon-bedrock/us.anthropic.claude-opus-5-5',
-    );
-  });
+  it.each([
+    [SYSTEM_ARN, 'amazon-bedrock/us.anthropic.claude-opus-5-5'],
+    [
+      'arn:aws-us-gov:bedrock:us-gov-west-1:123456789012:inference-profile/us-gov.anthropic.claude-opus-5-5',
+      'amazon-bedrock/us-gov.anthropic.claude-opus-5-5',
+    ],
+  ])(
+    'replaces system profile ARN %s with the profile id it names',
+    (arn, key) => {
+      expect(usageModelKey('amazon-bedrock', arn)).toBe(key);
+    },
+  );
 
   it('only resolves ARNs under the Bedrock provider', () => {
     expect(usageModelKey('other', ARN, { [ARN]: 'x' })).toBe(`other/${ARN}`);

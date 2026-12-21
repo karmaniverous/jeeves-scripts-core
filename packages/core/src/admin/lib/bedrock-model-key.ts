@@ -3,15 +3,19 @@
  *
  * Rate-card keys for Amazon Bedrock usage (#124). Pure. OpenClaw reports
  * Bedrock usage under provider `amazon-bedrock` with the id it called: an
- * application inference profile ARN, a system inference profile id
- * (`global.anthropic.claude-opus-5-5`, `us.openai.gpt-6-2-sol`) or a bare
- * model id. {@link usageModelKey} turns a profile ARN into the id the
- * profile copies (from `tokenMetrics.bedrock.profiles`), so usage is bucketed
- * and priced by model; {@link parseBedrockKey} reads a key back into the
- * Price List lookup it needs (profile scope and base model id).
+ * application or system inference profile ARN, a system inference profile
+ * id (`global.anthropic.claude-opus-5-5`, `us.openai.gpt-6-2-sol`) or a bare
+ * model id. {@link usageModelKey} turns an application profile ARN into the
+ * id the profile copies (from `tokenMetrics.bedrock.profiles`) and a system
+ * profile ARN into the profile id it names, so usage is bucketed and priced
+ * by model; {@link parseBedrockKey} reads a key back into the Price List
+ * lookup it needs (profile scope and base model id).
  */
 
-import { PROFILE_ARN_PATTERN } from '../../config/token-metrics-schema.js';
+import {
+  BEDROCK_ARN_PREFIX,
+  PROFILE_ARN_PATTERN,
+} from '../../config/token-metrics-schema.js';
 
 /** The provider id OpenClaw reports Bedrock usage under. */
 export const BEDROCK_PROVIDER = 'amazon-bedrock';
@@ -29,8 +33,9 @@ const PROFILE_PREFIX = new RegExp(`^(${PREFIXES})\\.`);
 const PROFILE_ID = new RegExp(`^(${PREFIXES})\\.[a-z0-9-]+\\.`);
 
 /** A system inference profile ARN; captures the profile id it names. */
-const SYSTEM_PROFILE_ARN =
-  /^arn:aws[a-z-]*:bedrock:[a-z0-9-]+:\d{12}:inference-profile\/([a-z0-9.:-]+)$/;
+const SYSTEM_PROFILE_ARN = new RegExp(
+  String.raw`${BEDROCK_ARN_PREFIX}inference-profile\/([a-z0-9.:-]+)$`,
+);
 
 /**
  * Price List scope of a Bedrock call: `global` for a `global.` profile,

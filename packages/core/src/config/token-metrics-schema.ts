@@ -13,9 +13,13 @@
 
 import { z } from 'zod';
 
+/** The start of any Bedrock ARN: partition, service, region, account. */
+export const BEDROCK_ARN_PREFIX = String.raw`^arn:aws[a-z-]*:bedrock:[a-z0-9-]+:\d{12}:`;
+
 /** A Bedrock application inference profile ARN. */
-export const PROFILE_ARN_PATTERN =
-  /^arn:aws[a-z-]*:bedrock:[a-z0-9-]+:\d{12}:application-inference-profile\/[A-Za-z0-9]+$/;
+export const PROFILE_ARN_PATTERN = new RegExp(
+  String.raw`${BEDROCK_ARN_PREFIX}application-inference-profile\/[A-Za-z0-9]+$`,
+);
 
 const profileArnSchema = z
   .string()
