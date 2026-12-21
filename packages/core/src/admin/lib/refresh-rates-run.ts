@@ -13,7 +13,7 @@
  * It also adds new models. When collect-token-metrics meets a model that
  * isn't on the card, it refuses to flush, records the id in the pending
  * file (TOKEN_RATES_PENDING_PATH) and triggers this job. Each pending id
- * is fetched the same way and added once OpenRouter returns valid prices;
+ * is fetched the same way and added once its source returns valid prices;
  * after the card is written the pending file is re-read and only ids now
  * on the card are dropped, so ids the collector adds mid-run are kept.
  *
@@ -24,8 +24,8 @@
  * records an error) when:
  * - the rate card is missing and can't be seeded, or is unreadable or
  *   invalid;
- * - any looked-up card model or pending model is unknown to
- *   OpenRouter (404) or its fetch fails. Everything resolvable is still
+ * - any looked-up card model or pending model can't be priced (unknown to
+ *   OpenRouter, not in the AWS Price List or not mapped) or its fetch fails. Everything resolvable is still
  *   applied first, so one bad model never blocks the rest;
  * - the card is invalid after writing.
  *
