@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   isBedrockKey,
+  isBedrockModelId,
   isProfileArn,
   parseBedrockKey,
   usageModelKey,
@@ -69,5 +70,19 @@ describe('predicates', () => {
     expect(isBedrockKey('bedrock/x')).toBe(false);
     expect(isProfileArn(ARN)).toBe(true);
     expect(isProfileArn('global.anthropic.x')).toBe(false);
+  });
+});
+
+describe('isBedrockModelId', () => {
+  it.each([
+    [ARN, true],
+    ['global.anthropic.claude-opus-5-5', true],
+    ['us.anthropic.claude-sonnet-5-5', true],
+    ['anthropic.claude-haiku-5-5', true],
+    ['claude-opus-5-5', false],
+    ['gpt-5.4', false],
+    ['us.x', false],
+  ])('%s → %s', (id, expected) => {
+    expect(isBedrockModelId(id)).toBe(expected);
   });
 });

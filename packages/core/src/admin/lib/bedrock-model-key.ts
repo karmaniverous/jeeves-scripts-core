@@ -43,6 +43,20 @@ export function isBedrockKey(key: string): boolean {
   return key.startsWith(BEDROCK_KEY_PREFIX);
 }
 
+/**
+ * Whether a bare model id (one logged without a provider, as Claude Code
+ * logs them) is a Bedrock id: a profile ARN, a cross-region profile id
+ * (`global.anthropic.claude-opus-5-5`) or an Anthropic Bedrock model id
+ * (`anthropic.claude-opus-5-5`).
+ */
+export function isBedrockModelId(id: string): boolean {
+  return (
+    isProfileArn(id) ||
+    /^(global|us-gov|us|eu|apac|jp|au|ca)\.[a-z0-9-]+\./.test(id) ||
+    id.startsWith('anthropic.')
+  );
+}
+
 /** Whether a Bedrock id is an application inference profile ARN. */
 export function isProfileArn(id: string): boolean {
   return PROFILE_ARN_PATTERN.test(id);

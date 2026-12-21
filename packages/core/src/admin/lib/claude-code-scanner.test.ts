@@ -125,6 +125,20 @@ describe('claude-code-scanner', () => {
       expect(result!.tsMs).toBe(tsMs);
     });
 
+    it('keys a Bedrock model id as amazon-bedrock (#124)', () => {
+      const line = JSON.stringify({
+        type: 'assistant',
+        timestamp: '2026-12-15T10:00:00Z',
+        message: {
+          model: 'global.anthropic.claude-opus-5-5',
+          usage: { input_tokens: 100, output_tokens: 50 },
+        },
+      });
+      expect(parseCCLine(line)?.modelKey).toBe(
+        'amazon-bedrock/global.anthropic.claude-opus-5-5',
+      );
+    });
+
     it('maps dated snapshot model names', () => {
       const line = JSON.stringify({
         type: 'assistant',
