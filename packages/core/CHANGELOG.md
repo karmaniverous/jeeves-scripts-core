@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1] - 2026-12-21
+
+### 📚 Documentation
+
+- *(cli)* Global hand-off runs the repo's pinned core; re-run skills install only when skills are added or renamed
+- *(cli)* The pin answers --version only for an installed repo
+- *(runnables)* Add Retiring or deleting a core job
 ## [0.6.0] - 2026-12-15
 
 ### 🚀 Features
@@ -97,6 +104,7 @@ All notable changes to this project will be documented in this file.
 ### ⚙️ Miscellaneous Tasks
 
 - *(claude)* Remove a stray test output
+- Release @karmaniverous/jeeves-scripts-core v0.6.0
 ## [0.5.2] - 2026-12-11
 
 ### 🚀 Features
