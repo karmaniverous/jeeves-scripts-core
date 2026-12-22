@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.0] - 2026-12-22
+
+### 🚀 Features
+
+- *(token-metrics)* Price Bedrock models from the AWS Price List
+
+### 🐛 Bug Fixes
+
+- *(token-metrics)* Price a pending Bedrock ARN once its profile is mapped
+- *(token-metrics)* Key Claude Code's Bedrock model ids as amazon-bedrock
+- *(token-metrics)* Key Bedrock system profile ARNs by profile id; one prefix list
+
+### 🚜 Refactor
+
+- *(token-metrics)* Share the profile ARN pattern and isRecord; cover note and cache-tier branches
+- *(token-metrics)* Move the price-source HTTP GET to http-get-json.ts
+
+### 📚 Documentation
+
+- *(token-metrics)* One pricing region, clearing pending ids, shared fetch; test concurrent Price List lookups
+- *(token-metrics)* Name every price source in refresh comments; Claude Code on Bedrock
+- *(token-metrics)* System profile ARNs in key docs; one Bedrock ARN prefix
+- *(token-metrics)* What an absent tokenMetrics block means; rewrap comments
+
+### 🧪 Testing
+
+- *(token-metrics)* Scan Bedrock usage with mapped and unmapped profile ARNs
 ## [0.6.1] - 2026-12-21
 
 ### 📚 Documentation
@@ -9,6 +36,10 @@ All notable changes to this project will be documented in this file.
 - *(cli)* Global hand-off runs the repo's pinned core; re-run skills install only when skills are added or renamed
 - *(cli)* The pin answers --version only for an installed repo
 - *(runnables)* Add Retiring or deleting a core job
+
+### ⚙️ Miscellaneous Tasks
+
+- Release @karmaniverous/jeeves-scripts-core v0.6.1
 ## [0.6.0] - 2026-12-15
 
 ### 🚀 Features
