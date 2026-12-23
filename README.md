@@ -43,7 +43,7 @@ npm run test:init    # after build: scaffolds an instance from the packed tarbal
 npm run sync         # rewrites the shared files after a repo-tools update
 ```
 
-The configs, the shared files and these scripts come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools#readme), and CI is [`karmaniverous/ci`](https://github.com/karmaniverous/ci#readme): `.github/workflows/ci.yml` lists the commands it runs, on Ubuntu and Windows and on both the floor and a later Node 24.
+The configs, the shared files and these scripts come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools#readme), and CI is [`karmaniverous/ci`](https://github.com/karmaniverous/ci#readme): `.github/workflows/ci.yml` lists the commands it runs, on Ubuntu and Windows, on the Node floor in `engines.node`.
 
 To release, copy `.env.local.template` to `.env.local` in the repo root once and put a GitHub token in it. Then, on an up-to-date `main`, run `npm run release` in `packages/core`. It runs that package's `verify` first; [repo-tools' README](https://github.com/karmaniverous/repo-tools#releasing) has the details. A release tag also publishes the docs site.
 
@@ -66,7 +66,7 @@ The following are held back from the newest release available on npm (checked 20
 | Dependency | Latest on npm | Pinned here | Held back by |
 | --- | --- | --- | --- |
 | `typescript` | `7.1.2` | `^6.0.3` | `typescript-eslint@8.77.0` requires `typescript: ">=4.8.4 <6.1.0"`; `typedoc@0.28.20` requires `typescript` up to `6.0.x`. |
-| `rollup` | `5.2.1` | `^4.71.1` | `@karmaniverous/repo-tools@0.3.2` requires `rollup: "^4.71.1"`. |
+| `rollup` | `5.2.1` | `^4.71.1` | `@karmaniverous/repo-tools@0.4.0` requires `rollup: "^4.71.1"`. |
 
 A peer constraint holds back no other dependency in this repo.
 
