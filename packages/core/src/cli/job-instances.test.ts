@@ -64,9 +64,13 @@ describe('two jobs running one runnable', () => {
       'acme-brief',
     ])
       expect(await runJob(root(), id, [], { ...options, runDeps })).toBe(0);
-    await vi.waitFor(() => {
-      expect(dispatchDeps.runDispatcher).toHaveBeenCalledTimes(3);
-    });
+    // waitFor gives up after 1 s by default, too soon on a loaded machine.
+    await vi.waitFor(
+      () => {
+        expect(dispatchDeps.runDispatcher).toHaveBeenCalledTimes(3);
+      },
+      { timeout: 30_000 },
+    );
     expect(labels).toEqual([
       'acme-brief-industry',
       'acme-brief-clinical',

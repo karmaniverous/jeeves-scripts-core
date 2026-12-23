@@ -33,8 +33,7 @@ describe('package entry point', () => {
       path.join(dir, 'content', 'digest', 'TASK.md'),
     );
     fs.rmSync(dir, { recursive: true, force: true });
-    // A fresh import of the whole root export is slow under a parallel run.
-  }, 30_000);
+  });
 
   it('exports the design §3 utilities', async () => {
     const core: Record<string, unknown> = await import('./index.js');
@@ -100,7 +99,7 @@ describe('package entry point', () => {
       utilities.filter((name) => typeof core[name] !== 'function'),
     ).toEqual([]);
     expect(core.DIGEST_TIMEZONE_REF).toBe('digest.timezone');
-  }, 30_000);
+  });
 });
 
 describe('package exports map', () => {

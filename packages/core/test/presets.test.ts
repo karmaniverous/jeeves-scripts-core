@@ -120,10 +120,12 @@ describe('instance presets', () => {
     ).toBe(true);
   });
 
-  it('vitest preset: node environment with globals', () => {
+  it('vitest preset: node environment with globals and 30-second timeouts', () => {
     expect(vitestPreset.test).toMatchObject({
       globals: true,
       environment: 'node',
+      testTimeout: 30_000,
+      hookTimeout: 30_000,
     });
   });
 
