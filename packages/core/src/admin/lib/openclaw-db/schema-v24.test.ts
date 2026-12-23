@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openAgentDb } from './open-agent-db.js';
 import {
@@ -12,9 +12,6 @@ import {
 } from './real-events-v23.fixtures.js';
 import { loadV23Meta } from './schema-v23-meta.js';
 import { createV23Fixture } from './v23.fixtures.js';
-
-// Builds a real SQLite fixture: slow on a loaded Windows CI runner.
-vi.setConfig({ testTimeout: 30_000 });
 
 let root: string;
 beforeEach(() => {

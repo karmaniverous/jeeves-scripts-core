@@ -1,15 +1,9 @@
 {
-  "extends": "../../tsconfig.json",
+  "extends": ["@karmaniverous/repo-tools/tsconfig/base.json"],
   "compilerOptions": {
-    "types": ["node", "vitest/globals"]
+    "noUncheckedIndexedAccess": true,
+    "tsBuildInfoFile": "./.tsbuildinfo"
   },
-  "include": [
-    ".release-it.ts",
-    "src/**/*",
-    "scripts/**/*",
-    "test/**/*",
-    "rollup.config.ts",
-    "vitest.config.ts"
-  ],
-  "exclude": ["dist", "node_modules", "template"]
+  "exclude": ["coverage", "dist", "docs", "node_modules", "template"],
+  "include": ["**/*", ".release-it.ts"]
 }

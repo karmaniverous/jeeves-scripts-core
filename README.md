@@ -13,7 +13,7 @@ This repository is a private workspace root. It holds two packages:
 | [`packages/core`](packages/core) | [`@karmaniverous/jeeves-scripts-core`](https://www.npmjs.com/package/@karmaniverous/jeeves-scripts-core) | Shared domains, config loader and the `jeeves-scripts` CLI (published, public npm) |
 | [`packages/template`](packages/template) | `jeeves-scripts-template` (private, never published alone) | Bundled scaffold `jeeves-scripts init` writes into a new instance repo |
 
-`packages/core`'s build copies `packages/template` (without `node_modules`) into `packages/core/template/`, which is listed in core's `files`. The template is the instance repo exactly as `init` writes it: it extends core's presets (`./presets/*`) and is linted, type-checked and tested in its own workspace against core's **built** output (no path mapping into core's source), exactly as an instance repo consumes it. So build before linting or type-checking the template.
+`packages/core`'s build copies `packages/template` (without `node_modules`) into `packages/core/template/`, which is listed in core's `files`. The template is the instance repo exactly as `init` writes it: it extends core's presets (`./presets/*`) and is linted, type-checked and tested in its own workspace against core's **built** output (no path mapping into core's source), exactly as an instance repo consumes it. So build before linting or type-checking the template; `npm run verify` checks it last, in `verify:repo`.
 
 ## Status
 
@@ -25,27 +25,35 @@ Package documentation ships inside the npm package, so skills and the watcher re
 
 ## Development
 
-Node `>=24.22.2` is required, for development and on every instance: Node 24.16-24.18's built-in SQLite can stop write-ahead-log checkpoints, so every Jeeves component sets this floor. The root `.nvmrc` pins it for nvm, and `packages/template/nvmrc` becomes each new instance's `.nvmrc`; a test keeps both equal to `engines`.
+Node `>=24.22.2` is required, for development and on every instance: Node 24.16-24.18's built-in SQLite can stop write-ahead-log checkpoints, so every Jeeves component sets this floor. The root `.nvmrc` has nvm pick the newest Node 24 installed, and `packages/template/nvmrc`, which pins the floor, becomes each new instance's `.nvmrc`; a test keeps both in step with `engines`.
 
 The tests need `git` and `rsync` on `PATH` (the mirror tests run both for real; on Windows, the Cygwin `rsync` from `choco install rsync`, as CI uses). `bash` and PowerShell are optional: the tests that use them skip without them.
 
 ```bash
 npm install
+npm run verify       # every gate below but test:init; run it before every push
 npm run build        # builds packages/core, writes its JSON Schema, copies packages/template into it
+npm run format       # Prettier
 npm run lint         # after build: the template lints against core's built types
-npm run typecheck
-npm test             # builds core first (pretest): the template tests run against core's built output (CI builds once, then runs npm test --ignore-scripts)
+npm run typecheck    # after build, for the same reason
+npm test             # builds core first (pretest): the template tests run against core's built output
 npm run knip
 npm run docs         # TypeDoc; warnings are errors
+npm run test:init    # after build: scaffolds an instance from the packed tarball and runs its gates
+npm run sync         # rewrites the shared files after a repo-tools update
 ```
 
-`build`, `typecheck` and `test` run **per workspace** from the repo root (`npm run <script> --workspaces --if-present`); `lint`, `knip` and `docs` run once at the root over every workspace. The release gates run again from the same `cwd` each package's release process uses (`release-it` `after:init` hooks), per the project's pre-PR checklist.
+The configs, the shared files and these scripts come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools#readme), and CI is [`karmaniverous/ci`](https://github.com/karmaniverous/ci#readme): `.github/workflows/ci.yml` lists the commands it runs, on Ubuntu and Windows and on both the floor and a later Node 24.
+
+To release, copy `.env.local.template` to `.env.local` in the repo root once and put a GitHub token in it. Then, on an up-to-date `main`, run `npm run release` in `packages/core`. It runs that package's `verify` first; [repo-tools' README](https://github.com/karmaniverous/repo-tools#releasing) has the details. A release tag also publishes the docs site.
 
 `npm test` needs `rsync` on `PATH` (with `git`): core's library mirror tests (`library-sync-mirrors`) run the real `rsync`. Install it with `choco install rsync` on Windows (cwRsync, the Cygwin build CI uses) or `apt install rsync` on Linux. macOS ships openrsync, which is untested. On Windows, the optional `noacl` fstab that keeps mirrored files on the destination's inherited ACLs is in [`guides/library.md`](packages/core/guides/library.md#prerequisites).
 
 ### Code Quality Standard
 
-Every file in this repo — library code, CLI code, tests, and tool config files alike (`eslint.config.ts`, `prettier.config.ts`, `knip.ts`, `typedoc.config.ts`, `packages/core/rollup.config.ts`, `packages/core/vitest.config.ts`, `packages/core/.release-it.ts`, the template's `eslint.config.ts` and `vitest.config.ts`) — is linted with strict, type-aware `typescript-eslint` (`strictTypeChecked` + `stylisticTypeChecked`) and type-checked with strict `tsc`. No file is excluded from type-aware linting and `eslint-disable` is never used; if a rule can't be satisfied the code is fixed instead. ESLint's `max-lines` holds every file to 300 code lines (blank lines and comments not counted). Config files are TypeScript wherever the tool reads TypeScript (Decision 52); the exceptions are files whose tool reads only its own format: `tsconfig*.json` and the `presets/tsconfig.base.json` preset (TypeScript reads only JSON tsconfigs), `tsdoc.json` (TSDoc) and `lefthook.yml` (lefthook).
+Every file in this repo — library code, CLI code, tests, and tool config files alike — is linted with `repo-tools`' strict, type-aware ESLint config and type-checked with strict `tsc`. No file is excluded from type-aware linting and `eslint-disable` is never used; if a rule can't be satisfied the code is fixed instead. This repo adds three things of its own: `max-lines` holds every file to 300 code lines (blank lines and comments not counted) and core's non-test source to 300 raw lines, core's source may not call `process.exit`, and `noUncheckedIndexedAccess` is on. Vitest enforces coverage per file.
+
+Two configs are this repo's own rather than the shared preset. `packages/core/rollup.config.ts` emits one file per module, because the registry loads each runnable by itself; the template's configs extend core's instance presets, because an instance doesn't install `repo-tools`. Rollup stays at 4, which `repo-tools` requires.
 
 ### Instance-Agnostic Additions
 
@@ -53,13 +61,14 @@ Core is public and shared by every instance, so every addition must be generic. 
 
 ### Held-back Dependencies
 
-All dependencies are pinned at their latest version subject to peer constraints. The following are held back from the newest release available on npm (checked 2026-10-11), each for the peer constraint that holds it:
+The following are held back from the newest release available on npm (checked 2026-12-23), each for the peer constraint that holds it:
 
 | Dependency | Latest on npm | Pinned here | Held back by |
 | --- | --- | --- | --- |
-| `typescript` | `7.0.2` | `^6.0.3` | `typescript-eslint@8.71.1` requires `typescript: ">=4.8.4 <6.1.0"`; `typedoc@0.28.20` requires `typescript` up to `6.0.x`. |
+| `typescript` | `7.1.2` | `^6.0.3` | `typescript-eslint@8.77.0` requires `typescript: ">=4.8.4 <6.1.0"`; `typedoc@0.28.20` requires `typescript` up to `6.0.x`. |
+| `rollup` | `5.2.1` | `^4.71.1` | `@karmaniverous/repo-tools@0.3.2` requires `rollup: "^4.71.1"`. |
 
-No other dependency in this repo is held back from its latest npm release at the time of writing.
+A peer constraint holds back no other dependency in this repo.
 
 ## License
 

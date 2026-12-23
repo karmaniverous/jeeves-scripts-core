@@ -1,0 +1,23 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "extends": ["@karmaniverous/repo-tools/typedoc/base.json"],
+  "entryPoints": ["./src/index.ts"],
+  "intentionallyNotExported": [
+    "src/lib/constants.ts:derive",
+    "src/lib/server-link.ts:serverConfigSchema",
+    "src/runnables/manifest.ts:manifestEntrySchema"
+  ],
+  "projectDocuments": ["./README.md", "./guides/index.md"],
+  "requiredToBeDocumented": [
+    "Accessor",
+    "Class",
+    "Enum",
+    "EnumMember",
+    "Function",
+    "Interface",
+    "Method",
+    "Property",
+    "TypeAlias",
+    "Variable"
+  ]
+}

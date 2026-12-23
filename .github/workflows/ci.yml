@@ -1,157 +1,40 @@
 name: CI
 
+# Every repo's caller has this shape; only the with: block is the repo's own:
+# the commands CI runs, and any setting it changes. The inputs are listed at
+# https://github.com/karmaniverous/ci#inputs.
+
 on:
-  push:
-    branches:
-      - main
   pull_request:
-    branches:
-      - main
+  push:
+    branches: [main, prod, 'release/**']
+    tags: ['*.*.*', '**/*.*.*']
+  schedule:
+    - cron: '17 3 * * 1'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  id-token: write
+  pages: write
+  packages: read
+
 jobs:
-  quality:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          # Owner floor (#75): Node >=24.22.2. check-latest so a stale runner
-          # cache never resolves an older 24.x.
-          node-version: 24
-          check-latest: true
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      # library-sync-mirrors' tests run the real rsync; ubuntu runners have
-      # it, Windows runners get the Cygwin build (cwRsync).
-      - name: Install rsync (Windows)
-        if: runner.os == 'Windows'
-        run: choco install rsync -y --no-progress
-
-      # The template compiles against core's built types (design §7), so
-      # build before lint and typecheck.
-      - name: Build
-        run: npm run build
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Test
-        run: npm test --ignore-scripts # Build above; skip the pretest rebuild
-      - name: Knip
-        run: npm run knip
-
-  # The floor itself (#75): build and test on exactly the oldest supported
-  # Node, so a newer-24.x-only API can't slip in behind the latest-24 legs.
-  floor:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24.22.2'
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
-      - name: Test
-        run: npm test --ignore-scripts # Build above; skip the pretest rebuild
-  # R33, design section 11: pack core, init an instance from the tarball in a
-  # directory outside the repo, install the tarball there, and run doctor,
-  # the sample runnable and the instance's own gates.
-  init:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          # Owner floor (#75): Node >=24.22.2. check-latest so a stale runner
-          # cache never resolves an older 24.x.
-          node-version: 24
-          check-latest: true
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
-      - name: Pack core
-        run: |
-          mkdir -p ../pkg
-          npm pack -w @karmaniverous/jeeves-scripts-core --pack-destination ../pkg
-
-      - name: Init an instance from the tarball
-        run: |
-          mkdir -p ../ci-instance
-          cd ../ci-instance
-          tgz="../pkg/$(ls ../pkg)"
-          npx --yes --package="$tgz" jeeves-scripts init --name ci-instance --config-dir ../ci-config
-          npm install "$tgz"
-
-      - name: Doctor
-        working-directory: ../ci-instance
-        run: node bin/jeeves-scripts.js doctor
-
-      # #57: the config lives outside the repo; config set edits it in place.
-      - name: Config pointer and config set
-        working-directory: ../ci-instance
-        run: |
-          test -f ../ci-config/config.json
-          node bin/jeeves-scripts.js config check | grep 'from pointer'
-          node bin/jeeves-scripts.js config set instance.name ci-renamed
-          node bin/jeeves-scripts.js config set instance.name ci-renamed --live
-          grep -q ci-renamed ../ci-config/config.json
-          ls ../ci-config/config.json.*.bak
-
-      - name: Run the sample runnable
-        working-directory: ../ci-instance
-        run: node bin/jeeves-scripts.js run example-say-hello
-
-      - name: Instance gates
-        working-directory: ../ci-instance
-        run: |
-          npm run check
-          npm run lint
-          npm run typecheck
-          npm test
-
-      # npm test runs with coverage and writes coverage/ (with .js report
-      # files); the tsconfig preset must keep it out of the instance's
-      # typecheck (Decision 58).
-      - name: Typecheck after the coverage run
-        working-directory: ../ci-instance
-        run: |
-          test -f coverage/lcov-report/index.html
-          npm run typecheck
+  ci:
+    uses: karmaniverous/ci/.github/workflows/ci.yml@v1
+    secrets: inherit
+    with:
+      # The library mirror tests run the real rsync: Ubuntu has it, and Windows
+      # gets the Cygwin build (cwRsync). test:init scaffolds an instance from
+      # the packed tarball and runs its gates (R33, design section 11).
+      package-commands: >-
+        [
+          "[ \"$RUNNER_OS\" != Windows ] || choco install rsync -y --no-progress",
+          "npm run verify",
+          "npm run test:init"
+        ]
+      docs-commands: '["npm run build", "npm run docs"]'

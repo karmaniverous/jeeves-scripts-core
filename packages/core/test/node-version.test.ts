@@ -1,7 +1,8 @@
 /**
- * The Node pins must agree with the `engines` floor. The root `.nvmrc` is
- * what nvm picks in this repo; `packages/template/nvmrc` ships in the
- * package and becomes every new instance repo's `.nvmrc` (`init`). Both
+ * The Node pins must agree with the `engines` floor. The root `.nvmrc`,
+ * which `repo-tools` writes, is what nvm picks in this repo: the newest
+ * installed of a major. `packages/template/nvmrc` ships in the package and becomes every
+ * new instance repo's `.nvmrc` (`init`), pinned at the floor itself. Both
  * stayed at 22 when the floor moved to 24.22.2, so `nvm` in the repo
  * selected a Node that npm then rejected (EBADENGINE).
  */
@@ -42,11 +43,13 @@ describe('node version pins', () => {
     expect(floorOf(ranges[0] ?? '')).toBeDefined();
   });
 
-  it.each(['.nvmrc', 'packages/template/nvmrc'])(
-    '%s pins the engines floor',
-    (rel) => {
-      const floor = floorOf(enginesNode('packages/core/package.json'));
-      expect(read(rel).trim()).toBe(floor);
-    },
-  );
+  const floor = floorOf(enginesNode('packages/core/package.json'));
+
+  it("the root .nvmrc names the engines floor's major", () => {
+    expect(read('.nvmrc').trim()).toBe(floor?.split('.')[0]);
+  });
+
+  it('packages/template/nvmrc pins the engines floor', () => {
+    expect(read('packages/template/nvmrc').trim()).toBe(floor);
+  });
 });

@@ -36,7 +36,6 @@ export const FATHOM_TRANSCRIPT_SOURCES = [
   'share-page',
   'email-summary',
 ] as const;
-export type FathomTranscriptSource = (typeof FATHOM_TRANSCRIPT_SOURCES)[number];
 
 // ── Schema ──────────────────────────────────────────────────────────
 

@@ -14,11 +14,7 @@
 
 import cp from 'node:child_process';
 
-import { run } from '@karmaniverous/jeeves';
-
 import { constants } from './constants.js';
-
-export { run };
 
 /**
  * Set up GitHub CLI config directory. Call before any `gh` operations.

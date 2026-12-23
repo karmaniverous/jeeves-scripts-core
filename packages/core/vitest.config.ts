@@ -1,9 +1,8 @@
 /**
- * Vitest configuration for `@karmaniverous/jeeves-scripts-core`.
- *
- * Runs with coverage (Decision 22) and enforces it per file (design §11):
- * every source file needs 80% lines and 70% branches, or the run fails.
- * Excluded, each for a stated reason (design §11 lists them):
+ * Vitest config: the shared preset from `@karmaniverous/repo-tools`, with
+ * coverage enforced per file (design §11): every source file needs 80% lines
+ * and 70% branches, or the run fails. Excluded, each for a stated reason
+ * (design §11 lists them):
  *
  * - `template/`: the bundled build output, a copy of `packages/template`,
  *   covered by that workspace's tests.
@@ -16,29 +15,19 @@
  *   no statements of their own; their behaviour is `run-x-queue-action`'s,
  *   tested there and through the registry test.
  *
- * @module vitest.config
+ * @module
  */
+import { createVitestConfig } from '@karmaniverous/repo-tools/vitest';
 
-import { configDefaults, defineConfig } from 'vitest/config';
-
-export default defineConfig({
+export default createVitestConfig({
+  root: import.meta.dirname,
   test: {
-    globals: true,
-    environment: 'node',
     setupFiles: ['./test/setup.ts'],
-    exclude: [
-      ...configDefaults.exclude,
-      '**/.rollup.cache/**',
-      '**/dist/**',
-      '**/template/**',
-    ],
+    exclude: ['**/template/**'],
     coverage: {
-      provider: 'v8',
-      reporter: ['text', 'lcov', 'json-summary'],
-      include: ['src/**/*.ts'],
+      reporter: ['json-summary'],
       exclude: [
         '**/template/**',
-        '**/*.test.ts',
         '**/*.test-helper.ts',
         '**/*.fixtures.ts',
         'src/cli/bin.ts',

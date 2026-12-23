@@ -6,7 +6,7 @@
 
 import path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { UnknownSiloError } from '../../config/silo-router.js';
 import {
