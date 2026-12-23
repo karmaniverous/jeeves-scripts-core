@@ -1,12 +1,12 @@
 [
   {
     "id": "GHSA-42h4-gpjh-8xhf",
-    "reason": "domutils 3, through mailparser (the latest), whose html-to-text and htmlparser2 10 need it; no fix in 3.x. It is in removeSubsets(), which neither mailparser nor html-to-text calls.",
+    "reason": "domutils 3, through mailparser (3.15.9, the latest, too), whose html-to-text and htmlparser2 10 need it; no fix in 3.x. It is in removeSubsets(), which neither mailparser nor html-to-text calls.",
     "expires": "2027-03-23"
   },
   {
     "id": "GHSA-67qx-9g9r-35qr",
-    "reason": "domutils 3, through mailparser (the latest); no fix in 3.x. It is in getFeed(), which only htmlparser2's parseFeed() calls, and mailparser never does.",
+    "reason": "domutils 3, through mailparser (3.15.9, the latest, too); no fix in 3.x. It is in getFeed(), which only htmlparser2's parseFeed() calls, and mailparser never does.",
     "expires": "2027-03-23"
   }
 ]

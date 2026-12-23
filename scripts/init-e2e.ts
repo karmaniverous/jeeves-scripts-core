@@ -19,14 +19,26 @@ import {
   rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 const npmCli = process.env.npm_execpath;
 assert(npmCli, 'run this with `npm run test:init`');
 
-// npm's own variables describe this repo and would steer the npm runs below.
+// A plain shell's environment. npm's own variables describe this repo and
+// would steer the npm runs below, and the node_modules/.bin folders npm puts
+// on PATH would lend the instance tools it doesn't install.
 const env = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !/^npm_/i.test(name)),
+  Object.entries(process.env)
+    .filter(([name]) => !/^npm_/i.test(name))
+    .map(([name, value]) => [
+      name,
+      /^path$/i.test(name)
+        ? value
+            ?.split(delimiter)
+            .filter((dir) => !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir))
+            .join(delimiter)
+        : value,
+    ]),
 );
 
 const repo = join(import.meta.dirname, '..');

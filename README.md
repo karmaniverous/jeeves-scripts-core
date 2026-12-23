@@ -25,7 +25,7 @@ Package documentation ships inside the npm package, so skills and the watcher re
 
 ## Development
 
-Node `>=24.22.2` is required, for development and on every instance: Node 24.16-24.18's built-in SQLite can stop write-ahead-log checkpoints, so every Jeeves component sets this floor. The root `.nvmrc` has nvm pick the newest Node 24, and `packages/template/nvmrc`, which pins the floor, becomes each new instance's `.nvmrc`; a test keeps both in step with `engines`.
+Node `>=24.22.2` is required, for development and on every instance: Node 24.16-24.18's built-in SQLite can stop write-ahead-log checkpoints, so every Jeeves component sets this floor. The root `.nvmrc` has nvm pick the newest Node 24 installed, and `packages/template/nvmrc`, which pins the floor, becomes each new instance's `.nvmrc`; a test keeps both in step with `engines`.
 
 The tests need `git` and `rsync` on `PATH` (the mirror tests run both for real; on Windows, the Cygwin `rsync` from `choco install rsync`, as CI uses). `bash` and PowerShell are optional: the tests that use them skip without them.
 
@@ -43,7 +43,7 @@ npm run test:init    # after build: scaffolds an instance from the packed tarbal
 npm run sync         # rewrites the shared files after a repo-tools update
 ```
 
-The configs, the shared files and these scripts come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools#readme), and CI is [`karmaniverous/ci`](https://github.com/karmaniverous/ci#readme): `.github/workflows/ci.yml` lists the commands it runs, on Ubuntu and Windows and on both the floor and the newest Node 24.
+The configs, the shared files and these scripts come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools#readme), and CI is [`karmaniverous/ci`](https://github.com/karmaniverous/ci#readme): `.github/workflows/ci.yml` lists the commands it runs, on Ubuntu and Windows and on both the floor and a later Node 24.
 
 To release, copy `.env.local.template` to `.env.local` in the repo root once and put a GitHub token in it. Then, on an up-to-date `main`, run `npm run release` in `packages/core`. It runs that package's `verify` first; [repo-tools' README](https://github.com/karmaniverous/repo-tools#releasing) has the details. A release tag also publishes the docs site.
 

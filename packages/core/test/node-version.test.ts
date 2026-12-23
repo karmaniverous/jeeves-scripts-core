@@ -1,7 +1,7 @@
 /**
  * The Node pins must agree with the `engines` floor. The root `.nvmrc`,
- * which `repo-tools` writes, is what nvm picks in this repo: the newest of
- * a major. `packages/template/nvmrc` ships in the package and becomes every
+ * which `repo-tools` writes, is what nvm picks in this repo: the newest
+ * installed of a major. `packages/template/nvmrc` ships in the package and becomes every
  * new instance repo's `.nvmrc` (`init`), pinned at the floor itself. Both
  * stayed at 22 when the floor moved to 24.22.2, so `nvm` in the repo
  * selected a Node that npm then rejected (EBADENGINE).

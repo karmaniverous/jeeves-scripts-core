@@ -11,6 +11,7 @@ const config = await createKnipConfig({
   overrides: {
     'packages/core': {
       entry: ['src/cli/bin.ts', 'src/presets/*.ts', 'scripts/*.ts'],
+      project: ['test/**/*.ts'],
     },
   },
 });
