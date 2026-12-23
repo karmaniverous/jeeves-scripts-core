@@ -43,7 +43,7 @@ npm run test:init    # after build: scaffolds an instance from the packed tarbal
 npm run sync         # rewrites the shared files after a repo-tools update
 ```
 
-The configs, the shared files and these scripts come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools#readme), and CI is [`karmaniverous/ci`](https://github.com/karmaniverous/ci#readme): `.github/workflows/ci.yml` lists the commands it runs, on Ubuntu and Windows and on both the floor and a later Node 24.
+The configs, the shared files and these scripts come from [`@karmaniverous/repo-tools`](https://github.com/karmaniverous/repo-tools#readme), and CI is [`karmaniverous/ci`](https://github.com/karmaniverous/ci#readme): `.github/workflows/ci.yml` lists the commands it runs, on Ubuntu and Windows, on the Node floor in `engines.node`.
 
 To release, copy `.env.local.template` to `.env.local` in the repo root once and put a GitHub token in it. Then, on an up-to-date `main`, run `npm run release` in `packages/core`. It runs that package's `verify` first; [repo-tools' README](https://github.com/karmaniverous/repo-tools#releasing) has the details. A release tag also publishes the docs site.
 
