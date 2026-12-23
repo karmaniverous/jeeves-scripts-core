@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@commander-js/extra-typings": "^15.1.0",
-    "@karmaniverous/jeeves": "^0.17.2",
+    "@karmaniverous/jeeves": "^0.18.0",
     "@karmaniverous/jeeves-runner": "^0.17.0",
     "@karmaniverous/jeeves-server-claude": "^0.4.0",
     "@xdevplatform/xdk": "^0.14.1",
