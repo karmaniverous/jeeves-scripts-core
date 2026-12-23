@@ -13,4 +13,4 @@ See [AGENTS.md](../AGENTS.md#instance-agnostic-additions-mandatory).
 
 ## Gates
 
-- [ ] build, lint, typecheck, test, knip and docs pass from the repo root.
+- [ ] `npm run verify` passes from the repo root.

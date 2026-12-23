@@ -11,34 +11,41 @@
   },
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "docs": "typedoc --options typedoc.config.ts",
+    "docs": "typedoc",
+    "format": "prettier --check .",
+    "format:fix": "prettier --write .",
     "knip": "knip",
-    "lint": "eslint .",
-    "lint:fix": "eslint --fix .",
+    "lint": "npm run lint:root && npm run lint --workspaces --if-present",
+    "lint:fix": "npm run lint:fix:root && npm run lint:fix --workspaces --if-present",
+    "lint:fix:root": "eslint --fix --ignore-pattern packages/ .",
+    "lint:root": "eslint --ignore-pattern packages/ .",
     "pretest": "npm run build -w @karmaniverous/jeeves-scripts-core",
-    "test": "npm run test --workspaces --if-present",
-    "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspaces --if-present"
+    "sync": "repo-tools sync",
+    "test": "npm run test:root --if-present && npm run test --workspaces --if-present",
+    "test:init": "node scripts/init-e2e.ts",
+    "typecheck": "npm run typecheck:root && npm run typecheck --workspaces --if-present",
+    "typecheck:root": "tsc",
+    "verify": "npm run verify:root && npm run verify --workspaces --if-present && npm run docs --if-present && npm run verify:repo --if-present",
+    "verify:repo": "npm run lint -w jeeves-scripts-template && npm run typecheck -w jeeves-scripts-template && npm run test -w jeeves-scripts-template",
+    "verify:root": "npm run sync -- --check && npm run format && npm run lint:root && npm run typecheck:root && npm run knip && npm run test:root --if-present"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
+    "@dotenvx/dotenvx": "^2.38.2",
+    "@karmaniverous/repo-tools": "^0.3.1",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
-    "@vitest/eslint-plugin": "^1.6.28",
-    "basic-ftp": "^6.2.6",
     "eslint": "^10.17.0",
-    "eslint-config-prettier": "^10.2.0",
-    "eslint-plugin-prettier": "^5.5.7",
-    "eslint-plugin-simple-import-sort": "^14.0.0",
-    "eslint-plugin-tsdoc": "^0.5.4",
     "git-cliff": "^2.14.2",
     "knip": "^6.57.0",
     "lefthook": "^2.3.3",
     "prettier": "^3.10.3",
+    "release-it": "^21.3.0",
     "rimraf": "^6.1.6",
+    "rollup": "^4.71.1",
     "typedoc": "^0.28.20",
     "typedoc-plugin-mdn-links": "^5.1.1",
     "typedoc-plugin-replace-text": "^4.2.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
   },
   "allowScripts": {
@@ -47,6 +54,11 @@
     "tesseract.js": false
   },
   "overrides": {
-    "basic-ftp": "$basic-ftp"
+    "basic-ftp": "^6.2.6"
+  },
+  "prettier": "@karmaniverous/repo-tools/prettier",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/karmaniverous/jeeves-scripts-core.git"
   }
 }

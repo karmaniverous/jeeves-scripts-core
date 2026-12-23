@@ -190,14 +190,6 @@ export function useSyncFilesWorld(): (
   };
 }
 
-/** A successful `gh` result printing `out`. */
-export const ghOk = (out: string): GhResult => ({
-  ok: true,
-  status: 0,
-  out,
-  err: '',
-});
-
 /**
  * Answer the world's `gh` calls with `fn` first: a result is recorded as
  * a call and returned; `undefined` passes the call on to the world's

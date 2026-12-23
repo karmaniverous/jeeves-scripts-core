@@ -25,13 +25,6 @@ export function registerChannelName(id: string, name: string): void {
 }
 
 /**
- * Best-effort channel name lookup. Falls back to the raw key.
- */
-export function getChannelName(key: string): string {
-  return CHANNEL_NAMES[key] ?? key;
-}
-
-/**
  * Extract Slack channel from common patterns in text.
  */
 export function extractSlackChannel(text: string): ChannelResult | null {

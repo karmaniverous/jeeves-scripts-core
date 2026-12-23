@@ -56,5 +56,3 @@ export const tokenMetricsSchema = z.object({
 
 /** The `tokenMetrics.bedrock` block as configured. */
 export type BedrockPricingConfig = z.infer<typeof bedrockPricingSchema>;
-/** The `tokenMetrics` block as configured. */
-export type TokenMetricsConfig = z.infer<typeof tokenMetricsSchema>;

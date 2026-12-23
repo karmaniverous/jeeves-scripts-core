@@ -19,7 +19,6 @@ import { extractText, extractUserTexts } from './transcript-text.js';
 
 export {
   type ChannelResult,
-  getChannelName,
   registerChannelName,
   slugify,
 } from './channel-names.js';

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "extends": ["./packages/core/typedoc.json"],
+  "tsconfig": "./packages/core/tsconfig.json",
+  "out": "./docs/",
+  "highlightLanguages": [
+    "bash",
+    "console",
+    "css",
+    "html",
+    "ini",
+    "javascript",
+    "json",
+    "json5",
+    "jsonc",
+    "md",
+    "mermaid",
+    "powershell",
+    "tsx",
+    "typescript",
+    "xml",
+    "yaml",
+    "yml"
+  ],
+  "hostedBaseUrl": "https://docs.karmanivero.us/jeeves-scripts-core",
+  "name": "jeeves-scripts-core",
+  "navigationLinks": {
+    "GitHub": "https://github.com/karmaniverous/jeeves-scripts-core"
+  }
+}
