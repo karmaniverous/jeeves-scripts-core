@@ -7,17 +7,5 @@
     "src/lib/server-link.ts:serverConfigSchema",
     "src/runnables/manifest.ts:manifestEntrySchema"
   ],
-  "projectDocuments": ["./README.md", "./guides/index.md"],
-  "requiredToBeDocumented": [
-    "Accessor",
-    "Class",
-    "Enum",
-    "EnumMember",
-    "Function",
-    "Interface",
-    "Method",
-    "Property",
-    "TypeAlias",
-    "Variable"
-  ]
+  "projectDocuments": ["./README.md", "./guides/index.md"]
 }

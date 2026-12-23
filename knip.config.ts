@@ -6,23 +6,13 @@
  */
 import { createKnipConfig } from '@karmaniverous/repo-tools/knip';
 
-const config = await createKnipConfig({
+export default await createKnipConfig({
   root: import.meta.dirname,
   overrides: {
     'packages/core': {
       entry: ['src/cli/bin.ts', 'src/presets/*.ts', 'scripts/*.ts'],
       project: ['test/**/*.ts'],
     },
-  },
-});
-
-if (!('workspaces' in config)) throw new Error('knip: expected workspaces');
-
-export default {
-  ...config,
-  workspaces: {
-    ...config.workspaces,
-    // The preset leaves a template package out, and takes no override for one.
     'packages/template': {
       // What core's ESLint preset loads from the instance (Decision 53), and
       // the package the `basic-ftp` override pins.
@@ -37,4 +27,4 @@ export default {
       ],
     },
   },
-};
+});
