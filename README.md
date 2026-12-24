@@ -66,7 +66,7 @@ The following are held back from the newest release available on npm (checked 20
 | Dependency | Latest on npm | Pinned here | Held back by |
 | --- | --- | --- | --- |
 | `typescript` | `7.1.2` | `^6.0.3` | `typescript-eslint@8.77.0` requires `typescript: ">=4.8.4 <6.1.0"`; `typedoc@0.28.20` requires `typescript` up to `6.0.x`. |
-| `rollup` | `5.2.1` | `^4.71.1` | `@karmaniverous/repo-tools@0.4.0` requires `rollup: "^4.71.1"`. |
+| `rollup` | `5.2.1` | `^4.71.1` | `@karmaniverous/repo-tools@0.4.1` requires `rollup: "^4.71.1"`. |
 
 A peer constraint holds back no other dependency in this repo.
 
