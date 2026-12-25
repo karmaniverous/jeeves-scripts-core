@@ -66,10 +66,12 @@ const frontmatterSchema = z.object({
   // OpenClaw parses the frontmatter as YAML and re-parses metadata as JSON5,
   // so Prettier's single-quoted YAML flow mapping is as valid as JSON.
   metadata: z.string().transform((s, ctx) => {
-    const parsed = metadataSchema.safeParse(JSON5.parse(s));
-    if (parsed.success) return parsed.data;
-    ctx.addIssue({ code: 'custom', message: z.prettifyError(parsed.error) });
-    return z.NEVER;
+    try {
+      return metadataSchema.parse(JSON5.parse(s));
+    } catch (error) {
+      ctx.addIssue({ code: 'custom', message: String(error) });
+      return z.NEVER;
+    }
   }),
 });
 
