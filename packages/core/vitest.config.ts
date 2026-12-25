@@ -43,5 +43,7 @@ export default createVitestConfig({
       },
     },
     testTimeout: 60_000,
+    // Show console output only from tests that fail.
+    silent: 'passed-only',
   },
 });

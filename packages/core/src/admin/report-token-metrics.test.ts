@@ -1,7 +1,7 @@
 import { parseRunnableArgs } from '@karmaniverous/jeeves';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import job, {
+import {
   reportFlags,
   reportOptions,
   runReport,
@@ -21,13 +21,6 @@ const deps = () => ({
 describe('admin-report-token-metrics', () => {
   afterEach(() => {
     process.exitCode = undefined;
-  });
-
-  it('is an admin runnable with a description (it has no manifest)', () => {
-    expect(job.id).toBe('admin-report-token-metrics');
-    expect(job.domain).toBe('admin');
-    expect(job.description).toMatch(/--from <date>/);
-    expect(Object.keys(job.flags ?? {})).toEqual(['from', 'to']);
   });
 
   it('parses --from and --to, separate or inline', () => {

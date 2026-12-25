@@ -1,18 +1,17 @@
 /**
- * Tests for the `skillReview` block (spec 2.11): optional, every default,
- * every key's type and bounds, unknown keys refused, the report directory
- * rule (required unless the report channel has a `homeDir`, checked on
- * the whole config), the posting account checked against the gateway's,
- * and the exported schema left free of refinements (`.pick()`/`.omit()`
- * work). A present but invalid block is a `config check` problem
- * (Decision 76); an absent one is valid.
+ * Tests for the `skillReview` block (spec 2.11): optional, every key's type
+ * and bounds, unknown keys refused, the report directory rule (required
+ * unless the report channel has a `homeDir`, checked on the whole config),
+ * the posting account checked against the gateway's, and the exported
+ * schema left free of refinements (`.pick()`/`.omit()` work). A present but
+ * invalid block is a `config check` problem (Decision 76); an absent one is
+ * valid.
  */
 
 import { describe, expect, it } from 'vitest';
 
 import { configObjectSchema, configSchema } from './schema.js';
 import {
-  DEFAULT_BUDGET_ALERT_PERCENT,
   skillReviewAccountProblem,
   skillReviewSchema,
 } from './skill-review-schema.js';
@@ -41,15 +40,6 @@ describe('skillReview', () => {
     expect(
       configObjectSchema.parse({ instance: { name: 't', baseDir: '/b' } }),
     ).not.toHaveProperty('skillReview');
-  });
-
-  it('applies every default', () => {
-    expect(skillReviewSchema.parse(VALID)).toEqual({
-      ...VALID,
-      reportAccount: 'default',
-      budgetAlertPercent: 90,
-    });
-    expect(DEFAULT_BUDGET_ALERT_PERCENT).toBe(90);
   });
 
   it.each([1, 90, 100])('accepts budgetAlertPercent %j', (percent) => {

@@ -9,12 +9,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  EXIT,
-  fileTranscript,
-  TRANSCRIPT_API,
-  USAGE,
-} from './file-transcript.js';
+import { fileTranscript, TRANSCRIPT_API, USAGE } from './file-transcript.js';
 import {
   ID,
   json,
@@ -37,20 +32,10 @@ describe('fileTranscript usage', () => {
     [{ positionals: ['nope'] }, 'cannot find a YouTube video id in: nope'],
   ])('exits 2 for %j', async (over, error) => {
     await expect(fileTranscript(req(over), deps())).resolves.toEqual({
-      code: EXIT.usage,
+      code: 2,
       report: { ok: false, error },
     });
     expect(h.fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('pins the exit codes', () => {
-    expect(EXIT).toEqual({
-      ok: 0,
-      usage: 2,
-      noCaptions: 3,
-      error: 4,
-      exists: 5,
-    });
   });
 });
 
@@ -75,7 +60,7 @@ describe('fileTranscript with a cached response', () => {
   it('exits 4 when the cached response lacks a transcript', async () => {
     seedCache({ metadata: {} });
     await expect(fileTranscript(req(), deps())).resolves.toEqual({
-      code: EXIT.error,
+      code: 4,
       report: { ok: false, error: 'response missing transcript or metadata' },
     });
   });
@@ -86,7 +71,7 @@ describe('fileTranscript fetching', () => {
     await expect(
       fileTranscript(req(), deps({ apiKey: undefined })),
     ).resolves.toEqual({
-      code: EXIT.error,
+      code: 4,
       report: { ok: false, error: 'TRANSCRIPT_API_KEY is not set' },
     });
   });
@@ -117,7 +102,7 @@ describe('fileTranscript fetching', () => {
   it('exits 3 on 404', async () => {
     h.fetchMock.mockResolvedValue(json(404, 'nope'));
     await expect(fileTranscript(req(), deps())).resolves.toEqual({
-      code: EXIT.noCaptions,
+      code: 3,
       report: {
         ok: false,
         error: 'no transcript: video not found or has no captions',
@@ -129,7 +114,7 @@ describe('fileTranscript fetching', () => {
   it('exits 4 on another error status with a truncated body, without retrying', async () => {
     h.fetchMock.mockResolvedValue(json(500, 'x'.repeat(300)));
     await expect(fileTranscript(req(), deps())).resolves.toEqual({
-      code: EXIT.error,
+      code: 4,
       report: {
         ok: false,
         error: 'TranscriptAPI HTTP 500',
@@ -154,7 +139,7 @@ describe('fileTranscript fetching', () => {
   it('exits 4 with the second 408 after one retry', async () => {
     h.fetchMock.mockResolvedValue(json(408, 'slow'));
     await expect(fileTranscript(req(), deps())).resolves.toEqual({
-      code: EXIT.error,
+      code: 4,
       report: {
         ok: false,
         error: 'TranscriptAPI HTTP 408',
@@ -168,7 +153,7 @@ describe('fileTranscript fetching', () => {
   it('exits 4 when the request fails, without retrying', async () => {
     h.fetchMock.mockRejectedValue(new Error('ECONNRESET'));
     await expect(fileTranscript(req(), deps())).resolves.toEqual({
-      code: EXIT.error,
+      code: 4,
       report: { ok: false, error: 'request failed: ECONNRESET' },
     });
     expect(h.fetchMock).toHaveBeenCalledTimes(1);
@@ -177,7 +162,7 @@ describe('fileTranscript fetching', () => {
   it('exits 4 on a body that is not JSON', async () => {
     h.fetchMock.mockResolvedValue(json(200, '<html>'));
     await expect(fileTranscript(req(), deps())).resolves.toEqual({
-      code: EXIT.error,
+      code: 4,
       report: { ok: false, error: 'TranscriptAPI returned invalid JSON' },
     });
   });
@@ -188,7 +173,7 @@ describe('fileTranscript exists and force', () => {
     const out = join(h.root, 'x.md');
     writeFileSync(out, 'old');
     await expect(fileTranscript(req({ out }), deps())).resolves.toEqual({
-      code: EXIT.exists,
+      code: 5,
       report: {
         ok: false,
         error: 'file exists; pass --force to overwrite or choose --out',
@@ -204,7 +189,7 @@ describe('fileTranscript exists and force', () => {
     writeFileSync(kept, 'old');
     h.fetchMock.mockResolvedValue(json(200, PROTOTYPE_RESPONSE));
     await expect(fileTranscript(req({ keep: true }), deps())).resolves.toEqual({
-      code: EXIT.exists,
+      code: 5,
       report: {
         ok: false,
         error: 'file exists; pass --force to overwrite or choose --out',

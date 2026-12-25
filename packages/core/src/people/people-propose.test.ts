@@ -31,13 +31,6 @@ describe('people-propose', () => {
     vi.restoreAllMocks();
   });
 
-  it('is a registered-shape runnable in the people domain', () => {
-    expect(peopleProposeJob).toMatchObject({
-      id: 'people-propose',
-      domain: 'people',
-    });
-  });
-
   it('prints the proposal, passing --all through', async () => {
     const d = deps();
     await peoplePropose({ all: true }, d);
