@@ -12,13 +12,20 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { schemaV23 } from './schema-v23.js';
 import { schemaV24 } from './schema-v24.js';
+import { schemaV42 } from './schema-v42.js';
 import type { OpenClawDbSchema, SchemaContext } from './types.js';
 
 /** Schema modules by `user_version`. Add schema-vNN here on upgrade. */
 const SCHEMAS: Record<number, OpenClawDbSchema> = {
   [schemaV23.version]: schemaV23,
   [schemaV24.version]: schemaV24,
+  [schemaV42.version]: schemaV42,
 };
+
+/** The supported versions, for a message: `23, 24 or 42`. */
+const KNOWN_VERSIONS = new Intl.ListFormat('en-GB', {
+  type: 'disjunction',
+}).format(Object.keys(SCHEMAS));
 
 /** Thrown when the agent DB's schema version has no reader. */
 export class OpenClawSchemaMismatchError extends Error {
@@ -27,7 +34,7 @@ export class OpenClawSchemaMismatchError extends Error {
     readonly found: number,
   ) {
     super(
-      `[token-metrics] OpenClaw agent DB schema mismatch at ${dbPath}: expected user_version ${Object.keys(SCHEMAS).join(' or ')}, found ${String(found)}. ` +
+      `[token-metrics] OpenClaw agent DB schema mismatch at ${dbPath}: expected user_version ${KNOWN_VERSIONS}, found ${String(found)}. ` +
         'Add a schema module (src/admin/lib/openclaw-db/schema-vNN.ts) and follow the upgrade runbook; refusing to guess.',
     );
     this.name = 'OpenClawSchemaMismatchError';

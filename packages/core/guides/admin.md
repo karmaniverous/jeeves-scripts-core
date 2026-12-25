@@ -181,6 +181,7 @@ The worker picks the target by asking which change would make the content wrong.
 | `lib/subagent-label.ts` | Meta-synthesis phase and granular subagent label detection |
 | `lib/transcript-text.ts` | Extracts text chunks from session JSONL lines |
 | `lib/openclaw-db/channel-from-meta.ts` | 2026.9+ channel keys from recorded session metadata (an agent's main session is `main`; its subagents still roll up by rule 2); text rules only as fallback; sanitized |
+| `lib/openclaw-db/schema-v42.ts` | Schema 42 (OpenClaw 2026.11.34): the schema-23 reader, except that a cold transcript is read from its archive (whole or in chunks) and never from the emptied rows it leaves in `transcript_events` |
 | `lib/openclaw-db/schema-v24.ts` | Schema 24 (OpenClaw 2026.9.33): the schema-23 reader (and `lastTurnUsage`) under version 24; 24 adds `session_nodes.snapshot_revision` and `session_entry_snapshots`, which token metrics doesn't read |
 | `lib/openclaw-db/schema-v23-usage.ts` | `lastTurnUsage`: the newest assistant turn with non-zero usage in a session's live transcript (all-zero delivery-mirror copies skipped) (hot rows newest first, the cold archive only when they hold none); session refresh's trigger |
 | `lib/openclaw-db/schema-v23-meta.ts` | Loads schema-23 session keys and channel/peer/label names (read-only) |
