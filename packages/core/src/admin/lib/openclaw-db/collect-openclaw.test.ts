@@ -102,6 +102,6 @@ describe('collectOpenClawDb', () => {
         buckets: new Map(),
         seenModels: new Set(),
       }),
-    ).toThrow(/expected user_version 23 or 24, found 25/);
+    ).toThrow(/expected user_version 23, 24 or 42, found 25/);
   });
 });

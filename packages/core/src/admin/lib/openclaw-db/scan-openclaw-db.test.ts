@@ -1,8 +1,8 @@
 /**
  * Integration tests for the OpenClaw DB scan: channel naming reused from
  * the JSONL collector, bucket output format, incremental (session, seq)
- * cursor without double counting, open-hour handling, legacy archives
- * and countedOnly rebuilds.
+ * cursor without double counting (also over an OpenClaw upgrade),
+ * open-hour handling, legacy archives and countedOnly rebuilds.
  */
 
 import fs from 'node:fs';
@@ -24,6 +24,7 @@ import {
   user,
 } from './openclaw-db.fixtures.js';
 import { createV23Fixture } from './v23.fixtures.js';
+import { createV42Fixture } from './v42.fixtures.js';
 
 const root = useOpenClawDbRoot();
 
@@ -142,6 +143,46 @@ describe('scanOpenClawDb', () => {
     expect(inputCount(second, '2026-06-15T11', 'slack:channel:#ops')).toBe(10);
 
     expect(run('2026-06-15T12:00:00Z').size).toBe(0);
+  });
+
+  it('counts each turn once when OpenClaw is upgraded between two runs', async () => {
+    const events = [
+      header('s1'),
+      user('Slack message in #ops from B: x'),
+      usage(T10, 1),
+      usage(T11, 10),
+    ];
+    const before = createV23Fixture(path.join(root(), 'before'));
+    before.addColdSession('s1', events);
+    before.close();
+    const after = createV42Fixture(path.join(root(), 'after'));
+    after.addColdSession('s1', events, { chunkSizes: [3, 1] });
+    after.close();
+    const { scanOpenClawDb } = await load();
+    const cursors: DbCursorState = {};
+    const run = (
+      fx: { dbPath: string; sessionsDir: string },
+      toIso: string,
+    ) => {
+      const buckets = new Map<string, HourlyBucket>();
+      scanOpenClawDb({
+        dbPath: fx.dbPath,
+        sessionsDir: fx.sessionsDir,
+        cursors,
+        options: { fromMs: 0, toMs: ms(toIso) },
+        buckets,
+        seenModels: new Set(),
+      });
+      return buckets;
+    };
+
+    const first = run(before, '2026-06-15T11:00:00Z');
+    expect(inputCount(first, '2026-06-15T10', 'slack:channel:#ops')).toBe(1);
+
+    const second = run(after, '2026-06-15T12:00:00Z');
+    expect([...second.keys()]).toEqual(['2026-06-15T11']);
+    expect(inputCount(second, '2026-06-15T11', 'slack:channel:#ops')).toBe(10);
+    expect(run(after, '2026-06-15T12:00:00Z').size).toBe(0);
   });
 
   it('skips usage before fromMs, reads legacy archives, and rebuilds countedOnly ranges', async () => {
