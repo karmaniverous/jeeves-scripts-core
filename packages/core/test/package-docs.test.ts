@@ -81,7 +81,14 @@ describe('package documentation', () => {
   });
 
   it('every guide resolves through the exports map', () => {
-    expect(docs.map((doc) => require.resolve(`${pkg.name}/${doc}`))).toEqual(
+    const resolved = (doc: string): string => {
+      try {
+        return require.resolve(`${pkg.name}/${doc}`);
+      } catch (error) {
+        return String(error);
+      }
+    };
+    expect(docs.map(resolved)).toEqual(
       docs.map((doc) => path.join(pkgRoot, doc)),
     );
   });
