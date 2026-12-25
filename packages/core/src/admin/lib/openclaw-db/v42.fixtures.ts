@@ -3,7 +3,8 @@
  *
  * Test-only builder for an OpenClaw agent DB using the REAL schema-42 DDL.
  * It is the schema-23 builder but for cold sessions, which keep their
- * `transcript_events` rows without a payload and can be split into chunks.
+ * `transcript_events` rows, most without a payload, and can be split into
+ * chunks.
  */
 
 import fs from 'node:fs';
