@@ -92,16 +92,26 @@ describe('schema 42 (#134)', () => {
   it('adds rows written after the archive to it', () => {
     const fx = createV42Fixture(root());
     fx.addColdSession('c', EVENTS);
-    const later = usage(T11, 300);
-    fx.db
-      .prepare(
-        "INSERT INTO transcript_events (session_id, seq, event_json, created_at) VALUES ('c', ?, ?, 1)",
-      )
-      .run(EVENTS.length, later);
+    const later = [usage(T10, 200), usage(T11, 300)];
+    const insert = fx.db.prepare(
+      "INSERT INTO transcript_events (session_id, seq, event_json, created_at) VALUES ('c', ?, ?, 1)",
+    );
+    later.forEach((json, i) => insert.run(EVENTS.length + i, json));
     fx.close();
 
-    expect(load(fx)).toEqual(asEvents([...EVENTS, later]));
+    expect(load(fx)).toEqual(asEvents([...EVENTS, ...later]));
     expect(lastTurn(fx)).toMatchObject({ input: 300 });
+  });
+
+  it('has no last turn when a cold chat was reset after it, or had none', () => {
+    const fx = createV42Fixture(root());
+    const reset = JSON.stringify({ type: 'reset', reason: 'reset' });
+    fx.addColdSession('c', [...EVENTS, reset]);
+    fx.addColdSession('none', [header('none'), user('one')]);
+    fx.close();
+
+    expect(lastTurn(fx)).toBeUndefined();
+    expect(lastTurn(fx, 'none')).toBeUndefined();
   });
 
   it('finds the last turn without reading older chunks', () => {

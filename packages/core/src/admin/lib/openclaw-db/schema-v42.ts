@@ -114,37 +114,25 @@ function* jsonOf(events: Iterable<TranscriptEvent>): Generator<string> {
   for (const { json } of events) yield json;
 }
 
-/** The cold-archive row of a session, when its transcript is cold. */
-function coldRow(db: DatabaseSync, sessionId: string): ColdRow | undefined {
-  return db
-    .prepare(
-      `SELECT ${COLD_ROW_COLUMNS} FROM session_transcript_cold_archives WHERE session_id = ?`,
-    )
-    .get(sessionId) as ColdRow | undefined;
-}
+const COLD_ROWS = `SELECT ${COLD_ROW_COLUMNS} FROM session_transcript_cold_archives`;
 
 /** OpenClaw agent-DB schema 42 reader. */
 export const schemaV42: OpenClawDbSchema = {
   version: 42,
   listTranscripts: (db, ctx) => {
-    const ids = db
-      .prepare('SELECT session_id FROM session_transcript_cold_archives')
-      .all() as { session_id: string }[];
-    const cold = new Map(
-      ids.map(({ session_id: id }) => [`session:${id}`, id]),
-    );
+    const rows = db.prepare(COLD_ROWS).all() as unknown as ColdRow[];
+    const cold = new Map(rows.map((r) => [`session:${r.session_id}`, r]));
     return schemaV23.listTranscripts(db, ctx).map((ref) => {
-      const id = cold.get(ref.cursorKey);
-      if (id === undefined) return ref;
-      const load = () => {
-        const row = coldRow(db, id);
-        return row ? [...coldNewestFirst(db, ctx, row)].reverse() : ref.load();
-      };
+      const row = cold.get(ref.cursorKey);
+      if (!row) return ref;
+      const load = () => [...coldNewestFirst(db, ctx, row)].reverse();
       return { ...ref, load };
     });
   },
   lastTurnUsage: (db, ctx, sessionId) => {
-    const row = coldRow(db, sessionId);
+    const row = db
+      .prepare(`${COLD_ROWS} WHERE session_id = ?`)
+      .get(sessionId) as ColdRow | undefined;
     if (!row) return lastTurnUsageV23(db, ctx, sessionId);
     const newest = firstUsage(jsonOf(coldNewestFirst(db, ctx, row)));
     return newest.kind === 'usage' ? newest.usage : undefined;
