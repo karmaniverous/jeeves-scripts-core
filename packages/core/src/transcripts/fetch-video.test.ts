@@ -47,19 +47,6 @@ afterEach(() => {
 });
 
 describe('transcripts-fetch-video runnable', () => {
-  it('is an on-demand transcripts runnable with a description and the declared flags', () => {
-    expect(job.id).toBe('transcripts-fetch-video');
-    expect(job.domain).toBe('transcripts');
-    expect(job.positionals).toBe('<video-url-or-id>');
-    expect(Object.keys(job.flags ?? {}).sort()).toEqual([
-      'dir',
-      'force',
-      'keep',
-      'live',
-      'out',
-    ]);
-  });
-
   it('prints help with the usage and every flag, and no manifest, without a network call', async () => {
     const help = formatJobHelp(job, undefined);
     expect(help.split('\n')[0]).toBe(

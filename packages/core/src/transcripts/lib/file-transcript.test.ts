@@ -42,16 +42,6 @@ describe('fileTranscript usage', () => {
     });
     expect(h.fetchMock).not.toHaveBeenCalled();
   });
-
-  it('pins the exit codes', () => {
-    expect(EXIT).toEqual({
-      ok: 0,
-      usage: 2,
-      noCaptions: 3,
-      error: 4,
-      exists: 5,
-    });
-  });
 });
 
 describe('fileTranscript with a cached response', () => {

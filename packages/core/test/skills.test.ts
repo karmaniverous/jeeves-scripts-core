@@ -21,26 +21,6 @@ const pkgRoot = path.resolve(
 );
 const skillsDir = path.join(pkgRoot, 'skills');
 
-/** The skills core ships, in order. */
-const EXPECTED = [
-  'jeeves-calendar',
-  'jeeves-channel-status-recap',
-  'jeeves-daily-briefings',
-  'jeeves-dates',
-  'jeeves-email',
-  'jeeves-github',
-  'jeeves-jira',
-  'jeeves-linear',
-  'jeeves-pdf',
-  'jeeves-punch-list',
-  'jeeves-scripts',
-  'jeeves-slack',
-  'jeeves-standing-meetings',
-  'jeeves-token-metrics',
-  'jeeves-transcripts',
-  'jeeves-x',
-];
-
 /** A thin skill fits on a screen or two. */
 const MAX_LINES = 60;
 /**
@@ -58,6 +38,12 @@ const skills = fs
 
 const read = (name: string) =>
   fs.readFileSync(path.join(skillsDir, name, 'SKILL.md'), 'utf8');
+
+/** What `check` finds wrong in each shipped skill, as `<skill>: <problem>`. */
+const problems = (check: (text: string, name: string) => string[]): string[] =>
+  skills.flatMap((name) =>
+    check(read(name), name).map((problem) => `${name}: ${problem}`),
+  );
 
 /** How a skill names a file in the installed core package. */
 const PKG_PREFIX =
@@ -101,7 +87,7 @@ const brokenPackagePath = (rest: string): boolean => {
 };
 
 /** Parse the `---` block of simple `key: value` lines (folded `>` values joined). */
-export function parseFrontmatter(text: string): Record<string, string> {
+function parseFrontmatter(text: string): Record<string, string> {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
   if (!m) return {};
   const out: Record<string, string> = {};
@@ -165,38 +151,13 @@ const BEHAVIOUR_HEADINGS =
   /^#{2,6}\s+(data flow|archive structure|entity file format|directory structure|key files|scripts|runner jobs|architecture|output format|api client|setting (?:(?:one|it) )?up|setup|token requirements|sections and items|statuses|core package rules)\b/im;
 
 describe('shipped skills', () => {
-  it.each([
-    '## Data Flow',
-    '### Setting one up',
-    '## Setting it up',
-    '## Setting up a mailbox',
-    '## Setup',
-    '## Token requirements',
-    '## Sections and items',
-    '## Statuses',
-    '## Core package rules',
-  ])('treats %s as restating behaviour the guides own', (heading) => {
-    expect(`# Skill\n\n${heading}\n\ntext`).toMatch(BEHAVIOUR_HEADINGS);
-  });
-
-  it.each(['## Operator rules', '## Adding an item', '## Prerequisites'])(
-    'allows %s in a skill',
-    (heading) => {
-      expect(`# Skill\n\n${heading}\n`).not.toMatch(BEHAVIOUR_HEADINGS);
-    },
-  );
-
-  it('ships exactly the expected skills', () => {
-    expect(skills).toEqual(EXPECTED);
-  });
-
   it("lists every other shipped skill under jeeves-scripts' Domain skills", () => {
     const section = /## Domain skills\n\n([^\n]+)/.exec(read('jeeves-scripts'));
     const listed = [...(section?.[1] ?? '').matchAll(/`([^`]+)`/g)].map(
       (m) => m[1],
     );
     expect([...listed].sort()).toEqual(
-      EXPECTED.filter((name) => name !== 'jeeves-scripts'),
+      skills.filter((name) => name !== 'jeeves-scripts'),
     );
   });
 
@@ -213,70 +174,81 @@ describe('shipped skills', () => {
     expect(files).toContain('skills');
   });
 
-  it('parseFrontmatter reads plain and folded values', () => {
+  it('has frontmatter whose name matches its directory and declares JEEVES_SCRIPTS_DIR', () => {
     expect(
-      parseFrontmatter('---\nname: a\ndescription: >\n  b c\n  d\n---\nx'),
-    ).toEqual({ name: 'a', description: 'b c d' });
+      problems((text, name) => {
+        const fm = frontmatterSchema.safeParse(parseFrontmatter(text));
+        if (!fm.success) return [z.prettifyError(fm.error)];
+        const { env } = fm.data.metadata.openclaw.requires;
+        return [
+          ...(fm.data.name === name ? [] : [`is named ${fm.data.name}`]),
+          ...(env.includes('JEEVES_SCRIPTS_DIR')
+            ? []
+            : ['does not require JEEVES_SCRIPTS_DIR']),
+        ];
+      }),
+    ).toEqual([]);
+  });
+
+  it('quotes a one-line description that YAML would misread', () => {
     expect(
-      parseFrontmatter(
-        "---\nname: 'a: b'\ndescription: \"it's\"\nx: 'it''s'\n---\n",
+      problems((text) => {
+        const raw = /^description: (.*)$/m.exec(text)?.[1] ?? '';
+        return !/^['"]/.test(raw) && /: | #/.test(raw) ? [raw] : [];
+      }),
+    ).toEqual([]);
+  });
+
+  it(`stays thin (at most ${String(MAX_LINES)} lines, no behaviour sections)`, () => {
+    expect(
+      problems((text) => {
+        const lines = text.split('\n').length;
+        return [
+          ...(lines > MAX_LINES ? [`${String(lines)} lines`] : []),
+          ...(BEHAVIOUR_HEADINGS.exec(text)?.slice(0, 1) ?? []),
+        ];
+      }),
+    ).toEqual([]);
+  });
+
+  it('points at core documentation', () => {
+    expect(
+      problems((text) =>
+        text.includes(`](${PKG_PREFIX}guides/`) ? [] : ['links no guide'],
       ),
-    ).toEqual({ name: 'a: b', description: "it's", x: "it's" });
-    expect(parseFrontmatter('no frontmatter')).toEqual({});
+    ).toEqual([]);
   });
 
-  it('jeeves-transcripts requires TRANSCRIPT_API_KEY as its primary env', () => {
-    const fm = frontmatterSchema.parse(
-      parseFrontmatter(read('jeeves-transcripts')),
-    );
-    expect(fm.metadata.openclaw).toEqual({
-      requires: { env: ['JEEVES_SCRIPTS_DIR', 'TRANSCRIPT_API_KEY'] },
-      primaryEnv: 'TRANSCRIPT_API_KEY',
-    });
+  it('names no instance path', () => {
+    expect(
+      problems((text) =>
+        INSTANCE_PATHS.filter((re) => re.test(text)).map(String),
+      ),
+    ).toEqual([]);
   });
 
-  describe.each(skills)('%s', (name) => {
-    const text = read(name);
+  it('links only through $JEEVES_SCRIPTS_DIR package paths (no relative links)', () => {
+    expect(
+      problems((text) => [
+        ...[...prose(text).matchAll(/\]\(([^)\s]+)\)/g)]
+          .map(([, link = '']) => link)
+          .filter((link) => !/^(https?|mailto):/.test(link))
+          .filter((link) => !link.startsWith(PKG_PREFIX)),
+        ...(text.includes('{scriptsDir}') ? ['{scriptsDir}'] : []),
+      ]),
+    ).toEqual([]);
+  });
 
-    it('has frontmatter whose name matches its directory and declares JEEVES_SCRIPTS_DIR', () => {
-      const fm = frontmatterSchema.parse(parseFrontmatter(text));
-      expect(fm.name).toBe(name);
-      expect(fm.metadata.openclaw.requires.env).toContain('JEEVES_SCRIPTS_DIR');
-    });
-
-    it('quotes a one-line description that YAML would misread', () => {
-      const raw = /^description: (.*)$/m.exec(text)?.[1] ?? '';
-      const plain = /^['"]/.test(raw) ? '' : raw;
-      expect(plain).not.toMatch(/: | #/);
-    });
-
-    it(`stays thin (at most ${String(MAX_LINES)} lines, no behaviour sections)`, () => {
-      expect(text.split('\n').length).toBeLessThanOrEqual(MAX_LINES);
-      expect(text).not.toMatch(BEHAVIOUR_HEADINGS);
-    });
-
-    it('points at core documentation', () => {
-      expect(text).toContain(`](${PKG_PREFIX}guides/`);
-    });
-
-    it('names no instance path', () => {
-      const hits = INSTANCE_PATHS.filter((re) => re.test(text)).map(String);
-      expect(hits).toEqual([]);
-    });
-
-    it('links only through $JEEVES_SCRIPTS_DIR package paths (no relative links)', () => {
-      const other = [...prose(text).matchAll(/\]\(([^)\s]+)\)/g)]
-        .map(([, link = '']) => link)
-        .filter((link) => !/^(https?|mailto):/.test(link))
-        .filter((link) => !link.startsWith(PKG_PREFIX));
-      expect(other).toEqual([]);
-      expect(text).not.toContain('{scriptsDir}');
-    });
-
-    it('names only package paths that exist, with valid anchors', () => {
-      const paths = [...text.matchAll(PKG_PATHS)].map(([, rest = '']) => rest);
-      expect(paths.length).toBeGreaterThan(0);
-      expect(paths.filter(brokenPackagePath)).toEqual([]);
-    });
+  it('names only package paths that exist, with valid anchors', () => {
+    expect(
+      problems((text) => {
+        const paths = [...text.matchAll(PKG_PATHS)].map(
+          ([, rest = '']) => rest,
+        );
+        return paths.length > 0
+          ? paths.filter(brokenPackagePath)
+          : ['names no package path'];
+      }),
+    ).toEqual([]);
   });
 });

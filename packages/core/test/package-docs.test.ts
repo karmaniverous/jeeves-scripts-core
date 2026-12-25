@@ -80,8 +80,10 @@ describe('package documentation', () => {
     expect(pkg.files).not.toContain('docs');
   });
 
-  it.each(docs)('%s resolves through the exports map', (doc) => {
-    expect(require.resolve(`${pkg.name}/${doc}`)).toBe(path.join(pkgRoot, doc));
+  it('every guide resolves through the exports map', () => {
+    expect(docs.map((doc) => require.resolve(`${pkg.name}/${doc}`))).toEqual(
+      docs.map((doc) => path.join(pkgRoot, doc)),
+    );
   });
 
   it('package.json resolves, so skills can find the package root', () => {
@@ -90,8 +92,8 @@ describe('package documentation', () => {
     );
   });
 
-  it.each(docs)('%s is linked from the package README', (doc) => {
-    expect(readme).toContain(`](${doc})`);
+  it('every guide is linked from the package README', () => {
+    expect(docs.filter((doc) => !readme.includes(`](${doc})`))).toEqual([]);
   });
 
   it('every doc the README links exists', () => {
@@ -123,27 +125,31 @@ describe('package documentation', () => {
       expect(fs.existsSync(path.resolve(pkgRoot, 'guides', child))).toBe(true);
   });
 
-  it.each(docs.filter((doc) => doc !== 'guides/index.md'))(
-    '%s has a title in its frontmatter, for the rendered Guides section',
-    (doc) => {
-      const text = fs.readFileSync(path.join(pkgRoot, doc), 'utf8');
-      expect(text).toMatch(/^---\r?\ntitle: \S.*\r?\n---\r?\n/);
-    },
-  );
+  it('every guide has a title in its frontmatter, for the rendered Guides section', () => {
+    const untitled = docs
+      .filter((doc) => doc !== 'guides/index.md')
+      .filter(
+        (doc) =>
+          !/^---\r?\ntitle: \S.*\r?\n---\r?\n/.test(
+            fs.readFileSync(path.join(pkgRoot, doc), 'utf8'),
+          ),
+      );
+    expect(untitled).toEqual([]);
+  });
 
-  it.each(['README.md', ...docs])(
-    '%s has no broken relative links or anchors',
-    (doc) => {
-      const file = path.join(pkgRoot, doc);
-      const broken = relativeLinks(file).filter(({ target, anchor }) => {
-        if (!fs.existsSync(target)) return true;
-        return (
-          anchor !== undefined &&
-          target.endsWith('.md') &&
-          !headingAnchors(target).has(anchor)
-        );
-      });
-      expect(broken.map((l) => l.link)).toEqual([]);
-    },
-  );
+  it('the README and every guide have no broken relative links or anchors', () => {
+    const broken = ['README.md', ...docs].flatMap((doc) =>
+      relativeLinks(path.join(pkgRoot, doc))
+        .filter(({ target, anchor }) => {
+          if (!fs.existsSync(target)) return true;
+          return (
+            anchor !== undefined &&
+            target.endsWith('.md') &&
+            !headingAnchors(target).has(anchor)
+          );
+        })
+        .map(({ link }) => `${doc}: ${link}`),
+    );
+    expect(broken).toEqual([]);
+  });
 });

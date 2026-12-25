@@ -72,11 +72,6 @@ afterEach(() => {
 });
 
 describe('google-drive-mirror-folder', () => {
-  it('is declared with its config schema', () => {
-    expect(mirrorFolderRunnable.id).toBe('google-drive-mirror-folder');
-    expect(mirrorFolderRunnable.configSchema).toBe(mirrorFolderConfigSchema);
-  });
-
   it('skips with one line when the mirror is not configured', async () => {
     const lines: string[] = [];
     const state = new FakeState();

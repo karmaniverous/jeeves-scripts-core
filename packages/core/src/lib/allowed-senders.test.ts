@@ -76,18 +76,22 @@ describe('allowedSenderSchema', () => {
     ]);
   });
 
-  it.each(CONSUMER_MAIL_DOMAINS.map((d) => [d]))(
-    'rejects *@%s (a consumer provider), not an exact address there',
-    (domain) => {
-      expect(messages(`*@${domain}`)).toEqual([
-        `*@${domain} would admit anyone with a ${domain} account; list exact addresses instead`,
-      ]);
-      expect(messages(`*@${domain.toUpperCase()}`)).toHaveLength(1);
-      expect(allowedSenderSchema.parse(`jane@${domain}`)).toBe(
-        `jane@${domain}`,
-      );
-    },
-  );
+  it('rejects *@ every consumer provider, not an exact address there', () => {
+    const results = CONSUMER_MAIL_DOMAINS.map((domain) => ({
+      wildcard: messages(`*@${domain}`),
+      upperCaseMessages: messages(`*@${domain.toUpperCase()}`).length,
+      exact: allowedSenderSchema.safeParse(`jane@${domain}`).data,
+    }));
+    expect(results).toEqual(
+      CONSUMER_MAIL_DOMAINS.map((domain) => ({
+        wildcard: [
+          `*@${domain} would admit anyone with a ${domain} account; list exact addresses instead`,
+        ],
+        upperCaseMessages: 1,
+        exact: `jane@${domain}`,
+      })),
+    );
+  });
 
   it('denies at least the consumer providers the owner named', () => {
     for (const d of [

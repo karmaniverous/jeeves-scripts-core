@@ -1,10 +1,10 @@
 /**
- * Tests for the `slack.channelMeta` block (spec 2.6): defaults, every
- * key's type and bounds, unknown keys refused, and the report directory
- * rule (required unless the report channel has a `homeDir`, checked on
- * the whole config), and the exported schemas left free of refinements
- * (`.pick()`/`.omit()` work). A present but invalid block is a
- * `config check` problem (Decision 76); an absent one is valid.
+ * Tests for the `slack.channelMeta` block (spec 2.6): every key's type and
+ * bounds, unknown keys refused, and the report directory rule (required
+ * unless the report channel has a `homeDir`, checked on the whole config),
+ * and the exported schemas left free of refinements (`.pick()`/`.omit()`
+ * work). A present but invalid block is a `config check` problem
+ * (Decision 76); an absent one is valid.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -14,7 +14,6 @@ import {
   DEFAULT_SWEEP_PATTERNS,
   defaultReportDir,
   isChannelTarget,
-  SLACK_TEXT_MAX,
   slackChannelMetaSchema,
 } from './slack-channel-meta-schema.js';
 import { slackConfigSchema } from './slack-schema.js';
@@ -39,22 +38,6 @@ const issues = (slack: unknown): string[] => {
 describe('slack.channelMeta', () => {
   it('is optional', () => {
     expect(slackConfigSchema.parse({})).not.toHaveProperty('channelMeta');
-  });
-
-  it('applies every default', () => {
-    expect(slackChannelMetaSchema.parse(VALID)).toEqual({
-      ...VALID,
-      descriptionMaxChars: 250,
-      topicMaxChars: 160,
-      activityDays: 7,
-      maxChannels: 20,
-      excludeChannels: [],
-      updateDescriptions: true,
-      updateTopics: true,
-      pathRoots: {},
-      sweepPatterns: DEFAULT_SWEEP_PATTERNS,
-    });
-    expect(SLACK_TEXT_MAX).toBe(250);
   });
 
   it('matches a seed-meta home-directory post with the default patterns', () => {

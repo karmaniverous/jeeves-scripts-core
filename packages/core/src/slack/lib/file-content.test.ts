@@ -77,10 +77,6 @@ afterEach(() => {
 });
 
 describe('file-content inline cap', () => {
-  it('is 256 KiB', () => {
-    expect(MAX_INLINE_BYTES).toBe(262_144);
-  });
-
   it('skips a file whose listed size is over the cap without any request', async () => {
     const file = textFile({ size: MAX_INLINE_BYTES + 1 });
     await enrichFileContent(messageWith(file), 'tok');

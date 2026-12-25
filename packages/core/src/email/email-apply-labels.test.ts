@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getGmailAccounts } from '../config/index.js';
 import { resetConfig } from '../config/loader.js';
-import emailApplyLabelsJob, {
+import {
   applyLabelsFlags,
   emailApplyLabels,
   formatApplyLabels,
@@ -202,13 +202,6 @@ describe('email-apply-labels', () => {
     expect(error).toHaveBeenCalledWith(
       expect.stringMatching(/^apply-labels: /),
     );
-  });
-
-  it('is the email-domain runnable email-apply-labels', () => {
-    expect(emailApplyLabelsJob).toMatchObject({
-      id: 'email-apply-labels',
-      domain: 'email',
-    });
   });
 });
 

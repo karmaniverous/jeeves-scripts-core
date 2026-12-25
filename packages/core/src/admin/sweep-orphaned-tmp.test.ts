@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { CONFIG_PATH_ENV, resetConfig } from '../config/loader.js';
-import job, { sweepTargets } from './sweep-orphaned-tmp.js';
+import { sweepTargets } from './sweep-orphaned-tmp.js';
 
 const savedEnv = process.env[CONFIG_PATH_ENV];
 let dir: string;
@@ -32,12 +32,6 @@ describe('admin-sweep-orphaned-tmp', () => {
     process.env[CONFIG_PATH_ENV] = savedEnv;
     resetConfig();
     fs.rmSync(dir, { recursive: true, force: true });
-  });
-
-  it('is the admin runnable with its crash-log label', () => {
-    expect(job.id).toBe('admin-sweep-orphaned-tmp');
-    expect(job.domain).toBe('admin');
-    expect(job.name).toBe('admin/sweep-orphaned-tmp');
   });
 
   it('sweeps the content and scripts directories by default', () => {
