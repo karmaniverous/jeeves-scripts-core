@@ -72,7 +72,7 @@ export function isResetEvent(json: string): boolean {
 }
 
 /** Why {@link firstUsage} stopped. */
-type Scan =
+export type UsageScan =
   | { kind: 'usage'; usage: LastTurnUsage }
   | { kind: 'reset' }
   | { kind: 'none' };
@@ -81,7 +81,7 @@ type Scan =
  * The newest assistant usage among events given newest first, stopping at
  * a reset marker (nothing before it is the current context).
  */
-function firstUsage(jsons: Iterable<string>): Scan {
+export function firstUsage(jsons: Iterable<string>): UsageScan {
   for (const json of jsons) {
     if (isResetEvent(json)) return { kind: 'reset' };
     const usage = assistantUsage(json);

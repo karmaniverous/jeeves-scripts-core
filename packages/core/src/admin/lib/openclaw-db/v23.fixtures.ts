@@ -17,7 +17,7 @@ import zlib from 'node:zlib';
 import { V23_DDL } from './v23-ddl.fixtures.js';
 
 /** Valid navigation_json for compressed rows (required by the v23 CHECK). */
-const NAVIGATION_JSON = JSON.stringify({
+export const NAVIGATION_JSON = JSON.stringify({
   version: 1,
   report: { kind: 'ignored' },
   navigation: {},
@@ -28,8 +28,11 @@ const NAVIGATION_JSON = JSON.stringify({
   withoutCustomDataBytes: 0,
 });
 
-const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
-const zstd = (b: Uint8Array) =>
+/** Hex sha256 of some bytes. */
+export const sha256 = (b: Uint8Array) =>
+  createHash('sha256').update(b).digest('hex');
+/** A zstd frame with a content checksum, as OpenClaw writes it. */
+export const zstd = (b: Uint8Array) =>
   zlib.zstdCompressSync(b, {
     params: { [zlib.constants.ZSTD_c_checksumFlag]: 1 },
   });
@@ -72,8 +75,12 @@ export interface V23Fixture {
   close: () => void;
 }
 
-/** Create a schema-23 fixture DB (`userVersion` overrides the pragma). */
-export function createV23Fixture(root: string, userVersion = 23): V23Fixture {
+/** Create a schema-23 fixture DB (`userVersion` and `ddl` override its schema). */
+export function createV23Fixture(
+  root: string,
+  userVersion = 23,
+  ddl = V23_DDL,
+): V23Fixture {
   const agentDir = path.join(root, 'agent');
   const sessionsDir = path.join(root, 'sessions');
   fs.mkdirSync(agentDir, { recursive: true });
@@ -84,7 +91,7 @@ export function createV23Fixture(root: string, userVersion = 23): V23Fixture {
   // statement and insert otherwise commits (and syncs) on its own, which
   // took a loaded Windows CI runner over 5 s per test.
   db.exec('PRAGMA journal_mode = MEMORY; PRAGMA synchronous = OFF');
-  db.exec(V23_DDL);
+  db.exec(ddl);
   db.exec(`PRAGMA user_version = ${String(userVersion)}`);
   const now = Date.now();
 
