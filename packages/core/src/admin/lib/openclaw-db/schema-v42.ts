@@ -7,9 +7,11 @@
  * transcript is read. Two things changed there:
  *
  * - **Rows stay behind.** Archiving a transcript keeps its
- *   `transcript_events` rows for navigation, with neither `event_json` nor
- *   `event_zstd` (schema 23 deleted them). The upgrade adds such rows for
- *   transcripts archived earlier. Their text is only in the cold archive.
+ *   `transcript_events` rows for navigation, most of them with neither
+ *   `event_json` nor `event_zstd` (schema 23 deleted them). The upgrade adds
+ *   such rows for transcripts archived earlier. A few keep a copy of their
+ *   text (the session header, for one), so only the archive row says that a
+ *   transcript is cold, and only the archive has all of it.
  * - **Chunks.** A large transcript is split over
  *   `session_transcript_cold_archive_chunks`. Its
  *   `session_transcript_cold_archives` row then holds totals, and its
