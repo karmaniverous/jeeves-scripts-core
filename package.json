@@ -19,6 +19,7 @@
     "lint:fix": "npm run lint:fix:root && npm run lint:fix --workspaces --if-present",
     "lint:fix:root": "eslint --fix --ignore-pattern packages/ .",
     "lint:root": "eslint --ignore-pattern packages/ .",
+    "preknip": "npm run build -w @karmaniverous/jeeves-scripts-core",
     "pretest": "npm run build -w @karmaniverous/jeeves-scripts-core",
     "sync": "repo-tools sync",
     "test": "npm run test:root --if-present && npm run test --workspaces --if-present",
