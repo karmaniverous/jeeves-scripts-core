@@ -194,7 +194,7 @@ Gateway session spawner: the executable `runDispatcher()` / `dispatchSession()` 
 
 Usage: `echo "task" | node <core>/dist/lib/spawn-worker.js --job-id=<id> [--label=<label>] [--thinking=<level>]`
 
-- Spawns a session via OpenClaw gateway HTTP API
+- Spawns a session via OpenClaw gateway HTTP API, with `expectsCompletionMessage: false`: the worker's final reply is not handed to the main session. A dispatcher reads it with `worker-output.ts`, or the task tells the worker where to put its result
 - Polls indefinitely for completion (runner job `timeout_seconds` handles process kill)
 - Waits for transcript to flush
 - Outputs `WORKER_RESULT:{"sessionKey":"...","tokens":12345,"durationMs":123000}` on last stdout line
