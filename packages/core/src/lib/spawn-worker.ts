@@ -86,10 +86,12 @@ export async function spawnWithRetry(
   const BODY_TIMEOUT = 'gateway timeout in response body';
   return retryAsync(
     async () => {
-      const result = await deps.invoke(
-        'sessions_spawn',
-        spawnArgs as unknown as Record<string, unknown>,
-      );
+      const result = await deps.invoke('sessions_spawn', {
+        ...spawnArgs,
+        // Polling finds the end of the run. By default the gateway would
+        // also hand the result to the main session, as a full turn.
+        expectsCompletionMessage: false,
+      });
       // A gateway timeout can arrive in the response body text.
       if (/gateway timeout/i.test(JSON.stringify(result)))
         throw new Error(BODY_TIMEOUT);

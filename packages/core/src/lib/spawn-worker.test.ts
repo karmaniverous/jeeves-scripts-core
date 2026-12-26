@@ -59,11 +59,14 @@ describe('spawnWithRetry', () => {
     result: { details: { childSessionKey: key } },
   });
 
-  it('returns the child session key and passes the spawn args through', async () => {
+  it('returns the child session key and spawns with the args and no completion handoff', async () => {
     const deps = makeDeps(ok('agent:main:subagent:1'));
     const { sessionKey } = await spawnWithRetry(spawnArgs, deps);
     expect(sessionKey).toBe('agent:main:subagent:1');
-    expect(deps.invoke).toHaveBeenCalledWith('sessions_spawn', spawnArgs);
+    expect(deps.invoke).toHaveBeenCalledWith('sessions_spawn', {
+      ...spawnArgs,
+      expectsCompletionMessage: false,
+    });
     expect(deps.sleep).not.toHaveBeenCalled();
   });
 
