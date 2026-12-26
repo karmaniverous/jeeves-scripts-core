@@ -2,6 +2,46 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.0] - 2026-12-26
+
+### 🚀 Features
+
+- *(token-metrics)* Read OpenClaw agent DB schema 42 (2026.11.34)
+
+### 🐛 Bug Fixes
+
+- *(core)* Spawn workers without waking the main session
+
+### 🔨 Refactoring
+
+- *(token-metrics)* List cold rows once in the schema-42 reader
+
+### 📚 Documentation
+
+- *(token-metrics)* Say that most cold rows, not all, lose their text
+- *(token-metrics)* Match the fixture's comment to the rows it builds
+
+### 🧪 Testing
+
+- Remove test timeouts of 30 seconds or less; 30-second defaults in the instance preset
+- Remove pointless tests and merge per-case ones
+- Name the skill whose metadata is malformed
+- List every guide the exports map misses
+- Pin the transcript exit codes in the existing tests
+
+### ⚙️ Chores
+
+- Adopt @karmaniverous/repo-tools and the shared CI
+- Review fixes: a plain PATH for the init test, documented properties, knip over test/
+
+### 📦 Dependencies
+
+- *(deps)* @karmaniverous/jeeves ^0.18.0
+- *(deps)* @karmaniverous/repo-tools ^0.4.0
+- *(deps)* @karmaniverous/repo-tools ^0.4.1
+- *(deps)* @karmaniverous/repo-tools ^0.4.2
+- *(deps)* Update dependencies ahead of the release
+
 ## [0.7.0] - 2026-12-22
 
 ### 🚀 Features
@@ -14,7 +54,7 @@ All notable changes to this project will be documented in this file.
 - *(token-metrics)* Key Claude Code's Bedrock model ids as amazon-bedrock
 - *(token-metrics)* Key Bedrock system profile ARNs by profile id; one prefix list
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - *(token-metrics)* Share the profile ARN pattern and isRecord; cover note and cache-tier branches
 - *(token-metrics)* Move the price-source HTTP GET to http-get-json.ts
@@ -29,6 +69,7 @@ All notable changes to this project will be documented in this file.
 ### 🧪 Testing
 
 - *(token-metrics)* Scan Bedrock usage with mapped and unmapped profile ARNs
+
 ## [0.6.1] - 2026-12-21
 
 ### 📚 Documentation
@@ -37,9 +78,11 @@ All notable changes to this project will be documented in this file.
 - *(cli)* The pin answers --version only for an installed repo
 - *(runnables)* Add Retiring or deleting a core job
 
-### ⚙️ Miscellaneous Tasks
+### 📦 Dependencies
 
-- Release @karmaniverous/jeeves-scripts-core v0.6.1
+- *(deps)* Update dependencies within peer constraints; jeeves-runner 0.17, jeeves-server-claude 0.4, rollup 5
+- *(deps)* Drop the deprecated @types/mailparser stub; refresh the lockfile in range
+
 ## [0.6.0] - 2026-12-15
 
 ### 🚀 Features
@@ -100,10 +143,6 @@ All notable changes to this project will be documented in this file.
 - *(claude)* Linear-time authorization rule; mask an unknown scheme with its credential
 - *(claude)* A quoted authorization value runs over escaped backslashes
 
-### 💼 Other
-
-- Merge remote-tracking branch 'origin/main' into feature/claude-drain
-
 ### 📚 Documentation
 
 - *(github)* A dry run's protected and failed counts are always 0
@@ -114,10 +153,6 @@ All notable changes to this project will be documented in this file.
 - *(claude)* Describe what the authorization mask keeps and masks
 - *(claude)* Say how far the authorization mask reaches for each kind of value
 - *(claude)* A long comment after a YAML-style authorization value is masked with it
-
-### 🎨 Styling
-
-- *(webhooks)* Format the review-fix tests
 
 ### 🧪 Testing
 
@@ -132,23 +167,34 @@ All notable changes to this project will be documented in this file.
 - *(google-drive)* Pin the dry-run lookup across a case-only directory rename's two steps
 - *(claude)* WIP cases for review 6345583934 (fix not yet applied; 3 fail)
 
-### ⚙️ Miscellaneous Tasks
+### 🎨 Styling
+
+- *(webhooks)* Format the review-fix tests
+
+### ⚙️ Chores
 
 - *(claude)* Remove a stray test output
-- Release @karmaniverous/jeeves-scripts-core v0.6.0
+
+### 📦 Dependencies
+
+- *(deps)* Update dependencies, including @karmaniverous/jeeves ^0.17.0
+
 ## [0.5.2] - 2026-12-11
 
 ### 🚀 Features
 
 - *(skills)* [**breaking**] Rename punch-list and channel-status-recap to jeeves-*
 
+the skills punch-list and channel-status-recap are now
+jeeves-punch-list and jeeves-channel-status-recap. A Workshop copy or
+instance file that names the old skill needs the new name.
+
+
+
 ### 📚 Documentation
 
 - *(skills)* Jeeves-scripts lists every domain skill
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.5.2
 ## [0.5.1] - 2026-12-11
 
 ### 🚀 Features
@@ -168,11 +214,7 @@ All notable changes to this project will be documented in this file.
 - *(skill-review)* The separate-skill exception applies only to folding into an instance-owned skill
 - *(skill-review)* Apply-here warning names OpenClaw for a bundled skill
 
-### 💼 Other
-
-- Updated dependencies
-
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - *(skill-review)* PackagedOrigins drops an untested first-origin rule
 
@@ -190,23 +232,25 @@ All notable changes to this project will be documented in this file.
 - *(skill-review)* Split the Hoist report tests into their own file
 - *(skill-review)* Owner-label test titles match their row order
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.5.1
-## [0.5.0] - 2026-12-08
-
 ### 💼 Other
 
-- Rearranged package.json
+- Updated dependencies
+
+## [0.5.0] - 2026-12-08
 
 ### 📚 Documentation
 
 - Runner tool names from jeeves-runner-openclaw 0.13.0
 - Transition wording in the dispatchers guide and the Drive spec (review)
 
-### ⚙️ Miscellaneous Tasks
+### 📦 Dependencies
 
-- Release @karmaniverous/jeeves-scripts-core v0.5.0
+- *(deps)* Update every dependency not held by a peer range
+
+### 💼 Other
+
+- Rearranged package.json
+
 ## [0.4.3] - 2026-12-05
 
 ### 🚀 Features
@@ -223,7 +267,7 @@ All notable changes to this project will be documented in this file.
 - *(github)* Protect only scopes an outage hid, so revoked orgs are pruned
 - *(github)* Keep a rate-limited scope's repos, like an outage's
 
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - *(library)* Share siteLinks template helpers between both forms
 
@@ -243,119 +287,74 @@ All notable changes to this project will be documented in this file.
 - *(github)* Pin unreadable GIT_CONFIG_COUNT and gh's request-canceled timeout
 - *(github)* Cover the 'keeping' log line in both syncs
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.4.3
 ## [0.4.2] - 2026-12-04
+
+### 🐛 Bug Fixes
+
+- *(jira)* Page JQL search through /rest/api/3/search/jql
+
+### ⚙️ Chores
+
+- Update dependencies
 
 ### 💼 Other
 
-- [99] fix(jira): page JQL search through /rest/api/3/search/jql
-
-GET /rest/api/3/search has been removed by Atlassian (410), so jira-backfill
-failed on every site. searchIssues now calls /search/jql and follows
-nextPageToken until isLast, a missing token or an empty page.
-
-Closes #99
 - Extended vitest timeouts
 
-### ⚙️ Miscellaneous Tasks
-
-- Update dependencies
-- Release @karmaniverous/jeeves-scripts-core v0.4.2
 ## [0.4.1] - 2026-11-22
 
 ### 🚀 Features
 
 - *(skill-review)* Prefer extending an existing skill; flag oversized drafts
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.4.1
 ## [0.4.0] - 2026-11-16
 
-### 💼 Other
+### 🚀 Features
 
-- [91] feat(runnables): ctx.jobId on every run (#91)
+- *(runnables)* Ctx.jobId on every run (#91)
+- *(runnables)* ConfigSchema and per-job config (#91)
+- *(runnables)* Manifest entries that run another runnable (#91)
+- *(convert)* Convert-pdf-to-png and renderPdfPages (Decision 83.1)
+- *(convert)* Flag text-less PDF pages in textlessPages (Decision 83.2)
 
-Decision 79: JobContext carries the runner job id the run executes as.
-runJobModule takes it for process.argv[1] and, when the runnable has no
-name, the crash label; taskFileDispatcher defaults its jobId to it.
-runJobModule and jobContext move to runnables/run-job.
-- [91] feat(runnables): configSchema and per-job config (#91)
+### 🐛 Bug Fixes
 
-Decisions 79 and 81: defineRunnable takes an optional Zod configSchema
-that types ctx.config. jobs.<id>.config is the job's config:
-jobs.<runnableId>.config deep-merged with jobs.<jobId>.config (objects by
-key, arrays and scalars replace), parsed at registration for every job,
-so config check, list, doctor and run fail the same way, naming the job
-id. A config delta on a runnable without a configSchema fails as inert
-(Decision 58). Overrides keep the core runnable's configSchema.
-- [91] feat(runnables): manifest entries that run another runnable (#91)
+- *(runnables)* Export JobConfigOf and RunnableConfigSchema types (#91)
+- *(cli)* Review fixes - job id help fallback via resolveJob, help text, domain dash test, scale, merge key guard, docs
+- *(runnables)* Crash label <name> (<jobId>) for jobs of a named runnable (#91)
 
-Decision 80: an instance manifest entry may set runnable to run that
-runnable (core or instance) under the entry's id, with the entry's
-runner fields; jobs.<jobId> deltas apply under Decision 58 and its config
-is the runnable's merged with its own. Registration fails, naming job id
-and file, on an unknown runnable, a runnable without configSchema, a job
-id outside the runnable's domain or one that collides with a runnable
-id; core manifests may not set runnable. run <jobId> runs it; list,
-doctor and job-help show <jobId> -> <runnable>.
-- [91] fix(runnables): export JobConfigOf and RunnableConfigSchema types (#91)
-- [91] feat(convert): convert-pdf-to-png and renderPdfPages (Decision 83.1)
+### 📚 Documentation
 
-Renders selected PDF pages to <outDir>/<basename>-p<N>.png with pdf-parse getScreenshot; 1-based page lists, --scale (default 1.5), usage/unreadable/out-of-range errors. Deterministic fixture PDFs from a test-helper builder.
-- [91] feat(convert): flag text-less PDF pages in textlessPages (Decision 83.2)
+- Job instances and PDF reading (0.4.0 row 6)
 
-extractPdfText returns per-page text; a page with fewer than 20 non-whitespace characters is listed in textlessPages frontmatter (omitted when none) and warned on stderr naming the file, in convertPdfToMd and convert-pdf-to-md; the run still succeeds.
-- [91] docs: job instances and PDF reading (0.4.0 row 6)
-
-Guides: runnables (ctx.jobId/ctx.config, configSchema promise, jobs that run another runnable, run-job.ts), config (job config merge: objects by key, arrays and scalars replace, unlike args), dispatchers (one dispatcher, several jobs), convert (convert-pdf-to-png, textlessPages, OpenClaw tool directory limit), cli, index. New core skill jeeves-pdf. README runnable list.
-- [91] fix(cli): review fixes - job id help fallback via resolveJob, help text, domain dash test, scale, merge key guard, docs
-- [91] fix(runnables): crash label <name> (<jobId>) for jobs of a named runnable (#91)
-
-Decision 79 as amended 2026-11-16 (Jason: option a): a job that runs a named runnable under another id logs crashes as '<name> (<jobId>)', so two jobs of one runnable never share a label. crashLabel() is exported from run-job.ts for the rule; guides/runnables.md says so.
-
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.4.0
 ## [0.3.5] - 2026-11-07
 
 ### 📚 Documentation
 
 - Name the jeeves-watcher-openclaw 0.18.0 tools (watcher_list_issues, watcher_exclude_vcs_path, watcher_list_vcs_history) in the harvest template and Google Drive guides
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.3.5
 ## [0.3.4] - 2026-11-06
 
 ### 🐛 Bug Fixes
 
 - *(admin)* Session refresh stops at an in-place reset
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.3.4
 ## [0.3.3] - 2026-11-06
 
 ### 🚀 Features
 
 - Export the helpers instances copy; add timeoutMs to gh()
 
-### ⚙️ Miscellaneous Tasks
+### ⚙️ Chores
 
 - Pin nvmrc to the engines floor; build core before tests
-- Release @karmaniverous/jeeves-scripts-core v0.3.3
+
 ## [0.3.1] - 2026-11-05
 
 ### 🐛 Bug Fixes
 
 - *(config)* Warn, not fail, when config check can't read the gateway Slack accounts
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.3.1
 ## [0.3.0] - 2026-11-04
 
 ### 🚀 Features
@@ -390,6 +389,10 @@ Decision 79 as amended 2026-11-16 (Jason: option a): a job that runs a named run
 - *(admin)* Token metrics names an agent's main session main (#73)
 - *(config)* ContextThreshold, idleMinutes and excludedKeys on the admin-refresh-sessions delta (#73)
 - *(admin)* [**breaking**] Rebuild admin-refresh-sessions on the gateway and the agent DB (#73)
+
+admin-refresh-sessions ships disabled and dry by default; CACHE_READ_THRESHOLD, IDLE_MINUTES and EXCLUDED_SESSION_KEYS fail the run (use the delta fields).
+
+
 - *(admin)* Re-check busy with sessions.list activeOnly before each live reset (#73)
 - *(admin)* A session is busy while a session it spawned has an active run (#73)
 - *(cli)* Doctor fails when Node is below the 24.22.2 floor (#75)
@@ -446,57 +449,15 @@ Decision 79 as amended 2026-11-16 (Jason: option a): a job that runs a named run
 - *(admin)* The reset notice goes only to Slack-keyed sessions whose origin is Slack (#73)
 - *(email)* Email-poll polls every account when one fails, then fails the run naming each (#66)
 - *(email)* [**breaking**] Subdomain senders need DKIM from exactly their own domain (#53)
+
+a sender on a domain of three or more labels (a subdomain, or a domain under a two-label public suffix such as example.co.uk) that relied on Google's gappssmtp alias is now rejected; give that domain its own DKIM key.
+
+
 - *(email)* AllowedSenders takes only exact addresses and *@domain (#53)
 - *(email)* Email-poll keeps every failure in the run error (#66)
 - *(cli)* A prerelease of the Node floor does not meet it (#75)
 
-### 💼 Other
-
-- Installed git-cliff
-- PR J: Skill Workshop review job (#70) (#72)
-
-* refactor(config): share the report-directory, Slack-account and readable-config rules
-
-Move defaultReportDir (now taking the block's name for its message), isChannelTarget and the gateway Slack account check to config/report-target, and channel-meta's readableConfig to config/readable-config, so the skillReview block (#70) uses the same rules. No behaviour change.
-
-* feat(lib): let gatewayRpc set the CLI's wait for the gateway's answer
-
-An optional options.waitMs becomes the openclaw CLI's --timeout (unset: the CLI's 10 s default), so a slow method such as skills.status can wait longer without a shell.
-
-* feat(config): add the skillReview block
-
-A typed, optional top-level block for the Skill Workshop review (#70): reportChannel, reportAccount (checked against the gateway's Slack accounts by config check), timezone, serverKey, outputDir (default the report channel's homeDir, checked on the whole config through the shared defaultReportDir) and budgetAlertPercent (1-100, default 90).
-
-* feat(admin): hoist the Skill Workshop review as admin-review-skill-proposals
-
-Daily, report-only review of pending Skill Workshop proposals against the installed skill inventory, with a dated report, a numbered Slack summary and the skills catalog budget (OpenClaw 2026.9.6 eb377ac port) plus a quiet-day alert. Applies nothing. Opt-in through the skillReview block; manifest shipped disabled and dry without --live. The 160 description limit is counted in UTF-8 bytes, as OpenClaw enforces it.
-
-Closes #70
-
-* test(admin): cover the skill review's unreadable-file, missing-marker, live-line and empty-block branches
-
-* docs(admin): name the skill review worker's report file as the code writes it (report.md)
-
-* test(admin): kill the skill review's surviving mutants (gateway artifacts, 4-char cap, one long description, live --print-task, kept runs, posting account, punctuation, blank lines)
-
-* chore(deps): update vitest, @vitest/coverage-v8, officeparser, rollup and basic-ftp (minor and patch)
-
-* refactor(lib): move escapeSlack/decodeSlack to lib/slack-text, shared by slack/channel-meta and admin/skill-review
-
-* fix(admin): reject dot-only Workshop proposal ids in the skill review gather
-
-* test(admin): a --live skill review run dispatches the worker as live
-
-* fix(admin): count the skill review's 160 description limit in chars, a Jeeves catalog-size convention, not an OpenClaw limit
-
-* feat(admin): name the proposal id on each line of the skill review post, so a reply's numbers map to ids from the post
-
-* docs(admin): state precisely when the catalog port's skill paths differ from OpenClaw's, including the /data container layout
-
-* test(admin): kill the review-fix mutants (chars in the snapshot and TASK, revised/added ids in the post's clash set); postId tests in their own file ([#72](https://github.com/karmaniverous/jeeves-scripts-core/pull/72))
-- [**breaking**] Require Node >=24.22.2 (#75)
-
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - *(runnables)* Rename src/jobs to src/runnables and defineJob to defineRunnable
 - *(lib)* Use retry helpers from @karmaniverous/jeeves
@@ -553,11 +514,11 @@ Closes #70
 - *(skills)* Trim shipped skill descriptions to 160 chars or less
 - *(admin)* Session refresh on the gateway and the agent DB (#73)
 - *(admin)* [**breaking**] Admin-refresh-sessions release notes: re-enable with enabled true and --live; main sessions, DMs, child-run busy, Slack-keyed notice (#73)
+
+admin-refresh-sessions now ships disabled and dry by default. To keep it: run it once without --live and read the would-reset list; move any of CACHE_READ_THRESHOLD, IDLE_MINUTES and EXCLUDED_SESSION_KEYS from jobs.admin-refresh-sessions.env to the delta fields contextThreshold, idleMinutes and excludedKeys (the run fails while one is set); then set "enabled": true and "args": ["--live"] on the job's delta. It now covers every agent's main session and DMs on any channel and resets through the gateway (sessions.reset fenced by expectedSessionId). Before each live reset it re-checks the session with sessions.describe and the activeOnly session list; a session is busy, never reset, while it or any session it spawned has an active run. A live reset of a Slack-keyed session (Slack key and Slack origin) posts one line in its conversation; an agent's main session and other channels get none, and nothing is sent into the session. Token-metrics reports show an agent's main session as main from the next collected hour (earlier unknown buckets stay unless regenerated).
+
+
 - *(email)* AllowedSenders, subdomain DKIM rule, poll failures, retry departure (#53, #66)
-
-### 🎨 Styling
-
-- One @karmaniverous/jeeves import per file after the retry swap
 
 ### 🧪 Testing
 
@@ -594,64 +555,121 @@ Closes #70
 - *(email)* Reserved domains and formatting for the review-fix tests (#53, #66)
 - *(cli)* Run the doctor exit-code test at the Node floor, not the host's Node (#75)
 
-### ⚙️ Miscellaneous Tasks
+### 🎨 Styling
+
+- One @karmaniverous/jeeves import per file after the retry swap
+
+### 🔧 Build & CI
+
+- [**breaking**] Require Node >=24.22.2 (#75)
+
+core and instances generated from it require Node >=24.22.2.
+
+
+
+### ⚙️ Chores
 
 - .prettierignore for the changelog and respond fixtures; format the tsconfigs
-- Release @karmaniverous/jeeves-scripts-core v0.3.0
+
+### 📦 Dependencies
+
+- *(deps)* Minor and patch updates
+- *(deps)* @karmaniverous/jeeves ^0.8.0
+- *(deps)* Apply patch and minor dev-tool updates
+- *(deps)* @karmaniverous/jeeves ^0.9.0
+- *(deps)* Rimraf 6.1.4, jsonpath-plus 11.3.0, rollup 4.67.5
+
+### 💼 Other
+
+- Installed git-cliff
+- PR J: Skill Workshop review job (#70) (#72)
+
+* refactor(config): share the report-directory, Slack-account and readable-config rules
+
+Move defaultReportDir (now taking the block's name for its message), isChannelTarget and the gateway Slack account check to config/report-target, and channel-meta's readableConfig to config/readable-config, so the skillReview block (#70) uses the same rules. No behaviour change.
+
+* feat(lib): let gatewayRpc set the CLI's wait for the gateway's answer
+
+An optional options.waitMs becomes the openclaw CLI's --timeout (unset: the CLI's 10 s default), so a slow method such as skills.status can wait longer without a shell.
+
+* feat(config): add the skillReview block
+
+A typed, optional top-level block for the Skill Workshop review (#70): reportChannel, reportAccount (checked against the gateway's Slack accounts by config check), timezone, serverKey, outputDir (default the report channel's homeDir, checked on the whole config through the shared defaultReportDir) and budgetAlertPercent (1-100, default 90).
+
+* feat(admin): hoist the Skill Workshop review as admin-review-skill-proposals
+
+Daily, report-only review of pending Skill Workshop proposals against the installed skill inventory, with a dated report, a numbered Slack summary and the skills catalog budget (OpenClaw 2026.9.6 eb377ac port) plus a quiet-day alert. Applies nothing. Opt-in through the skillReview block; manifest shipped disabled and dry without --live. The 160 description limit is counted in UTF-8 bytes, as OpenClaw enforces it.
+
+Closes #70
+
+* test(admin): cover the skill review's unreadable-file, missing-marker, live-line and empty-block branches
+
+* docs(admin): name the skill review worker's report file as the code writes it (report.md)
+
+* test(admin): kill the skill review's surviving mutants (gateway artifacts, 4-char cap, one long description, live --print-task, kept runs, posting account, punctuation, blank lines)
+
+* chore(deps): update vitest, @vitest/coverage-v8, officeparser, rollup and basic-ftp (minor and patch)
+
+* refactor(lib): move escapeSlack/decodeSlack to lib/slack-text, shared by slack/channel-meta and admin/skill-review
+
+* fix(admin): reject dot-only Workshop proposal ids in the skill review gather
+
+* test(admin): a --live skill review run dispatches the worker as live
+
+* fix(admin): count the skill review's 160 description limit in chars, a Jeeves catalog-size convention, not an OpenClaw limit
+
+* feat(admin): name the proposal id on each line of the skill review post, so a reply's numbers map to ids from the post
+
+* docs(admin): state precisely when the catalog port's skill paths differ from OpenClaw's, including the /data container layout
+
+* test(admin): kill the review-fix mutants (chars in the snapshot and TASK, revised/added ids in the post's clash set); postId tests in their own file ([#72](https://github.com/karmaniverous/jeeves-scripts-core/pull/72))
+
 ## [0.2.2] - 2026-10-26
 
-### 💼 Other
+### 🚀 Features
 
-- [51] feat(email): per-account reportOnly (accounts[].reportOnly)
+- *(email)* Per-account reportOnly (accounts[].reportOnly)
 
-Add optional pipeline.accounts[].reportOnly. An account's effective flag is emailConfig.reportOnly || accounts[].reportOnly === true, resolved by the new reportOnlyFor(pipeline) (config/report-only.ts) and used by every reader. The email-updates gate (label-actions enqueueEmailUpdates/enqueueLabelActions) drops each action whose own account is report-only; poll, backfill-historical, email-fetch, apply-labels, email-respond and meetings extract/catch-up all take the per-account policy. drain-updates drops (and logs) queued items for an account that is report-only on its own, without calling gog. email-apply-labels skips report-only accounts and refuses only when every target account is report-only.
-- [51] docs(email): per-account reportOnly in guides, meetings job and jeeves-email skill
+### 📚 Documentation
 
-### ⚙️ Miscellaneous Tasks
+- *(email)* Per-account reportOnly in guides, meetings job and jeeves-email skill
 
-- Release @karmaniverous/jeeves-scripts-core v0.2.2
 ## [0.2.1] - 2026-10-18
 
-### 💼 Other
+### 🐛 Bug Fixes
 
-- [37] fix(slack): save the read position per message and budget each channel's backlog (#37)
+- *(slack)* Save the read position per message and budget each channel's backlog (#37)
+- *(slack)* Read history a page at a time within the channel budget (#37)
 
-slack-poll now processes history oldest first and saves the channel's read position after each top-level message and its replies, so a run killed mid-channel resumes there. A channel stops starting messages after slack.backfillBudgetSeconds (default 60; at least one message always), logs the backfill and hands off, so a backlog can't starve the channels after it. New optional slack.newChannelLookbackDays sets where a channel with no position starts (0: from now; seeded as its position so a quiet channel doesn't slide forward). channel_not_found logs as a SKIP warning. A cursor-store failure still aborts the run.
-
-Closes #37
-- [37] fix(slack): read history a page at a time within the channel budget (#37)
-
-fetchHistory fetched every page (1.2 s apart) before writing anything, so a long backlog could still outlast the job timeout without saving a position. fetchHistoryPage reads one page just after oldest (Slack anchors to oldest when latest is unset); pollChannel fetches each next page from the position just saved and checks the budget between pages. Addresses Copilot review on #39.
-
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.2.1
 ## [0.2.0] - 2026-10-18
 
+### 🚀 Features
+
+- *(cli)* Runnables declare their flags; run checks them and prints run <id> --help (#14)
+
+### 🐛 Bug Fixes
+
+- *(dispatchers)* --dry-run never starts a worker session, with or without slack (#15)
+
+### 🧪 Testing
+
+- *(worker-slack)* Type the runWorkerSlackJob mock from the module (#15)
+
 ### 💼 Other
 
-- [14-15] fix(dispatchers): --dry-run never starts a worker session, with or without slack (#15)
-
-With slack, --dry-run now reads Slack, builds the TASK and prints a one-line report (job, task length, allowed post targets), then stops. The 'real worker, posts printed' mode is removed. dispatchTaskFile resolves 'previewed' for --dry-run on both paths.
-- [14-15] test(worker-slack): type the runWorkerSlackJob mock from the module (#15)
 - *(google-drive)* Replace inline base64 images with placeholders; add --reconvert (#20)
-- [14-15] feat(cli): runnables declare their flags; run checks them and prints run <id> --help (#14)
-
-defineJob({ flags, positionals }) declares the accepted flags (lib/args specs, now with descriptions); the job reads them parsed from ctx.flags. run <id> rejects an undeclared option, an unexpected positional or a valued option without a value (exit 1, before the body runs) for a runnable that declares flags, and passes everything through with a deprecation warning for one that declares none (strict for all in a later minor). run <id> --help prints usage, description, flags and the effective manifest without running the body. Every core runnable declares its flags and reads them through ctx.flags (enforced by flags-discipline.test.ts); dispatchers share dispatcherFlags. job.run({ args }) without flags still works: the job parses them itself.
 - *(email)* Email-respond assistant-mailbox auto-reply (#22); review and Copilot fixes
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.2.0
 ## [0.1.3] - 2026-10-14
 
 ### 🐛 Bug Fixes
 
 - *(release)* GitHub release notes and changelog use the new version tag
 
-### ⚙️ Miscellaneous Tasks
+### 📦 Dependencies
 
-- Release @karmaniverous/jeeves-scripts-core v0.1.3
+- *(deps)* Update dependencies
+
 ## [0.1.2] - 2026-10-12
 
 ### 🐛 Bug Fixes
@@ -663,18 +681,12 @@ defineJob({ flags, positionals }) declares the accepted flags (lib/args specs, n
 
 - Extended test timeouts
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.1.2
 ## [0.1.1] - 2026-10-12
 
-### 💼 Other
+### 🐛 Bug Fixes
 
 - Label the release's own commits with its version in CHANGELOG and release notes
 
-### ⚙️ Miscellaneous Tasks
-
-- Release @karmaniverous/jeeves-scripts-core v0.1.1
 ## [0.1.0] - 2026-10-12
 
 ### 🚀 Features
@@ -699,13 +711,44 @@ defineJob({ flags, positionals }) declares the accepted flags (lib/args specs, n
 - *(email)* People fields on downloaded Gmail message records
 - *(jobs)* DefineJob, the core job registry and core manifests; run resolves through the registry
 - *(core)* [**breaking**] Remove the daily digest; apply the approved admin renames (plan rows 36, 37)
+
+six runnable ids renamed; generate-daily-digest removed.
+
+
 - *(core)* [**breaking**] Narrow the exports to the root API; conversion utilities (plan rows 39, 59)
+
+deep imports (@karmaniverous/jeeves-scripts-core/<module>)
+no longer resolve; run convert-docx-to-md / convert-pdf-to-md removed.
+
+
 - *(core)* [**breaking**] People-propose and email-apply-labels runnables; descriptions; naming at registration (plan rows 54, 56, 57, 58, 61)
+
+`jeeves-scripts people propose` and
+`jeeves-scripts email apply-labels` are now `run people-propose` and
+`run email-apply-labels`.
+
+
 - *(core)* [**breaking**] Remove the extensions config key (plan row 40)
+
+`extensions` is no longer a config key (an existing one
+is stripped like any unknown key).
+
+
 - *(core)* [**breaking**] The instance plugin, instance manifests and list (plan rows 38, 55, 58, 60)
+
+instance jobs/*.json are manifests keyed by id, not
+arrays of runner jobs with script paths; instance runnables are
+registered by jeeves-scripts.plugin.ts and run in process.
+
+
 - *(core)* Thin convert runnables convert-pdf-to-md and convert-docx-to-md (plan row 59)
 - *(core)* Doctor (plan row 42)
 - *(core)* [**breaking**] The template as a usable instance repo (plan row 43)
+
+the template's sample code and its path mapping into
+core src are gone; instance tool configs extend core's presets.
+
+
 - *(core)* Init and the init-from-tarball CI job (plan row 44)
 - *(core)* Skills install | uninstall | status, JEEVES_SCRIPTS_DIR skill paths (plan row 45)
 - *(core)* The global hand-off (plan row 46)
@@ -743,31 +786,7 @@ defineJob({ flags, positionals }) declares the accepted flags (lib/args specs, n
 - *(core)* The tsconfig preset excludes the instance's coverage/, dist/ and node_modules/ (Decision 58)
 - *(core)* Address Copilot review of PR #6 (typed X client, fake fetch headers, stale guides)
 
-### 💼 Other
-
-- *(config)* Draft config and silo domain ported from jeeves-scripts-template@322054c (not yet gate-clean)
-- Load rollup.config.ts natively instead of via --configPlugin (removes outputToFilesystem warning and .rollup.cache)
-- Retire the Decision 32 legacy machinery
-- Keep *.test-helper.ts out of the package
-- *(openclaw-db)* Name test-only fixtures *.fixtures.ts so they don't ship
-- Revert "chore(release): release:pre publishes 1.0.0-rc.N"
-
-This reverts commit 9031dd9d701a85aa874684fc38b6bac8deb190bf.
-- Revert "chore(release): next core release is 0.1.0 (release bumps minor)"
-
-This reverts commit ca9ea201a47fc7d661fd24f252eac011d61a27f9.
-- *(core)* Presets authored in TypeScript, shipped compiled (Decision 52)
-- TypeDoc and release-it configs in TypeScript (Decision 52)
-- *(core)* Init names the package after its folder (Decision 53, Q33)
-- *(core)* JIRA_BOARD_ID wins over integrations.jira.boardId (Decision 53, Q25)
-- *(core)* A manifest's timeout is optional, as in the runner (Decision 54, Q37)
-- *(core)* Admin-check-qdrant-health schedule names its time zone (Decision 54, Q39)
-- *(core)* Manifest schedules take exactly the runner's forms (Decision 54, Q38)
-- *(core)* Config check validates the plugin's local block (Decision 54, Q40)
-- *(core)* Config check pins JEEVES_SCRIPTS_CONFIG before loading the plugin (Decision 54, Q40)
-- *(core)* Admin-sweep-orphaned-tmp sweeps jobs.<id>.extraDirs too (Decision 55, Q43)
-
-### 🚜 Refactor
+### 🔨 Refactoring
 
 - Lib, slack, calendar, core, meta, linear, dispatchers and convert pass the strict gates (Decision 32)
 - X, google-drive, jira and github pass the strict gates (Decision 32)
@@ -812,10 +831,6 @@ This reverts commit ca9ea201a47fc7d661fd24f252eac011d61a27f9.
 - *(core)* Fix every core docs-review row (review docs C-1..R-11 core rows, D-1, J-1, J-2, F-1, OTH-4, OTH-6)
 - Render the guides as one TypeDoc Guides section
 
-### 🎨 Styling
-
-- *(jira)* Sort imports
-
 ### 🧪 Testing
 
 - *(admin)* 30 s timeout for the SQLite-fixture collector tests
@@ -828,12 +843,48 @@ This reverts commit ca9ea201a47fc7d661fd24f252eac011d61a27f9.
 - *(core)* Neutral placeholders for instance-looking values (AGENTS.md sweep)
 - Create directory links as junctions so tests pass without symlink privilege
 
-### ⚙️ Miscellaneous Tasks
+### 🎨 Styling
 
-- *(core)* Replace the instance-agnostic deny list with authoring instructions
-- *(core)* Cheap spec/code mismatches from audit 2 (help text, PR template, TSDoc, engines)
-- Release @karmaniverous/jeeves-scripts-core v0.1.0
+- *(jira)* Sort imports
 
-### ◀️ Revert
+### 🔧 Build & CI
+
+- Load rollup.config.ts natively instead of via --configPlugin (removes outputToFilesystem warning and .rollup.cache)
+- Retire the Decision 32 legacy machinery
+- Keep *.test-helper.ts out of the package
+
+### ◀️ Reverts
 
 - *(slack)* Take relocate-archives out of core
+- Revert "chore(release): release:pre publishes 1.0.0-rc.N"
+
+This reverts commit 9031dd9d701a85aa874684fc38b6bac8deb190bf.
+- Revert "chore(release): next core release is 0.1.0 (release bumps minor)"
+
+This reverts commit ca9ea201a47fc7d661fd24f252eac011d61a27f9.
+
+### ⚙️ Chores
+
+- *(release)* Release:pre publishes 1.0.0-rc.N
+- *(release)* Next core release is 0.1.0 (release bumps minor)
+- *(core)* Replace the instance-agnostic deny list with authoring instructions
+- *(core)* Cheap spec/code mismatches from audit 2 (help text, PR template, TSDoc, engines)
+
+### 📦 Dependencies
+
+- *(deps)* Bring dependencies to latest
+
+### 💼 Other
+
+- *(config)* Draft config and silo domain ported from jeeves-scripts-template@322054c (not yet gate-clean)
+- *(openclaw-db)* Name test-only fixtures *.fixtures.ts so they don't ship
+- *(core)* Presets authored in TypeScript, shipped compiled (Decision 52)
+- TypeDoc and release-it configs in TypeScript (Decision 52)
+- *(core)* Init names the package after its folder (Decision 53, Q33)
+- *(core)* JIRA_BOARD_ID wins over integrations.jira.boardId (Decision 53, Q25)
+- *(core)* A manifest's timeout is optional, as in the runner (Decision 54, Q37)
+- *(core)* Admin-check-qdrant-health schedule names its time zone (Decision 54, Q39)
+- *(core)* Manifest schedules take exactly the runner's forms (Decision 54, Q38)
+- *(core)* Config check validates the plugin's local block (Decision 54, Q40)
+- *(core)* Config check pins JEEVES_SCRIPTS_CONFIG before loading the plugin (Decision 54, Q40)
+- *(core)* Admin-sweep-orphaned-tmp sweeps jobs.<id>.extraDirs too (Decision 55, Q43)
