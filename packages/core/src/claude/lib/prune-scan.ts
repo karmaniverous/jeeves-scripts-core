@@ -15,16 +15,15 @@ import { isRecord } from '../../lib/is-record.js';
 import { conversationOf } from './conversation.js';
 import { type PruneEntry, sha256 } from './prune-list.js';
 
-/** A filed row's name: its time and the start of its id. */
-const ROW_NAME = /\d{8}T\d{9}Z-[0-9a-f]{8}/;
-
 /** A filed row's path: `<participant>/<thread>/[agent-<id>/]<name>.json`. */
-const ROW_PATH = new RegExp(
-  `^[^/]+/[^/]+/(?:agent-[^/]+/)?${ROW_NAME.source}\\.json$`,
-);
+const ROW_PATH =
+  /^(?!.*\/\.\.?\/)(?!\.\.?\/)[^/\\]+\/[^/\\]+\/(?:agent-[^/\\]+\/)?(\d{8}T\d{9}Z)-[0-9a-f]{8}\.json$/;
 
-/** The folder jeeves-meta keeps a thread's summary in. */
-const SUMMARY_FOLDER = '/.meta/';
+/** The time a filed row's name starts with, wherever a summary gives it. */
+const ROW_TIME = /\d{8}T\d{9}Z/g;
+
+/** A file in a folder jeeves-meta keeps a summary in. */
+const SUMMARY = /(?:^|\/)\.meta\//;
 
 /** What a scan found. */
 export interface PruneScan {
@@ -39,46 +38,53 @@ export interface PruneScan {
 }
 
 /** Whether a path under the root is that of a filed row. */
-export const isRowPath = (rel: string): boolean =>
-  ROW_PATH.test(rel) && !rel.split('/').some((s) => /^\.+$/.test(s));
-
-/** Every file under `root`, relative to it, with forward slashes, sorted. */
-const filesUnder = (root: string): string[] =>
-  fs
-    .readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) =>
-      path
-        .relative(root, path.join(entry.parentPath, entry.name))
-        .split(path.sep)
-        .join('/'),
-    )
-    .sort();
-
-const namedIn = (root: string, files: readonly string[]): Set<string> => {
-  const every = new RegExp(ROW_NAME.source, 'g');
-  return new Set(
-    files
-      .filter((rel) => rel.includes(SUMMARY_FOLDER))
-      .flatMap(
-        (rel) =>
-          fs.readFileSync(path.join(root, rel), 'utf8').match(every) ?? [],
-      ),
-  );
-};
+export const isRowPath = (rel: string): boolean => ROW_PATH.test(rel);
 
 /**
- * The names of the rows that thread summaries give as their sources.
+ * Every file under a folder, relative to it, with forward slashes. Links
+ * are neither listed nor followed, so nothing outside the folder is.
+ */
+const filesUnder = (folder: string, under = ''): string[] =>
+  fs
+    .readdirSync(path.join(folder, under), { withFileTypes: true })
+    .flatMap((entry) => {
+      const rel = `${under}${entry.name}`;
+      if (entry.isDirectory()) return filesUnder(folder, `${rel}/`);
+      return entry.isFile() ? [rel] : [];
+    });
+
+/** What is under a Claude root. */
+export interface RootFiles {
+  /** Every file, relative to the root, with forward slashes. */
+  files: string[];
+  /**
+   * Whether a summary names the row at a path. Summaries often give only a
+   * row's time, so every row of that time counts as named.
+   */
+  isNamed: (rel: string) => boolean;
+}
+
+/**
+ * List a Claude root, and read what its thread summaries name.
  *
  * @param root - The Claude root.
- * @returns The names, without `.json`.
+ * @returns Its files, and which rows are named.
  */
-export const namedRows = (root: string): Set<string> =>
-  namedIn(root, filesUnder(root));
-
-/** Whether summaries name the row at `rel`. */
-export const isNamed = (rel: string, named: ReadonlySet<string>): boolean =>
-  named.has(path.posix.basename(rel, '.json'));
+export const readRoot = (root: string): RootFiles => {
+  const files = filesUnder(root);
+  const times = new Set(
+    files
+      .filter((rel) => SUMMARY.test(rel))
+      .flatMap(
+        (rel) =>
+          fs.readFileSync(path.join(root, rel), 'utf8').match(ROW_TIME) ?? [],
+      ),
+  );
+  return {
+    files,
+    isNamed: (rel) => times.has(ROW_PATH.exec(rel)?.[1] ?? ''),
+  };
+};
 
 /** Why a filed row goes, or why it stays. */
 const judge = (
@@ -120,15 +126,14 @@ const count = (into: Record<string, number>, key: string): void => {
  * @returns What goes and what stays.
  */
 export const scanForPrune = (root: string): PruneScan => {
-  const files = filesUnder(root);
-  const named = namedIn(root, files);
+  const { files, isNamed } = readRoot(root);
   const scan: PruneScan = { entries: [], bytes: 0, goes: {}, stays: {} };
-  for (const rel of files.filter(isRowPath)) {
+  for (const rel of files.filter(isRowPath).sort()) {
     const bytes = fs.readFileSync(path.join(root, rel));
     const verdict = judge(rel, bytes.toString('utf8'));
     if ('stays' in verdict) {
       count(scan.stays, verdict.stays);
-    } else if (isNamed(rel, named)) {
+    } else if (isNamed(rel)) {
       count(scan.stays, 'named by a summary');
     } else {
       count(scan.goes, verdict.goes);

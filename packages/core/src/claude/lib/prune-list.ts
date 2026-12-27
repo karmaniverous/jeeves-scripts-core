@@ -31,17 +31,36 @@ export type PruneEntry = z.infer<typeof pruneEntrySchema>;
 export const sha256 = (bytes: string | Buffer): string =>
   createHash('sha256').update(bytes).digest('hex');
 
+/** One line of a list, or `undefined` when it is none. */
+const parseLine = (line: string): PruneEntry | undefined => {
+  try {
+    return pruneEntrySchema.parse(JSON.parse(line));
+  } catch {
+    return undefined;
+  }
+};
+
+/** Whether `file` may be written: it is new, empty or an earlier list. */
+const isOurs = (file: string): boolean => {
+  if (!fs.existsSync(file)) return true;
+  const [first] = fs.readFileSync(file, 'utf8').split('\n');
+  return !first || parseLine(first) !== undefined;
+};
+
 /**
- * Write a list.
+ * Write a list, over an earlier one if there is one.
  *
  * @param file - Where to.
  * @param entries - Its files.
  * @returns The list's sha256.
+ * @throws When `file` is something other than a list.
  */
 export const writePruneList = (
   file: string,
   entries: readonly PruneEntry[],
 ): string => {
+  if (!isOurs(file))
+    throw new Error(`Not a list of claude-prune, so not overwritten: ${file}`);
   const text = entries.map((e) => `${JSON.stringify(e)}\n`).join('');
   writeAtomic(file, text);
   return sha256(text);

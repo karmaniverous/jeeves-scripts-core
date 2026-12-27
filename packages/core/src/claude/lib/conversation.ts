@@ -12,7 +12,7 @@
 
 import { isRecord } from '../../lib/is-record.js';
 import {
-  answersSchema,
+  answeredSchema,
   type Block,
   type Content,
   type MessageRow,
@@ -43,11 +43,14 @@ export type Conversation =
 
 /** The tools Claude speaks to the person through. */
 const SPEAKS =
-  /^(?:AskUserQuestion|ExitPlanMode|mcp__.+__(?:post_message|edit_message|post_widget|request_decision))$/;
+  /^(?:AskUserQuestion|ExitPlanMode|SendUserMessage|SendUserFile|mcp__.+__(?:post_message|edit_message|post_widget|request_decision))$/;
 
-/** The result of a tool call that a person refused, with their reason. */
-const REFUSED_WITH_WORDS =
-  /^\s*The user doesn't want to proceed with this tool use\.[\s\S]*the user said:/;
+/**
+ * How a tool result begins that passes on a person's words: why they
+ * refused the call, or the plan as they changed it.
+ */
+const WITH_WORDS =
+  /^\s*(?:The user doesn't want to proceed with this tool use\.[\s\S]*the user said:|User has approved [\s\S]*(?:\(edited by user\)|as the user edited it:))/;
 
 /** How text begins that Claude Code adds by itself. */
 const ADDED =
@@ -56,8 +59,9 @@ const ADDED =
 /** A message passed on from a person or another session, in its envelope. */
 const PASSED_ON = /<relay from=|<wake\b[^>]*>[\s\S]*<message\b/;
 
-/** A subagent's final report, delivered as a message. */
-const HANDED_BACK = '[Subagent hand-back]';
+/** A subagent's final report, delivered as another session's message. */
+const HANDED_BACK =
+  /<agent-message from="[^"]*">[\s\S]{0,1000}?^\s*\[Subagent hand-back\]/m;
 
 /** The origins Claude Code gives a row, as far as this function knows them. */
 const ORIGINS = new Set(['human', 'peer', 'task-notification']);
@@ -73,30 +77,35 @@ const textOf = (content: unknown): string =>
           .join('\n')
       : '';
 
+const isHuman = (row: MessageRow): boolean => row.origin?.kind === 'human';
+
 /** Why a block is left out, or `undefined` to keep it. */
 const leftOutBlock = (block: Block, row: MessageRow): LeftOut | undefined => {
   if (block.type.endsWith('thinking')) return 'reasoning';
   if (block.type.endsWith('tool_use'))
     return SPEAKS.test(block.name ?? '') ? undefined : 'tool call';
   if (block.type.endsWith('tool_result'))
-    return answersSchema.safeParse(row.toolUseResult).success ||
-      REFUSED_WITH_WORDS.test(textOf(block.content))
+    return answeredSchema.safeParse(row.toolUseResult).success ||
+      WITH_WORDS.test(textOf(block.content))
       ? undefined
       : 'tool result';
+  if (row.type === 'user' && !isHuman(row) && ADDED.test(block.text ?? ''))
+    return 'notice';
   return undefined;
 };
 
 /** Whether a user row's words were added by Claude Code or a subagent. */
 const isNotice = (row: MessageRow): boolean => {
   if (row.isCompactSummary) return true;
-  if (row.origin?.kind === 'human') return false;
-  const text = textOf(row.message.content);
-  if (ADDED.test(text) || text.includes(HANDED_BACK)) return true;
+  if (isHuman(row)) return false;
+  const { content } = row.message;
+  if (typeof content === 'string' && ADDED.test(content)) return true;
+  const text = textOf(content);
+  if (row.origin?.kind === 'peer') return HANDED_BACK.test(text);
   if (PASSED_ON.test(text)) return false;
-  return (
-    row.origin?.kind === 'task-notification' ||
-    (row.isMeta === true && row.origin?.kind !== 'peer')
-  );
+  return row.origin
+    ? row.origin.kind === 'task-notification'
+    : row.isMeta === true;
 };
 
 const known = (row: MessageRow): boolean =>
@@ -130,23 +139,30 @@ const fromMessage = (
   };
 };
 
-/** A message sent while Claude was at work, as the user row it stands for. */
-const fromQueue = (row: Record<string, unknown>): MessageRow | undefined => {
+/** Whether a row holds a message that was sent while Claude was at work. */
+const isQueued = (row: Record<string, unknown>): boolean =>
+  row.type === 'attachment' &&
+  isRecord(row.attachment) &&
+  row.attachment.type === 'queued_command';
+
+/** Such a message, as the user row it stands for. */
+const fromQueue = (row: Record<string, unknown>): Conversation => {
   const read = queuedRowSchema.safeParse(row);
-  if (!read.success) return undefined;
+  if (!read.success) return { keep: true, row, recognised: false };
   const { attachment, ...rest } = read.data;
   const origin =
     attachment.origin ??
     (attachment.commandMode === 'task-notification'
       ? { kind: 'task-notification' }
       : undefined);
-  return {
+  const said = {
     ...rest,
-    type: 'user',
+    type: 'user' as const,
     message: { role: 'user', content: attachment.prompt },
     ...(origin && { origin }),
     ...(attachment.isMeta !== undefined && { isMeta: attachment.isMeta }),
   };
+  return fromMessage(said, said);
 };
 
 /**
@@ -157,8 +173,7 @@ const fromQueue = (row: Record<string, unknown>): MessageRow | undefined => {
  */
 export const conversationOf = (row: Record<string, unknown>): Conversation => {
   if (row.type === 'system') return { keep: false, why: 'system row' };
-  const queued = fromQueue(row);
-  if (queued) return fromMessage(queued, queued);
+  if (isQueued(row)) return fromQueue(row);
   if (row.type !== 'user' && row.type !== 'assistant')
     return { keep: false, why: 'bookkeeping' };
   const read = messageRowSchema.safeParse(row);

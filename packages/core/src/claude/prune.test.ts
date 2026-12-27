@@ -100,6 +100,40 @@ describe('claude-prune, the report', () => {
     expect(fs.existsSync(other)).toBe(true);
     expect(fs.existsSync(list)).toBe(false);
   });
+
+  it('writes over an earlier list, and over nothing else', () => {
+    run();
+    expect(run()).toMatchObject({ listed: 2 });
+    const config = path.join(base, 'config.json');
+    fs.writeFileSync(config, '{}');
+    expect(() => run('--list', config)).toThrow('Not a list of claude-prune');
+    expect(fs.readFileSync(config, 'utf8')).toBe('{}');
+  });
+});
+
+/** Move the thread out of the root, and leave a link to it. */
+const linkThread = (): string => {
+  const outside = path.join(base, 'outside');
+  fs.renameSync(path.join(root, THREAD), outside);
+  fs.symlinkSync(outside, path.join(root, THREAD), 'junction');
+  return outside;
+};
+
+describe('claude-prune, what it finds', () => {
+  it('keeps every row of a time a summary gives alone, wherever the summary is', () => {
+    put('.meta/meta.json', { rows: '20261214T050000002Z-*.json' });
+    put(`${THREAD}/.meta/meta.json`, { row: '20261214T050000007Z' });
+    expect(run()).toMatchObject({
+      listed: 1,
+      goes: { 'tool call': 1 },
+      stays: { 'named by a summary': 2 },
+    });
+  });
+
+  it('lists nothing that only a link leads to', () => {
+    linkThread();
+    expect(run()).toMatchObject({ listed: 0, stays: {} });
+  });
 });
 
 describe('claude-prune --delete', () => {
@@ -112,6 +146,7 @@ describe('claude-prune --delete', () => {
       changed: 0,
       named: 0,
       left: 0,
+      failed: [],
     });
     expect(has(row(2))).toBe(false);
     expect(has(AGENT)).toBe(false);
@@ -148,11 +183,33 @@ describe('claude-prune --delete', () => {
     expect(has(row(2))).toBe(true);
   });
 
+  it('goes on past a file it cannot delete, and says which', () => {
+    const args = confirmed();
+    const rm = vi.spyOn(fs, 'rmSync').mockImplementationOnce(() => {
+      throw new Error('EBUSY');
+    });
+    expect(run(...args)).toMatchObject({
+      deleted: 1,
+      failed: [{ path: row(2), why: 'EBUSY' }],
+    });
+    rm.mockRestore();
+    expect(run(...args)).toMatchObject({ deleted: 1, gone: 1, failed: [] });
+  });
+
+  it('counts a listed file that only a link leads to as gone', () => {
+    const args = confirmed();
+    const outside = linkThread();
+    expect(run(...args)).toMatchObject({ deleted: 0, gone: 2 });
+    expect(fs.existsSync(path.join(outside, path.basename(row(2))))).toBe(true);
+  });
+
   it.each([
     RECORD,
     `${THREAD}/.meta/meta.json`,
     `../${row(1)}`,
+    row(1, '../x'),
     row(1, 'a/..'),
+    `a\\..\\${row(1)}`,
   ])('refuses a list that names %s', (rel) => {
     fs.mkdirSync(path.dirname(list), { recursive: true });
     const entry = { path: rel, sha256: '0'.repeat(64), why: 'x' };

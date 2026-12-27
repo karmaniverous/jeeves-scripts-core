@@ -30,7 +30,7 @@ It reads one event on stdin and files it under the Claude root: `claude.root`, o
   | --- | --- |
   | What a person writes, with the pictures and documents they attach, also while Claude is at work | Every other tool call and tool result |
   | Claude's text | Claude's reasoning |
-  | Claude's questions (`AskUserQuestion`) and plans (`ExitPlanMode`), a person's answers to questions, and their words when they refuse a tool call | Subagents: all their records, and the report each hands back |
+  | Claude's questions (`AskUserQuestion`), plans (`ExitPlanMode`) and messages sent with a tool (`SendUserMessage`, `SendUserFile`), a person's answers to questions, and their words when they refuse a tool call or change a plan | Subagents: all their records, and the report each hands back |
   | In claude.ai projects: Claude's posts, edits and cards (`post_message`, `edit_message`, `post_widget`, `request_decision`), which are tool calls there, and messages passed on from other sessions | What Claude Code adds by itself: notices of background tasks, skill texts, summaries of compacted sessions, command output, API errors, interruption marks, `system` records and its bookkeeping (`last-prompt`, `attachment`, ...) |
 
   A record that holds both keeps only the blocks of the first column (and loses its `toolUseResult`). A message sent while Claude was at work, which the log holds as an `attachment` of type `queued_command`, is filed as the `user` record it stands for. A `user` or `assistant` record of a form the script doesn't know is filed whole. `lib/conversation.ts` decides all of this.
@@ -64,7 +64,7 @@ jeeves-scripts run claude-prune [--root <absolute path>] [--list <absolute path>
 jeeves-scripts run claude-prune --delete --confirm <sha256> [--limit <n>] [--root <absolute path>] [--list <absolute path>]
 ```
 
-It takes out of the Claude root the transcript records that `claude-drain` would no longer file. By itself it **only reports**. It writes a list of every file that would go, one JSON line each (`path` under the root, `sha256`, `why`), to `--list` or `<stateDir>/claude/prune-list.jsonl`, and prints the counts and the list's own sha256:
+It takes out of the Claude root the transcript records that `claude-drain` would no longer file. By itself it **only reports**. It writes a list of every file that would go, one JSON line each (`path` under the root, `sha256`, `why`), to `--list` or `<stateDir>/claude/prune-list.jsonl` (over an earlier list, but over no other file), and prints the counts and the list's own sha256:
 
 ```json
 {
@@ -77,9 +77,9 @@ It takes out of the Claude root the transcript records that `claude-drain` would
 }
 ```
 
-These stay: the conversation, a record that holds some of it (`conversation in part`), a record whose name appears in a thread summary under a `.meta` folder (`named by a summary`), and a file it doesn't recognise. Claude's records, the summaries and every other file are not looked at.
+These stay: the conversation, a record that holds some of it (`conversation in part`), a record whose name or time appears in a summary under a `.meta` folder (`named by a summary`), and a record it doesn't recognise. A subagent's records all go, unless a summary names them. Links are not followed. Claude's records, the summaries and every other file are not looked at.
 
-With `--delete` it deletes the files of that list. `--confirm` takes the sha256 the report printed, so what goes is exactly what a person has seen; a list that differs is refused. It deletes at most `--limit` files (1,000 by default), and the next run goes on where it stopped. A file that has changed since the report, or that a summary names by now, is kept. It prints for example `{"deleted":1000,"gone":0,"changed":0,"named":0,"left":4210}`, where `gone` counts files deleted before and `left` those still to do.
+With `--delete` it deletes the files of that list. `--confirm` takes the sha256 the report printed, so what goes is exactly what a person has seen; a list that differs is refused. It deletes at most `--limit` files (1,000 by default), and the next run goes on where it stopped. A file that has changed since the report, or that a summary names by now, is kept. It prints for example `{"deleted":1000,"gone":0,"changed":0,"named":0,"left":4210,"failed":[]}`, where `gone` counts files deleted before, `left` those still to do, and `failed` names those it couldn't delete, for example because they were in use: a later run tries them again.
 
 Deleting can't be undone here, so before the first `--delete`:
 

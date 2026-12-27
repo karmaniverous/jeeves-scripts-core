@@ -49,10 +49,11 @@ export const queuedRowSchema = z.looseObject({
   }),
 });
 
-/** The tool result that holds a person's answers to Claude's questions. */
-export const answersSchema = z.looseObject({
-  answers: z.record(z.string(), z.unknown()),
-});
+/** A tool result with a person's words: their answers, or an edited plan. */
+export const answeredSchema = z.union([
+  z.looseObject({ answers: z.record(z.string(), z.unknown()) }),
+  z.looseObject({ planWasEdited: z.literal(true) }),
+]);
 
 /** One content block. */
 export type Block = z.infer<typeof blockSchema>;

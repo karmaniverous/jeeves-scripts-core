@@ -45,6 +45,17 @@ describe('conversationOf keeps, as it is', () => {
     ["a project's message", user(WAKE, from('human'))],
     ['a relay', user(RELAY, from('task-notification', true))],
     ['a relay without an origin', user(RELAY, { isMeta: true })],
+    [
+      'a person who quotes a hand-back',
+      user('Why does it say\n[Subagent hand-back]?', from('human')),
+    ],
+    [
+      'another session that quotes one',
+      user(
+        '<agent-message from="s1">It says "[Subagent hand-back]"</agent-message>',
+        from('peer', true),
+      ),
+    ],
     ["Claude's text", claude([text('Done.')])],
     ['a post in a project', claude([call('mcp__chat__post_message')])],
     ['an edited post', claude([call('mcp__chat__edit_message')])],
@@ -52,6 +63,26 @@ describe('conversationOf keeps, as it is', () => {
     ['a decision card', claude([call('mcp__chat__request_decision')])],
     ['a question', claude([call('AskUserQuestion')])],
     ['a plan', claude([call('ExitPlanMode')])],
+    ['a message tool', claude([call('SendUserMessage')])],
+    ['a file sent with a note', claude([call('SendUserFile')])],
+    [
+      'a plan as the person edited it',
+      user([result('Approved')], { toolUseResult: { planWasEdited: true } }),
+    ],
+    [
+      'the same, known by its text',
+      user([
+        result(
+          'User has approved your plan.\n## Approved Plan (edited by user):',
+        ),
+      ]),
+    ],
+    [
+      'the same, when the edit was not saved',
+      user([
+        result('User has approved your plan.\nThe plan as the user edited it:'),
+      ]),
+    ],
     [
       'the answers to a question',
       user([result('Your questions have been answered: ...')], {
@@ -78,6 +109,13 @@ describe('conversationOf leaves out', () => {
     ['a nameless tool call', claude([{ type: 'tool_use' }]), 'tool call'],
     ['a server tool', claude([{ type: 'server_tool_use' }]), 'tool call'],
     ['a tool result', user([result('ok')]), 'tool result'],
+    [
+      'the approval of a plan',
+      user([result('User has approved your plan.')], {
+        toolUseResult: { planWasEdited: false },
+      }),
+      'tool result',
+    ],
     ['a bare refusal', user([result(REFUSAL)]), 'tool result'],
     [
       'a result that quotes a refusal',
@@ -89,7 +127,10 @@ describe('conversationOf leaves out', () => {
     ['a subagent', claude([text('x')], { isSidechain: true }), 'subagent'],
     [
       "a subagent's report",
-      user('[Subagent hand-back] Done', from('peer', true)),
+      user(
+        'Another session sent a message:\n<agent-message from="a1">\n  [Subagent hand-back] Done',
+        from('peer', true),
+      ),
       'notice',
     ],
     [
@@ -163,8 +204,24 @@ describe('conversationOf', () => {
   it.each<[string, Record<string, unknown>]>([
     ['without a message', { type: 'user' }],
     ['of an unknown origin', user('x', from('new'))],
+    ['of an unknown origin, marked meta', user('x', from('new', true))],
+    [
+      'queued in an unknown form',
+      { type: 'attachment', attachment: { type: 'queued_command', text: 'x' } },
+    ],
   ])('keeps a row %s, as not recognised', (_name, row) => {
     expect(conversationOf(row)).toEqual({ keep: true, row, recognised: false });
+  });
+
+  it("keeps a person's words beside a notice in another block", () => {
+    const row = user([
+      text('<task-notification>x</task-notification>'),
+      text('Go on'),
+    ]);
+    expect(conversationOf(row)).toMatchObject({
+      keep: true,
+      row: user([text('Go on')]),
+    });
   });
 
   it('keeps a block of an unknown type', () => {

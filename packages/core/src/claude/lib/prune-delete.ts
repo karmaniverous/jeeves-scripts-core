@@ -9,8 +9,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { getErrorMessage } from '@karmaniverous/jeeves';
+
 import { type PruneEntry, sha256 } from './prune-list.js';
-import { isNamed, isRowPath, namedRows } from './prune-scan.js';
+import { isRowPath, readRoot } from './prune-scan.js';
 
 /** What one run did with a list. */
 export interface Pruned {
@@ -23,17 +25,36 @@ export interface Pruned {
   named: number;
   /** Not reached: the next run goes on with them. */
   left: number;
+  /** Kept: they couldn't be read or deleted, for example while in use. */
+  failed: { path: string; why: string }[];
 }
 
+/** Delete one file if it still is what the list says. */
+const deleteListed = (file: string, listed: string): 'deleted' | 'changed' => {
+  if (sha256(fs.readFileSync(file)) !== listed) return 'changed';
+  fs.rmSync(file);
+  return 'deleted';
+};
+
+/** Remove a subagent's folder once nothing is left in it. */
+const removeIfEmpty = (folder: string): void => {
+  try {
+    fs.rmdirSync(folder);
+  } catch {
+    // Something is still in it, or it is in use: an empty folder does no harm.
+  }
+};
+
 /**
- * Delete up to `limit` files of a confirmed list.
+ * Delete up to `limit` files of a confirmed list. A file is looked for only
+ * among those found under `root`, never by following the list's path.
  *
  * @param root - The Claude root.
  * @param entries - The list.
  * @param limit - How many files at most.
  * @returns What was done.
- * @throws When the list names something that is not a filed row under
- *   `root`; nothing is deleted then.
+ * @throws When the list names something that is not a filed row; nothing is
+ *   deleted then.
  */
 export const pruneListed = (
   root: string,
@@ -42,27 +63,35 @@ export const pruneListed = (
 ): Pruned => {
   const stray = entries.find((entry) => !isRowPath(entry.path));
   if (stray) throw new Error(`Not a filed row: ${stray.path}`);
-  const named = namedRows(root);
-  const out: Pruned = { deleted: 0, gone: 0, changed: 0, named: 0, left: 0 };
+  const { files, isNamed } = readRoot(root);
+  const present = new Set(files);
+  const out: Pruned = {
+    deleted: 0,
+    gone: 0,
+    changed: 0,
+    named: 0,
+    left: 0,
+    failed: [],
+  };
   const agentFolders = new Set<string>();
   for (const entry of entries) {
     const file = path.join(root, entry.path);
-    if (!fs.existsSync(file)) {
+    if (!present.has(entry.path)) {
       out.gone++;
+    } else if (isNamed(entry.path)) {
+      out.named++;
     } else if (out.deleted >= limit) {
       out.left++;
-    } else if (isNamed(entry.path, named)) {
-      out.named++;
-    } else if (sha256(fs.readFileSync(file)) !== entry.sha256) {
-      out.changed++;
     } else {
-      fs.rmSync(file);
-      out.deleted++;
-      if (entry.path.split('/').length === 4)
-        agentFolders.add(path.dirname(file));
+      try {
+        out[deleteListed(file, entry.sha256)]++;
+        if (entry.path.split('/').length === 4)
+          agentFolders.add(path.dirname(file));
+      } catch (error) {
+        out.failed.push({ path: entry.path, why: getErrorMessage(error) });
+      }
     }
   }
-  for (const folder of agentFolders)
-    if (fs.readdirSync(folder).length === 0) fs.rmdirSync(folder);
+  agentFolders.forEach(removeIfEmpty);
   return out;
 };
