@@ -131,17 +131,18 @@ describe('claude-prune, what it finds', () => {
     });
   });
 
-  it('lists nothing that only a link leads to', () => {
-    linkThread();
+  it('writes an empty list when nothing goes, and over it', () => {
+    fs.rmSync(path.join(root, THREAD), { recursive: true });
     expect(run()).toMatchObject({ listed: 0, stays: {} });
-    expect(run()).toMatchObject({ listed: 0 }); // over the empty list
+    expect(run()).toMatchObject({ listed: 0 });
   });
 
-  it('stops when a summary is behind a link', () => {
-    const summary = path.join(root, THREAD, '.meta');
-    fs.renameSync(summary, path.join(base, 'summary'));
-    fs.symlinkSync(path.join(base, 'summary'), summary, 'junction');
-    expect(() => run()).toThrow("A summary behind a link can't be read");
+  it('stops at a link', () => {
+    linkThread();
+    expect(() => run()).toThrow(
+      `There is a link under the Claude root: ${THREAD}`,
+    );
+    expect(fs.existsSync(list)).toBe(false);
   });
 });
 
@@ -212,10 +213,10 @@ describe('claude-prune --delete', () => {
     expect(run(...args)).toMatchObject({ deleted: 1, gone: 1, failed: [] });
   });
 
-  it('counts a listed file that only a link leads to as gone', () => {
+  it('stops at a link, and deletes nothing behind it', () => {
     const args = confirmed();
     const outside = linkThread();
-    expect(run(...args)).toMatchObject({ deleted: 0, gone: 2 });
+    expect(() => run(...args)).toThrow('There is a link');
     expect(fs.existsSync(path.join(outside, path.basename(row(2))))).toBe(true);
   });
 

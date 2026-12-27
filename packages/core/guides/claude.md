@@ -77,7 +77,7 @@ It takes out of the Claude root the transcript records that `claude-drain` would
 }
 ```
 
-These stay: the conversation, a record that holds some of it (`conversation in part`), a record whose name or time appears in a summary under a `.meta` folder (`named by a summary`), and a record it doesn't recognise. A subagent's records all go, unless a summary names them. Links are not followed, and a summary behind one stops the run. Claude's records, the summaries and every other file are not looked at.
+These stay: the conversation, a record that holds some of it (`conversation in part`), a record whose name or time appears in a summary under a `.meta` folder (`named by a summary`), and a record it doesn't recognise. A subagent's records all go, unless a summary names them. A link anywhere under the root stops the run. Claude's records, the summaries and every other file are not looked at.
 
 With `--delete` it deletes the files of that list. `--confirm` takes the sha256 the report printed, so what goes is exactly what a person has seen; a list that differs is refused. It deletes at most `--limit` files (1,000 by default), and the next run goes on where it stopped. A file that has changed since the report, or that a summary names by now, is kept. It prints for example `{"deleted":1000,"gone":0,"changed":0,"named":0,"left":4210,"failed":[]}`, where `gone` counts files deleted before, `left` those still to do, and `failed` names those it couldn't delete, for example because they were in use: a later run tries them again.
 

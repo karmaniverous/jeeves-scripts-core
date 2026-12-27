@@ -50,6 +50,13 @@ describe('conversationOf keeps, as it is', () => {
       user('Why does it say\n[Subagent hand-back]?', from('human')),
     ],
     [
+      'another session that quotes one far into its message',
+      user(
+        `<agent-message from="s1">${'x'.repeat(1500)}\n[Subagent hand-back] The text below is the final report of a subagent`,
+        from('peer', true),
+      ),
+    ],
+    [
       'the same in blocks',
       user([text('<bash-stdout> what is this?')], from('human')),
     ],

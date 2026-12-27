@@ -47,14 +47,14 @@ const removeIfEmpty = (folder: string): void => {
 
 /**
  * Delete up to `limit` files of a confirmed list. A file is looked for only
- * among those found under `root`, never by following the list's path.
+ * among those found under `root`, which holds no link.
  *
  * @param root - The Claude root.
  * @param entries - The list.
  * @param limit - How many files at most.
  * @returns What was done.
- * @throws When the list names something that is not a filed row; nothing is
- *   deleted then.
+ * @throws When the list names something that is not a filed row, or there is
+ *   a link under `root`; nothing is deleted then.
  */
 export const pruneListed = (
   root: string,
