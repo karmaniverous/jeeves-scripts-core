@@ -2,8 +2,8 @@
  * @module claude/lib/file-event
  *
  * Files one accepted event under the Claude root (Claude plugin spec §4.13,
- * spec §2.9.2): a transcript chunk's kept records (staging a long line's
- * parts first), or a record. Masks before writing, names each file from the
+ * spec §2.9.2): the conversation in a transcript chunk (staging a long
+ * line's parts first), or a record. Masks before writing, names each file from the
  * record itself (with Decision 94's fallbacks) and writes atomically, so a
  * retried or parallel run writes the same bytes to the same path. I/O: the
  * filesystem under `root` and, for a long line's parts, under `partsRoot`.
@@ -12,6 +12,7 @@
 import path from 'node:path';
 
 import { isRecord } from '../../lib/is-record.js';
+import { conversationOf } from './conversation.js';
 import {
   envelopeText,
   recordMetadata,
@@ -35,8 +36,8 @@ import {
 } from './parts.js';
 import { writeAtomic } from './write.js';
 
-/** The log record types filed (Decision 35); the rest are dropped. */
-const KEPT_TYPES = new Set(['user', 'assistant', 'system']);
+/** The folder of the session's own long lines, among staged parts. */
+const MAIN = 'main';
 
 /** A record event's fields that the envelope carries instead of `message`. */
 const ENVELOPE_ONLY = new Set(['type', 'v', 'receivedAt', 'identity']);
@@ -85,22 +86,23 @@ const placeLine = (
       why: 'not a JSON object',
     };
   }
-  if (typeof parsed.type !== 'string' || !KEPT_TYPES.has(parsed.type))
-    return undefined;
+  const said = conversationOf(parsed);
+  if (!said.keep) return undefined;
   const stamp = fileStamp(parsed.timestamp);
   const id = hexPrefix(parsed.uuid);
   const why = [stamp ? '' : 'no timestamp', id ? '' : 'no uuid']
     .filter(Boolean)
     .join(', ');
   return {
-    messageJson: text,
+    messageJson: said.row === parsed ? text : JSON.stringify(said.row),
     name: `${stamp ?? receivedStamp(receivedAt)}-${id ?? lineHash(text)}`,
     ...(why && { why }),
   };
 };
 
 /**
- * File a transcript chunk's kept records, staging a part first.
+ * File the conversation in a transcript chunk, staging a part first. A
+ * subagent's rows are none of it, so nothing of its chunks is filed.
  *
  * @param ev - The accepted chunk.
  * @param root - The Claude root.
@@ -123,11 +125,11 @@ export const fileTranscript = (
     ev.sessionId,
   );
   const out: Filed = { filed: 0, dropped: 0, masked: {}, notes: [] };
+  if (ev.agentId) return { ...out, dropped: ev.lines.length };
   let lines = ev.lines;
   let staged: string | undefined;
   if (ev.part) {
-    const agent = ev.agentId ? segment(ev.agentId) : 'main';
-    staged = partsDir(parts, agent, ev.offset);
+    staged = partsDir(parts, MAIN, ev.offset);
     const line = stagePart(
       staged,
       ev.part.index,
@@ -135,22 +137,19 @@ export const fileTranscript = (
       ev.lines.join(''),
     );
     if (line === undefined) {
-      out.staged = `${agent}/${String(ev.offset)}/${String(ev.part.index)}`;
+      out.staged = `${MAIN}/${String(ev.offset)}/${String(ev.part.index)}`;
       out.notes.push(...dropStaleParts(parts, now));
       return out;
     }
     lines = [line];
   }
-  const fileDir = ev.agentId
-    ? path.join(dir, `agent-${segment(ev.agentId)}`)
-    : dir;
   for (const raw of lines) {
     const placed = placeLine(raw, ev.receivedAt, out);
     if (!placed) {
       out.dropped++;
       continue;
     }
-    const file = path.join(fileDir, `${placed.name}.json`);
+    const file = path.join(dir, `${placed.name}.json`);
     writeAtomic(file, envelopeText(metadata, placed.messageJson));
     out.filed++;
     if (placed.why)

@@ -1,5 +1,5 @@
 /**
- * claude-drain on a chunk's lines: kept types only, secrets masked before
+ * claude-drain on a chunk's lines: the conversation only, secrets masked before
  * writing, Decision 94's fallback names (logged), and stale parts dropped.
  */
 
@@ -65,22 +65,34 @@ afterEach(() => {
 });
 
 describe('claudeDrain lines', () => {
-  it('keeps user, assistant and system records and drops the rest', async () => {
-    const types = ['user', 'assistant', 'system', 'attachment', 'last-prompt'];
-    await run(
-      types.map((type, i) =>
-        rec({
-          type,
-          uuid: `${String(i).repeat(8)}-0000-4000-8000-000000000000`,
-        }),
-      ),
-    );
-    expect(filed()).toEqual([
+  const row = (n: number, type: string, content: unknown) =>
+    rec({
+      type,
+      uuid: `${String(n).repeat(8)}-0000-4000-8000-000000000000`,
+      message: { content },
+    });
+
+  it('files the conversation and drops the rest', async () => {
+    const call = { type: 'tool_use', name: 'Bash', input: {} };
+    const text = { type: 'text', text: 'Looking.' };
+    const whole = row(0, 'user', 'Hello');
+    await run([
+      whole,
+      row(1, 'assistant', [text, call]),
+      row(2, 'assistant', [call]),
+      row(3, 'system', 'x'),
+      row(4, 'last-prompt', 'x'),
+    ]);
+    const names = filed();
+    expect(names).toEqual([
       '20261214T050000000Z-00000000.json',
       '20261214T050000000Z-11111111.json',
-      '20261214T050000000Z-22222222.json',
     ]);
-    expect(JSON.parse(out[0]!)).toMatchObject({ filed: 3, dropped: 2 });
+    expect(fs.readFileSync(path.join(thread(), names[0]!), 'utf8')).toContain(
+      `"message":${whole}}`,
+    );
+    expect(message(names[1]!)).toMatchObject({ message: { content: [text] } });
+    expect(JSON.parse(out[0]!)).toMatchObject({ filed: 2, dropped: 3 });
   });
 
   it('masks secrets before writing and counts them by kind', async () => {
@@ -95,7 +107,7 @@ describe('claudeDrain lines', () => {
   });
 
   it('names a record without uuid or timestamp by its hash and receivedAt, and logs it', async () => {
-    const line = JSON.stringify({ type: 'system', text: 'hi' });
+    const line = JSON.stringify({ type: 'user', text: 'hi' });
     await run([line]);
     const name = `20261214T053000123Z-${lineHash(line)}.json`;
     expect(filed()).toEqual([name]);

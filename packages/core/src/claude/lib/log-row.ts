@@ -1,0 +1,64 @@
+/**
+ * @module claude/lib/log-row
+ *
+ * The parts of a Claude Code log row that `conversationOf` reads, as Zod
+ * schemas. Claude Code's log format is internal, so every schema is loose:
+ * it names only what decides, and leaves the rest alone. Pure.
+ */
+
+import { z } from 'zod';
+
+/** One content block of a message. */
+const blockSchema = z.looseObject({
+  type: z.string(),
+  text: z.string().optional(),
+  name: z.string().optional(),
+  content: z.unknown().optional(),
+});
+
+/** What a message holds: plain text, or blocks. */
+const contentSchema = z.union([z.string(), z.array(blockSchema)]);
+
+/** Who a row comes from, where Claude Code says so. */
+const originSchema = z.looseObject({ kind: z.string() });
+
+/** A row that a person, Claude or Claude Code added to the conversation. */
+export const messageRowSchema = z.looseObject({
+  type: z.enum(['user', 'assistant']),
+  message: z.looseObject({
+    model: z.string().optional(),
+    content: contentSchema,
+  }),
+  origin: originSchema.optional(),
+  isMeta: z.boolean().optional(),
+  isSidechain: z.boolean().optional(),
+  isCompactSummary: z.boolean().optional(),
+  isApiErrorMessage: z.boolean().optional(),
+  toolUseResult: z.unknown().optional(),
+});
+
+/** A message that was sent while Claude was at work. */
+export const queuedRowSchema = z.looseObject({
+  type: z.literal('attachment'),
+  attachment: z.looseObject({
+    type: z.literal('queued_command'),
+    prompt: contentSchema,
+    commandMode: z.string().optional(),
+    origin: originSchema.optional(),
+    isMeta: z.boolean().optional(),
+  }),
+});
+
+/** The tool result that holds a person's answers to Claude's questions. */
+export const answersSchema = z.looseObject({
+  answers: z.record(z.string(), z.unknown()),
+});
+
+/** One content block. */
+export type Block = z.infer<typeof blockSchema>;
+
+/** What a message holds. */
+export type Content = z.infer<typeof contentSchema>;
+
+/** A row of the conversation, as read. */
+export type MessageRow = z.infer<typeof messageRowSchema>;
