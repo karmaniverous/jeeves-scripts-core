@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.0-0] - 2026-12-27
+
+### 🚀 Features
+
+- *(claude)* File only the conversation, and list what was filed besides
+- *(claude)* Take transcripts sent with a pass, and the plugin's own conversationOf
+
+### 🐛 Bug Fixes
+
+- *(claude)* Keep more of what people say, and prune more carefully
+- *(claude)* Tell hand-backs apart by their text, stop at a linked summary
+- *(claude)* Stop claude-prune at any link under the root
+
+### 🧪 Testing
+
+- Stop repeating the text of the briefing templates
+- Bind each briefing value to its place and keep the summary rule
+- *(claude)* Cover a pass that came from an MCP key, and name passes in the guide
+
 ## [0.8.0] - 2026-12-26
 
 ### 🚀 Features
