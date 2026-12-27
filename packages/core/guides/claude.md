@@ -31,7 +31,7 @@ It reads one event on stdin and files it under the Claude root: `claude.root`, o
   | What a person writes, with the pictures and documents they attach, also while Claude is at work | Every other tool call and tool result |
   | Claude's text | Claude's reasoning |
   | Claude's questions (`AskUserQuestion`), plans (`ExitPlanMode`) and messages sent with a tool (`SendUserMessage`, `SendUserFile`), a person's answers to questions, and their words when they refuse a tool call or change a plan | Subagents: all their records, and the report each hands back |
-  | In claude.ai projects: Claude's posts, edits and cards (`post_message`, `edit_message`, `post_widget`, `request_decision`, `ask_decision`), which are tool calls there, and messages passed on from other sessions | What Claude Code adds by itself: notices of background tasks, skill texts, summaries of compacted sessions, command output, API errors, interruption marks, what an editor adds beside a message (the selected code, the open file), `system` records and its bookkeeping (`last-prompt`, `attachment`, ...) |
+  | In claude.ai projects: Claude's posts, edits and cards (`post_message`, `edit_message`, `post_widget`, `request_decision`, `ask_decision`), which are tool calls there, and messages passed on from other sessions | What Claude Code adds by itself: notices of background tasks, skill texts, summaries of compacted sessions, command output, API errors, interruption marks, what an editor adds beside a message (the selected code, the open file, a terminal, a browser page), `system` records and its bookkeeping (`last-prompt`, `attachment`, ...) |
 
   A record that holds both keeps only the blocks of the first column. No filed record keeps a tool's own data (`toolUseResult`), except the one that holds a person's answers or marks a plan as edited. A message sent while Claude was at work, which the log holds as an `attachment` of type `queued_command`, is filed as the `user` record it stands for. A `user` or `assistant` record of a form the script doesn't know is filed whole. `conversationOf` in `@karmaniverous/jeeves-server-claude/contracts` decides all of this; the plugin applies the same function before it sends.
 
@@ -118,7 +118,7 @@ Add these two entries to jeeves-server's `events`, before any broader route (the
 }
 ```
 
-`timeoutMs` is 60 s, not the server's 30 s default: every `run` pays several seconds of cold start, more under a burst, while the server runs three event commands at once. `insiders: true` lets only an insider's MCP key or OAuth grant match.
+`timeoutMs` is 60 s, not the server's 30 s default: every `run` pays several seconds of cold start, more under a burst, while the server runs three event commands at once. `insiders: true` lets only an insider's MCP key or OAuth grant match, or a pass that came from one.
 
 ## Watcher rule
 

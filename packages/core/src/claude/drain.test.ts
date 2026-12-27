@@ -89,6 +89,20 @@ describe('claudeDrain', () => {
     expect(read(MAIN)).toEqual(filedEnvelope.valid.byPass);
   });
 
+  it('files a transcript sent with a pass that came from an MCP key with rule key', async () => {
+    const { transcriptByPass } = stdinEvent.valid;
+    await run({
+      ...transcriptByPass,
+      identity: { ...transcriptByPass.identity, via: 'mcpKey' },
+    });
+    expect(read(MAIN)).toMatchObject({
+      metadata: {
+        participantRule: 'key',
+        credential: { insider: INSIDER, via: 'mcpKey', keyVia: 'pass' },
+      },
+    });
+  });
+
   it.each([
     ['rows', stdinEvent.valid.transcript],
     ['part of a long row', stdinEvent.valid.part],
