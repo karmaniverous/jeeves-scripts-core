@@ -100,6 +100,7 @@ describe.each(Object.entries(BRIEFING_TEMPLATES))('%s template', (_, name) => {
     const task = fill(name);
     expect(task).not.toMatch(/\{\{/);
     expect(task).toContain('Acme');
+    expect(task).toContain('Ana');
     expect(task).toContain('#brief');
     expect(task).toContain('America/Chicago');
   });
@@ -113,6 +114,13 @@ describe.each(Object.entries(BRIEFING_TEMPLATES))('%s template', (_, name) => {
 });
 
 describe('the briefing rules', () => {
+  it.each([BRIEFING_TEMPLATES.morning, BRIEFING_TEMPLATES.eod])(
+    '%s names the delegates',
+    (name) => {
+      expect(fill(name)).toContain('Bo (ops)');
+    },
+  );
+
   it('are shared by the morning briefing and the end-of-day list, not market intel', () => {
     expect(read(BRIEFING_TEMPLATES.morning)).toContain(RULES);
     expect(read(BRIEFING_TEMPLATES.eod)).toContain(RULES);
@@ -123,8 +131,8 @@ describe('the briefing rules', () => {
 describe('the morning briefing', () => {
   it('reads the companion reports from their directories', () => {
     const task = fill(BRIEFING_TEMPLATES.morning);
-    expect(task).toContain('`/c/eod`');
-    expect(task).toContain('`/c/intel`');
+    expect(task).toMatch(/end-of-day[^\n]*`\/c\/eod`/);
+    expect(task).toMatch(/market intel[^\n]*`\/c\/intel`/);
   });
 
   it('says without companions that they are not enabled, in reading context only', () => {
@@ -176,6 +184,17 @@ describe('the end-of-day list and market intel', () => {
   });
 });
 
+describe('the standing-orders seed and the .meta steer', () => {
+  it.each(['standing-orders.seed.md', 'meta-steer.md'])(
+    'ships %s, which the dispatchers guide links to',
+    (file) => {
+      expect(
+        fs.existsSync(coreTaskTemplatePath(`daily-briefings/${file}`)),
+      ).toBe(true);
+    },
+  );
+});
+
 describe('briefingSummaryPurpose', () => {
   it('names the post by its emoji and title, with default bullets', () => {
     const purpose = briefingSummaryPurpose({
@@ -183,7 +202,13 @@ describe('briefingSummaryPurpose', () => {
       title: 'Acme CEO Daily Briefing',
     });
     expect(purpose).toContain('📋 *Acme CEO Daily Briefing');
-    expect(purpose).not.toContain('undefined');
+    expect(purpose).toContain('BLUF bullets');
+  });
+
+  it('posts a summary with a link, never the full document', () => {
+    const purpose = briefingSummaryPurpose({ emoji: '📋', title: 'Acme' });
+    expect(purpose).toContain('never the full document');
+    expect(purpose).toContain('jeeves-server link');
   });
 
   it('takes other bullets and is a valid post purpose', () => {
