@@ -2,17 +2,18 @@
  * @module claude/lib/prune-scan
  *
  * Finds what `claude-drain` filed before it filed only the conversation:
- * goes through the rows under a Claude root and asks `conversationOf` about
- * each. Rows that a thread summary names, rows that hold some conversation
- * and rows it doesn't recognise stay; records, summaries and any other file
- * are not looked at. Reads only.
+ * goes through the rows under a Claude root and asks the contract's
+ * `conversationOf` about each. Rows that a thread summary names, rows that
+ * hold some conversation and rows it doesn't recognise stay; records,
+ * summaries and any other file are not looked at. Reads only.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { conversationOf } from '@karmaniverous/jeeves-server-claude/contracts';
+
 import { isRecord } from '../../lib/is-record.js';
-import { conversationOf } from './conversation.js';
 import { type PruneEntry, sha256 } from './prune-list.js';
 
 /** A filed row's path: `<participant>/<thread>/[agent-<id>/]<name>.json`. */

@@ -11,8 +11,9 @@
 
 import path from 'node:path';
 
+import { conversationOf } from '@karmaniverous/jeeves-server-claude/contracts';
+
 import { isRecord } from '../../lib/is-record.js';
-import { conversationOf } from './conversation.js';
 import {
   envelopeText,
   recordMetadata,
