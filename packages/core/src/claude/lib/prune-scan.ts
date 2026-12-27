@@ -43,6 +43,8 @@ export const isRowPath = (rel: string): boolean => ROW_PATH.test(rel);
 /**
  * Every file under a folder, relative to it, with forward slashes. Links
  * are neither listed nor followed, so nothing outside the folder is.
+ *
+ * @throws When a summary is behind a link: what it names would be missed.
  */
 const filesUnder = (folder: string, under = ''): string[] =>
   fs
@@ -50,6 +52,8 @@ const filesUnder = (folder: string, under = ''): string[] =>
     .flatMap((entry) => {
       const rel = `${under}${entry.name}`;
       if (entry.isDirectory()) return filesUnder(folder, `${rel}/`);
+      if (entry.isSymbolicLink() && SUMMARY.test(`${rel}/`))
+        throw new Error(`A summary behind a link can't be read: ${rel}`);
       return entry.isFile() ? [rel] : [];
     });
 

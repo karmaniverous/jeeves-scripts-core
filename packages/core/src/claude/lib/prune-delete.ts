@@ -76,6 +76,8 @@ export const pruneListed = (
   const agentFolders = new Set<string>();
   for (const entry of entries) {
     const file = path.join(root, entry.path);
+    if (entry.path.split('/').length === 4)
+      agentFolders.add(path.dirname(file));
     if (!present.has(entry.path)) {
       out.gone++;
     } else if (isNamed(entry.path)) {
@@ -85,8 +87,6 @@ export const pruneListed = (
     } else {
       try {
         out[deleteListed(file, entry.sha256)]++;
-        if (entry.path.split('/').length === 4)
-          agentFolders.add(path.dirname(file));
       } catch (error) {
         out.failed.push({ path: entry.path, why: getErrorMessage(error) });
       }

@@ -43,8 +43,9 @@ const parseLine = (line: string): PruneEntry | undefined => {
 /** Whether `file` may be written: it is new, empty or an earlier list. */
 const isOurs = (file: string): boolean => {
   if (!fs.existsSync(file)) return true;
-  const [first] = fs.readFileSync(file, 'utf8').split('\n');
-  return !first || parseLine(first) !== undefined;
+  const text = fs.readFileSync(file, 'utf8');
+  const [first = ''] = text.split('\n');
+  return text === '' || parseLine(first) !== undefined;
 };
 
 /**

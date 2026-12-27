@@ -75,7 +75,7 @@ describe('claudeDrain lines', () => {
   it('files the conversation and drops the rest', async () => {
     const call = { type: 'tool_use', name: 'Bash', input: {} };
     const text = { type: 'text', text: 'Looking.' };
-    const whole = row(0, 'user', 'Hello');
+    const whole = row(0, 'user', 'Hello').replace('{', '{  ');
     await run([
       whole,
       row(1, 'assistant', [text, call]),

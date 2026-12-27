@@ -107,7 +107,8 @@ describe('claude-prune, the report', () => {
     const config = path.join(base, 'config.json');
     fs.writeFileSync(config, '{}');
     expect(() => run('--list', config)).toThrow('Not a list of claude-prune');
-    expect(fs.readFileSync(config, 'utf8')).toBe('{}');
+    fs.writeFileSync(config, '\n{}');
+    expect(() => run('--list', config)).toThrow('Not a list of claude-prune');
   });
 });
 
@@ -133,6 +134,14 @@ describe('claude-prune, what it finds', () => {
   it('lists nothing that only a link leads to', () => {
     linkThread();
     expect(run()).toMatchObject({ listed: 0, stays: {} });
+    expect(run()).toMatchObject({ listed: 0 }); // over the empty list
+  });
+
+  it('stops when a summary is behind a link', () => {
+    const summary = path.join(root, THREAD, '.meta');
+    fs.renameSync(summary, path.join(base, 'summary'));
+    fs.symlinkSync(path.join(base, 'summary'), summary, 'junction');
+    expect(() => run()).toThrow("A summary behind a link can't be read");
   });
 });
 
@@ -167,6 +176,13 @@ describe('claude-prune --delete', () => {
     put(`${THREAD}/.meta/archive/1.json`, path.basename(row(7)));
     expect(run(...args)).toMatchObject({ deleted: 0, changed: 1, named: 1 });
     expect(has(row(2)) && has(row(7, AGENT))).toBe(true);
+  });
+
+  it("removes an agent's folder that an earlier run left empty", () => {
+    const args = confirmed();
+    fs.rmSync(path.join(root, row(7, AGENT)));
+    expect(run(...args)).toMatchObject({ deleted: 1, gone: 1 });
+    expect(has(AGENT)).toBe(false);
   });
 
   it("keeps an agent's folder that still holds a file", () => {

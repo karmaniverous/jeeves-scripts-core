@@ -61,7 +61,7 @@ const PASSED_ON = /<relay from=|<wake\b[^>]*>[\s\S]*<message\b/;
 
 /** A subagent's final report, delivered as another session's message. */
 const HANDED_BACK =
-  /<agent-message from="[^"]*">[\s\S]{0,1000}?^\s*\[Subagent hand-back\]/m;
+  /<agent-message from="[^"]*">[\s\S]*^\s*\[Subagent hand-back\] The text below is the final report of a subagent/m;
 
 /** The origins Claude Code gives a row, as far as this function knows them. */
 const ORIGINS = new Set(['human', 'peer', 'task-notification']);
