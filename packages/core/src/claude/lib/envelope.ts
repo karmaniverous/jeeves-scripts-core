@@ -18,8 +18,16 @@ import type { RecordStdin, TranscriptStdin } from './events.js';
 export type EnvelopeMetadata = FiledEnvelope['metadata'];
 
 /**
+ * How the insider was known: from an app they connected, or an MCP key. For
+ * a transcript sent with a pass, `via` is what the pass came from.
+ */
+const insiderRule = (
+  via: RecordStdin['identity']['via'],
+): EnvelopeMetadata['participantRule'] => (via === 'grant' ? 'grant' : 'key');
+
+/**
  * A transcript chunk's metadata: the participant is the server's
- * `identity.participant` (rule `email`), else the key's insider (`key`).
+ * `identity.participant` (rule `email`), else the insider (`grant` or `key`).
  */
 export const transcriptMetadata = (ev: TranscriptStdin): EnvelopeMetadata => {
   const { identity } = ev;
@@ -27,7 +35,7 @@ export const transcriptMetadata = (ev: TranscriptStdin): EnvelopeMetadata => {
     thread: ev.sessionId,
     agentId: ev.agentId,
     participant: identity.participant ?? identity.insider,
-    participantRule: identity.participant ? 'email' : 'key',
+    participantRule: identity.participant ? 'email' : insiderRule(identity.via),
     credential: {
       insider: identity.insider,
       via: identity.via,
@@ -48,7 +56,7 @@ export const recordMetadata = (ev: RecordStdin): EnvelopeMetadata => {
     thread: ev.thread,
     agentId: null,
     participant: identity.insider,
-    participantRule: identity.via === 'grant' ? 'grant' : 'key',
+    participantRule: insiderRule(identity.via),
     credential: { insider: identity.insider, via: identity.via },
     ...(identity.client && { client: identity.client }),
     receivedAt: ev.receivedAt,

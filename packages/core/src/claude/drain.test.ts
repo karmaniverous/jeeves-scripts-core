@@ -83,6 +83,12 @@ describe('claudeDrain', () => {
     expect(read(file!)).toEqual(filedEnvelope.valid.byEmail);
   });
 
+  it('files a transcript sent with a pass from a connected app under its insider, rule grant', async () => {
+    await run(stdinEvent.valid.transcriptByPass);
+    expect(files()).toEqual([MAIN]);
+    expect(read(MAIN)).toEqual(filedEnvelope.valid.byPass);
+  });
+
   it.each([
     ['rows', stdinEvent.valid.transcript],
     ['part of a long row', stdinEvent.valid.part],
