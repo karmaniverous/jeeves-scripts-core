@@ -32,6 +32,12 @@ export const onDemandJobs: readonly RegistryEntry[] = [
     load: () => import('../claude/drain.js'),
   },
   {
+    id: 'claude-prune',
+    domain: 'claude',
+    module: 'claude/prune',
+    load: () => import('../claude/prune.js'),
+  },
+  {
     id: 'convert-docx-to-md',
     domain: 'convert',
     module: 'convert/convert-docx-to-md',
