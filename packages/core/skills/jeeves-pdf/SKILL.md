@@ -16,7 +16,7 @@ OpenClaw's `pdf` and `view_image` tools read only files in the agent workspace a
 
 1. **The words** (summarise, quote, search, answer from the text): `node "$JEEVES_SCRIPTS_DIR/bin/jeeves-scripts.js" run convert-pdf-to-md <in.pdf> <out.md>`, then read or grep `out.md`. Check its frontmatter: `pages`, and `textlessPages` when some pages have no text layer (the run also warns on stderr). Those pages are scanned or image-only: take them by route 2 or 3.
 2. **Layout or visuals** (a form, a table's look, a chart, a signature, "what does page 3 look like?"): `node "$JEEVES_SCRIPTS_DIR/bin/jeeves-scripts.js" run convert-pdf-to-png <in.pdf> <outDir> --pages 3` (pages like `1-3,7`; default all; `--scale` default 1.5, raise it for small print). Put `outDir` in the workspace or OpenClaw's media directory, then `view_image` each `<name>-p<N>.png` it prints. Render only the pages you need.
-3. **Analysis of the whole document, or scanned pages you must read as text**: copy the PDF into the workspace and give it to the `pdf` tool. Native providers (Anthropic, Google) reject `pages`, and a long PDF is cut off: for a page range pass a non-native `model` with `pages` ([limits]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/convert.md#reading-pdfs-from-a-session)).
+3. **Analysis of the whole document, or scanned pages you must read as text**: copy the PDF into the workspace and give it to the `pdf` tool. Native providers (Anthropic, Google) reject `pages`, and in extraction mode a long PDF is cut off: for a page range pass a non-native `model` with `pages` ([limits]($JEEVES_SCRIPTS_DIR/node_modules/@karmaniverous/jeeves-scripts-core/guides/convert.md#reading-pdfs-from-a-session)).
 
 ## Operator rules
 

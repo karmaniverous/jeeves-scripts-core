@@ -79,8 +79,8 @@ OpenClaw's `pdf` and `view_image` tools read only files in the agent workspace a
 
 Two limits of the `pdf` tool matter when you pick it (see OpenClaw's [pdf tool](https://docs.openclaw.ai/tools/pdf) page for the current rules):
 
-- **`pages` is rejected with a native provider.** For Anthropic and Google models the tool throws `pages is not supported with native PDF providers`. To read a page range, pass a `model` that is not a native-PDF provider together with `pages` (extraction fallback mode), or render the pages with `convert-pdf-to-png` instead.
-- **A long PDF is cut off.** In extraction fallback mode the tool reads at most `agents.defaults.pdfMaxPages` pages (default 20) of the selection and adds a partial-document notice, and a PDF over `agents.defaults.pdfMaxMb` (default 10) is refused. Read the rest by asking for the next page range (a non-native `model` with `pages`, for example `21-40`). OpenClaw's page documentation states no page cap for native providers, so for a long PDF there check that the answer covers the end, and if it doesn't, switch to a non-native `model` with `pages`.
+- **`pages` is rejected with a native provider.** For Anthropic and Google models the tool throws `pages is not supported with native PDF providers` (`password` is rejected the same way, so an encrypted PDF also needs a non-native `model`). To read a page range, pass a `model` that is not a native-PDF provider together with `pages` (extraction fallback mode), or render the pages with `convert-pdf-to-png` instead.
+- **A long PDF is cut off.** In extraction fallback mode the tool reads at most `agents.defaults.pdfMaxPages` pages (default 20) of the selection and adds a partial-document notice, and each PDF is capped at `agents.defaults.pdfMaxMb` (default 10 MB). Read the rest by asking for the next page range (a non-native `model` with `pages`, for example `21-40`). OpenClaw's page documentation states no page cap for native providers, so for a long PDF there check that the answer covers the end, and if it doesn't, switch to a non-native `model` with `pages`.
 
 ## Data Flow
 
