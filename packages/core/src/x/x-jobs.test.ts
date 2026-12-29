@@ -1,6 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { type ArgSpec, parseRunnableArgs } from '@karmaniverous/jeeves';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { drainXQueues, drainXQueuesFlags } from './drain-queues.js';
 import {
   runXQueueAction,
   xQueueActionFlags,
@@ -89,6 +93,38 @@ describe('runXQueueAction', () => {
       expect(q.map((i) => i.status)).toEqual(['done', 'failed', 'pending']);
       expect(logs).toContain('like: @example liked=1, failed=1');
       expect(w.runner.closed()).toBe(true);
+    },
+  );
+});
+
+describe('drainXQueues', () => {
+  it(
+    'settles an item only once its file is written',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'A post counts as saved although its file was not written, or is written again at every run.',
+      },
+    },
+    () => {
+      const r = w.runner.client;
+      r.enqueue('x-posts-example', { id: '1', raw: { id: '1', text: 'raw' } });
+      const file = path.join(w.accountDir, 'posts', '1.json');
+      fs.mkdirSync(file, { recursive: true });
+      const flags = flagsOf([], drainXQueuesFlags);
+      expect(() => {
+        drainXQueues(flags, w.deps);
+      }).toThrow();
+      const items = w.runner.queues.get('x-posts-example') ?? [];
+      expect(items.map((i) => i.status)).toEqual(['claimed']);
+      fs.rmdirSync(file);
+      r.enqueue('x-posts-example', { id: '1', raw: { id: '1', text: 'raw' } });
+      drainXQueues(flags, w.deps);
+      expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({
+        id: '1',
+      });
+      expect(items.map((i) => i.status)).toEqual(['claimed', 'done']);
     },
   );
 });

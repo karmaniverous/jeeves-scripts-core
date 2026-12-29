@@ -30,8 +30,14 @@ describe('isDkimDomainMatch', () => {
 });
 
 describe('checkDkim', () => {
-  it(
-    'passes on the real-world header for its own sender domain',
+  it.each([
+    ["Google's alias of the sender domain", REAL_HEADER],
+    [
+      'the sender domain itself',
+      'mx.google.com; dkim=pass header.i=@example.com',
+    ],
+  ])(
+    'passes mail signed by %s',
     {
       meta: {
         harm: 'silent-failure',
@@ -39,8 +45,8 @@ describe('checkDkim', () => {
           'Genuine mail fails the signature check, so it is never answered.',
       },
     },
-    () => {
-      expect(checkDkim([REAL_HEADER], 'example.com')).toEqual({ ok: true });
+    (_name, header) => {
+      expect(checkDkim([header], 'example.com')).toEqual({ ok: true });
     },
   );
 

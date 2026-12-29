@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { getMessageState, isPermanentlyHandled } from './state.js';
+import {
+  getMessageState,
+  isPermanentlyHandled,
+  recordThreadReply,
+  threadReplyCountSince,
+} from './state.js';
 
 function fakeClient() {
   const store = new Map<string, string>();
@@ -58,6 +63,26 @@ describe('isPermanentlyHandled', () => {
       expect(
         isPermanentlyHandled({ status, attempts, at: 'x', threadId: 't1' }),
       ).toBe(true);
+    },
+  );
+});
+
+describe('threadReplyCountSince', () => {
+  it(
+    'counts the replies recorded since the cutoff',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches:
+          'Replies are not counted, so two assistants answer each other without end.',
+      },
+    },
+    () => {
+      const client = fakeClient();
+      for (const minute of ['00', '20', '40'])
+        recordThreadReply(client, 't1', `2026-10-13T00:${minute}:00.000Z`);
+      const since = Date.parse('2026-10-13T00:10:00.000Z');
+      expect(threadReplyCountSince(client, 't1', since)).toBe(2);
     },
   );
 });

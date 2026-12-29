@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { renderPunchList } from './model/render.js';
 import { emptyPunchList } from './model/types.js';
-import { dayFile, updateToday } from './store.js';
+import { dayFile, latestBefore, updateToday } from './store.js';
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'punch-list-'));
 
@@ -54,6 +54,23 @@ describe('store', () => {
       });
       expect(res.result).toBe(2);
       expect(res.list.tasks[0]?.checked).toBe(true);
+    },
+  );
+
+  it(
+    'finds the latest earlier day',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'A new day starts from an old list, and the changes since then are gone.',
+      },
+    },
+    () => {
+      const dir = tmp();
+      for (const day of ['2026-10-16', '2026-10-17', '2026-10-18'])
+        writeFileSync(dayFile(dir, day), withTask(day, false));
+      expect(latestBefore(dir, '2026-10-18')).toBe(dayFile(dir, '2026-10-17'));
     },
   );
 });

@@ -142,4 +142,22 @@ describe('qualifyMessage', () => {
       expect(result.reason).toMatch(/^looks automated/);
     },
   );
+
+  it.each(['cc', 'bcc'])(
+    'rejects a mail that has the mailbox only in %s',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches:
+          'The assistant answers mail that was written to somebody else.',
+      },
+    },
+    (field) => {
+      const result = qualifyMessage(
+        headers({ to: 'john@example.com', [field]: MAILBOX }),
+        OPTS,
+      );
+      expect(result.qualifies).toBe(false);
+    },
+  );
 });

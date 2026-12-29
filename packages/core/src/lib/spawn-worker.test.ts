@@ -47,6 +47,22 @@ describe('spawnWithRetry', () => {
       expect(deps.sleep).not.toHaveBeenCalled();
     },
   );
+
+  it(
+    'does not try again after an error other than a timeout',
+    {
+      meta: {
+        harm: 'money',
+        catches:
+          'A worker that did start is started again after another error, and each one costs tokens.',
+      },
+    },
+    async () => {
+      const deps = makeDeps(new Error('HTTP 401'));
+      await expect(spawnWithRetry(spawnArgs, deps)).rejects.toThrow('HTTP 401');
+      expect(deps.invoke).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe('workerMain', () => {

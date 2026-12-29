@@ -125,6 +125,11 @@ describe('processCandidate', () => {
       );
       expect(outcome).toBe('replied');
       expect(deps.sendReply).toHaveBeenCalled();
+      expect(deps.setMessageState).toHaveBeenLastCalledWith(
+        'm1',
+        expect.objectContaining({ status: 'replied' }),
+      );
+      expect(deps.recordThreadReply).toHaveBeenCalled();
     },
   );
 });

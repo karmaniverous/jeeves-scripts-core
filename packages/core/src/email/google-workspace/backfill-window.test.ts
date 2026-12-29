@@ -125,22 +125,23 @@ describe('backfillAccount', () => {
   );
 
   it(
-    'a dry run leaves the cursor in place',
+    'a dry run queues no label and stores no thread or cursor',
     {
       meta: {
-        harm: 'silent-failure',
+        harm: 'unwanted-run',
         catches:
-          "A dry run moves the read position, and that period's mail is never fetched.",
+          'A dry run labels mail, or moves the read position past mail that is then never fetched.',
       },
     },
     () => {
-      const { client, state } = fakeClient();
+      const { client, state, items, queue } = fakeClient();
       const gog = () => JSON.stringify({ threads: [{ id: 'a' }] });
-      backfillAccount(ACCOUNT, SETTINGS, {
+      const r = backfillAccount(ACCOUNT, SETTINGS, {
         ...deps(client, gog),
         live: false,
       });
-      expect(state.size).toBe(0);
+      expect(r.new).toBe(1);
+      expect([state.size, items.size, queue.length]).toEqual([0, 0, 0]);
     },
   );
 });

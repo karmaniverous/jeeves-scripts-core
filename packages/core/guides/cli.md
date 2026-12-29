@@ -178,7 +178,7 @@ expect(check.errors).toEqual([]);
 | `src/cli/config-edit.ts` | `configEditMany` (and `configEdit`, one edit): apply, validate once, back up, write atomically |
 | `src/cli/list.ts` | `listRunnables`, `formatList`, `registerWithManifests`, `jobHelp` |
 | `src/cli/doctor.ts` | `doctorReport` |
-| `src/cli/node-version.ts` | `NODE_FLOOR` (kept equal to `engines.node` by a test), `nodeCheck` |
+| `src/cli/node-version.ts` | `NODE_FLOOR`, `nodeCheck` |
 | `src/cli/init.ts` | `initRepo`, `formatInit` |
 | `src/cli/skills.ts` | `skills install \| uninstall \| status`: the status report, the confirmation, applying a change |
 | `src/cli/skills-change.ts` | What `skills install` and `skills uninstall` change (OpenClaw's `skills` block, the sets and unsets) |

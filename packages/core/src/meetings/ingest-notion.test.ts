@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ingestNotion } from './ingest-notion.js';
+import { ingestNotion, type IngestNotionDeps } from './ingest-notion.js';
 import {
   type NotionInboxDeps,
   processNotionInboxMeeting,
@@ -100,6 +100,24 @@ describe('processNotionInboxMeeting', () => {
 });
 
 describe('ingestNotion', () => {
+  const run = async (pageId: string | undefined, dryRun: boolean) => {
+    const apiKeyPath = path.join(dir, 'key');
+    fs.writeFileSync(apiKeyPath, 'x');
+    const process = vi.fn<IngestNotionDeps['process']>(() => Promise.resolve());
+    await ingestNotion(
+      { pageId, meetingId: undefined, minAge: undefined, dryRun },
+      {
+        apiKeyPath,
+        overridePath: path.join(dir, 'override.txt'),
+        inboxDataSourceId: () => 'DS1',
+        request: () => Promise.resolve({}),
+        process,
+        now: () => 0,
+      },
+    );
+    return process;
+  };
+
   it(
     'processes nothing in a dry run',
     {
@@ -110,26 +128,24 @@ describe('ingestNotion', () => {
       },
     },
     async () => {
-      const apiKeyPath = path.join(dir, 'key');
-      fs.writeFileSync(apiKeyPath, 'x');
-      const process = vi.fn(() => Promise.resolve());
-      await ingestNotion(
-        {
-          pageId: 'P',
-          meetingId: undefined,
-          minAge: undefined,
-          dryRun: true,
-        },
-        {
-          apiKeyPath,
-          overridePath: path.join(dir, 'override.txt'),
-          inboxDataSourceId: () => 'DS1',
-          request: () => Promise.resolve({}),
-          process,
-          now: () => 0,
-        },
-      );
-      expect(process).not.toHaveBeenCalled();
+      expect(await run('P', true)).not.toHaveBeenCalled();
+    },
+  );
+
+  it(
+    'removes the override once its page is processed',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches:
+          'The same page is taken in at every run, and the inbox is never read again.',
+      },
+    },
+    async () => {
+      const override = path.join(dir, 'override.txt');
+      fs.writeFileSync(override, 'OVR\n');
+      expect(await run(undefined, false)).toHaveBeenCalledWith('OVR');
+      expect(fs.existsSync(override)).toBe(false);
     },
   );
 });

@@ -83,7 +83,7 @@ const LINE_END = /^(?:[^\S\r\n]|\\[tf]|\\u000[bB])*(?:$|\\[nr]|\\?"|#)/;
  * credential of 8 or more characters (`ApiKey abc123opaque`). Anything else
  * is masked, so `case 'authorization': break`,
  * `case 'authorization': return token_value` and a dict's last entry without
- * a comma are masked too: accepted over-masks, pinned in tests.
+ * a comma are masked too: accepted over-masks.
  */
 const isCodeValue = (value: string, after: string): boolean =>
   !LINE_END.test(after) || /[,;)}\]]$/.test(value);

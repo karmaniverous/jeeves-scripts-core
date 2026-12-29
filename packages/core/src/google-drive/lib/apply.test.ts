@@ -68,4 +68,23 @@ describe('apply', () => {
       expect(fs.existsSync(path.join(root, 'kept-meta/.meta'))).toBe(true);
     },
   );
+
+  it(
+    'leaves an approved folder whose summary is being written',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'A folder is deleted while jeeves-meta is writing its summary there.',
+      },
+    },
+    () => {
+      put('locked/.meta/.lock');
+      expect(pruneDirs(root, new Set(), ['locked'], 30)).toEqual({
+        removedDirs: [],
+        heldLocks: ['locked'],
+      });
+      expect(fs.existsSync(path.join(root, 'locked/.meta/.lock'))).toBe(true);
+    },
+  );
 });

@@ -6,7 +6,9 @@ import { parseRunnableArgs } from '@karmaniverous/jeeves';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetConfig } from '../config/loader.js';
+import { fakeRunnerClient } from '../lib/fake-runner-client.test-helper.js';
 import { applyLabelsFlags, emailApplyLabels } from './email-apply-labels.js';
+import { setThreadState } from './email-state.js';
 
 const flagsOf = (args: string[]) => parseRunnableArgs(args, applyLabelsFlags);
 
@@ -73,6 +75,27 @@ describe('email-apply-labels', () => {
       expect(error).toHaveBeenCalledWith(
         expect.stringContaining('every target account is report-only'),
       );
+    },
+  );
+
+  it(
+    'enqueues nothing in a dry run',
+    { meta: { harm: 'unwanted-run', catches: 'A dry run labels mail.' } },
+    () => {
+      writeConfig(false);
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const { client, queues } = fakeRunnerClient();
+      setThreadState(client, A, 't1', {
+        receiptCandidate: true,
+        date: new Date().toISOString(),
+      });
+      emailApplyLabels(flagsOf(['--config', configPath, '--dry-run']), {
+        client: () => client,
+      });
+      expect(log).toHaveBeenCalledWith(
+        'apply-labels: would enqueue 1 labels (dry run)',
+      );
+      expect(queues.size).toBe(0);
     },
   );
 });

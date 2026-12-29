@@ -95,6 +95,22 @@ describe('claude-prune, the report', () => {
       expect(has(row(2))).toBe(true);
     },
   );
+
+  it(
+    'writes its list over no other file',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'A wrong --list path overwrites a config or another file.',
+      },
+    },
+    () => {
+      const config = path.join(base, 'config.json');
+      fs.writeFileSync(config, '{}');
+      expect(() => run('--list', config)).toThrow('Not a list of claude-prune');
+      expect(fs.readFileSync(config, 'utf8')).toBe('{}');
+    },
+  );
 });
 
 /** Move the thread out of the root, and leave a link to it. */
@@ -158,6 +174,25 @@ describe('claude-prune --delete', () => {
         RECORD,
       ])
         expect(has(rel)).toBe(true);
+    },
+  );
+
+  it(
+    'deletes no more than --limit',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          '--limit is ignored, so a careful first run deletes everything on the list.',
+      },
+    },
+    () => {
+      const args = confirmed();
+      expect(run(...args, '--limit', '1')).toMatchObject({
+        deleted: 1,
+        left: 1,
+      });
+      expect(has(row(7, AGENT))).toBe(true);
     },
   );
 

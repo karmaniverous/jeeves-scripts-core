@@ -158,13 +158,6 @@ export const seedHome = (): void => {
   mocks.channels = { C1: { homeDir: home } };
 };
 
-/** A preview's report, in its only run directory. */
-export const previewReport = (): string => {
-  const runs = path.join(jobDir(), 'runs');
-  const [run] = fs.readdirSync(runs);
-  return fs.readFileSync(path.join(runs, run ?? '', 'preview.md'), 'utf8');
-};
-
 /** Today's UTC date. */
 export const today = (): string => new Date().toISOString().slice(0, 10);
 

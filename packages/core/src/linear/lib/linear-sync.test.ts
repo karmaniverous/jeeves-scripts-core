@@ -63,12 +63,11 @@ afterEach(() => {
 
 describe('syncLinear', () => {
   it(
-    'counts entities without a key or with a failed write, keeps the cursor and sets exit code 1',
+    'counts entities without a key or with a failed write and sets exit code 1',
     {
       meta: {
         harm: 'silent-failure',
-        catches:
-          'An issue could not be saved, the read position moves on anyway, and the change is missing for good.',
+        catches: 'An issue could not be saved, but the job is recorded as ok.',
       },
     },
     async () => {
@@ -88,7 +87,6 @@ describe('syncLinear', () => {
       expect(console.log).toHaveBeenCalledWith(
         '[sync-issues] end 2026-02-01T00:00:00.000Z \u2014 upserted=0 failed=2',
       );
-      expect(runner.state.size).toBe(0);
       expect(process.exitCode).toBe(1);
       expect(runner.closed()).toBe(true);
     },

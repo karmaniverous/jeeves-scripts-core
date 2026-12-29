@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetConfig } from './loader.js';
 import {
   getBasePathForGitHubOrg,
+  getBasePathForJira,
+  getBasePathForLinear,
   getBasePathForMeeting,
   getBasePathForSlackWorkspace,
   getCalendarBaseForAccount,
@@ -137,6 +139,26 @@ describe('silo-router', () => {
           ),
         ).toBe('C:/content/default');
         expect(getBasePathForMeeting([], options)).toBe('C:/content/default');
+      },
+    );
+  });
+
+  describe('getBasePathForJira / getBasePathForLinear', () => {
+    it.each([
+      ['Jira', getBasePathForJira],
+      ['Linear', getBasePathForLinear],
+    ])(
+      'files %s in the silo that has it',
+      {
+        meta: {
+          harm: 'access',
+          catches:
+            "One client's tickets are filed in the folder that everybody shares.",
+        },
+      },
+      (_name, basePath) => {
+        loadMultiSiloConfig();
+        expect(basePath(options)).toBe('C:/content/acme');
       },
     );
   });

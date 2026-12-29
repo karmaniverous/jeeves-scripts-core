@@ -68,4 +68,23 @@ describe('jiraDrain', () => {
       expect(fs.readdirSync(unmatched)).toHaveLength(2);
     },
   );
+
+  it(
+    'removes a deleted issue from the archive',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'An issue deleted in Jira stays in the archive and search for good.',
+      },
+    },
+    async () => {
+      const issue = { key: 'ACME-3' };
+      const file = path.join(dir, 'issue', 'ACME-3.json');
+      await jiraDrain(deps({ webhookEvent: 'jira:issue_created', issue }));
+      expect(fs.existsSync(file)).toBe(true);
+      await jiraDrain(deps({ webhookEvent: 'jira:issue_deleted', issue }));
+      expect(fs.existsSync(file)).toBe(false);
+    },
+  );
 });
