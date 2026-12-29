@@ -13,6 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { schemaV23 } from './schema-v23.js';
 import { schemaV24 } from './schema-v24.js';
 import { schemaV42 } from './schema-v42.js';
+import { schemaV48 } from './schema-v48.js';
 import type { OpenClawDbSchema, SchemaContext } from './types.js';
 
 /** Schema modules by `user_version`. Add schema-vNN here on upgrade. */
@@ -20,9 +21,10 @@ const SCHEMAS: Record<number, OpenClawDbSchema> = {
   [schemaV23.version]: schemaV23,
   [schemaV24.version]: schemaV24,
   [schemaV42.version]: schemaV42,
+  [schemaV48.version]: schemaV48,
 };
 
-/** The supported versions, for a message: `23, 24 or 42`. */
+/** The supported versions, for a message: `23, 24, 42 or 48`. */
 const KNOWN_VERSIONS = new Intl.ListFormat('en-GB', {
   type: 'disjunction',
 }).format(Object.keys(SCHEMAS));
