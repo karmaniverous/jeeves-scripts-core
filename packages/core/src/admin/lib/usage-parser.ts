@@ -29,6 +29,26 @@ export interface RawUsage {
 }
 
 /**
+ * What one transcript event says of a model call: its message, or, since
+ * OpenClaw 2026.12, the record of a call that summarized the chat so far.
+ * A transcript rewrite copies such a record and names the first one in
+ * `supersedesEntryId`; the call was made once, so the copy doesn't count.
+ */
+function modelCall(
+  event: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  if (event.type === 'message')
+    return event.message as Record<string, unknown> | undefined;
+  if (
+    event.type === 'custom' &&
+    event.customType === 'openclaw.compaction-attempt' &&
+    event.supersedesEntryId === undefined
+  )
+    return event.data as Record<string, unknown> | undefined;
+  return undefined;
+}
+
+/**
  * Parse a single JSONL line for usage data.
  * Returns null if the line has no extractable usage.
  */
@@ -45,9 +65,7 @@ export function parseUsageLine(line: string): {
     return null;
   }
 
-  if (parsed.type !== 'message') return null;
-
-  const msg = parsed.message as Record<string, unknown> | undefined;
+  const msg = modelCall(parsed);
   if (!msg?.usage) return null;
 
   const usage = msg.usage as RawUsage;
