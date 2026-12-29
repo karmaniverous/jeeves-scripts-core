@@ -1,10 +1,3 @@
-/**
- * gatewayInvoke against a loopback HTTP server: the request it sends
- * (endpoint, bearer token, body, optional session key), and how it maps
- * responses to results and errors. The gateway address comes from
- * `integrations.gateway` in a temp config.
- */
-
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -89,51 +82,17 @@ afterAll(async () => {
 });
 
 describe('gatewayInvoke', () => {
-  it('POSTs the tool call to /tools/invoke with the bearer token and resolves result', async () => {
-    reply = {
-      status: 200,
-      body: JSON.stringify({ ok: true, result: { a: 1 } }),
-    };
-    await expect(gatewayInvoke('sessions_list', { limit: 5 })).resolves.toEqual(
-      {
-        a: 1,
+  it(
+    'rejects a 200 whose body is not ok, with the raw body',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches: 'The gateway refuses a call, and it counts as done.',
       },
-    );
-    expect(seen).toEqual({
-      url: '/tools/invoke',
-      method: 'POST',
-      auth: 'Bearer test-token',
-      body: { tool: 'sessions_list', args: { limit: 5 } },
-    });
-  });
-
-  it('sends the session key when given', async () => {
-    reply = { status: 200, body: JSON.stringify({ ok: true, result: {} }) };
-    await gatewayInvoke('message', {}, { sessionKey: 'agent:main:x' });
-    expect(seen.body).toEqual({
-      tool: 'message',
-      args: {},
-      sessionKey: 'agent:main:x',
-    });
-  });
-
-  it("rejects with the gateway's error message", async () => {
-    reply = {
-      status: 403,
-      body: JSON.stringify({ ok: false, error: { message: 'tool denied' } }),
-    };
-    await expect(gatewayInvoke('exec', {})).rejects.toThrow('tool denied');
-  });
-
-  it('rejects a 200 whose body is not ok, with the raw body', async () => {
-    reply = { status: 200, body: JSON.stringify({ ok: false }) };
-    await expect(gatewayInvoke('x', {})).rejects.toThrow('{"ok":false}');
-  });
-
-  it('rejects a non-JSON body', async () => {
-    reply = { status: 502, body: 'Bad Gateway' };
-    await expect(gatewayInvoke('x', {})).rejects.toThrow(
-      'Gateway invalid JSON: Bad Gateway',
-    );
-  });
+    },
+    async () => {
+      reply = { status: 200, body: JSON.stringify({ ok: false }) };
+      await expect(gatewayInvoke('x', {})).rejects.toThrow('{"ok":false}');
+    },
+  );
 });

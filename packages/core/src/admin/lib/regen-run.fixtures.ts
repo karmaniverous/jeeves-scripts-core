@@ -98,8 +98,8 @@ export function harness(stored: Record<string, string> = {}) {
         log.push('close');
       },
     })),
-  };
-  return { deps: deps as unknown as RegenDeps & typeof deps, log, state };
+  } satisfies RegenDeps;
+  return { deps, log, state };
 }
 
 export const DB_CURSOR = JSON.stringify({

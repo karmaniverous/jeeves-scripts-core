@@ -13,7 +13,7 @@
  */
 
 import type { RunnerClient } from '@karmaniverous/jeeves-runner';
-import type { MailboxLockObject, MailboxObject } from 'imapflow';
+import type { MailboxLockObject } from 'imapflow';
 import { simpleParser } from 'mailparser';
 
 import type { AccountConfig } from '../../config/index.js';
@@ -24,6 +24,7 @@ import {
   type ImapConnection,
   type ImapConnector,
   imapFlowConnector,
+  type ImapMailbox,
 } from './connection.js';
 import { resolveKey } from './key-resolver.js';
 import { messageExists, writeMessage } from './message-store.js';
@@ -57,11 +58,11 @@ async function pollFolder(
   state: ImapPollState,
 ): Promise<FolderStats> {
   const stats: FolderStats = { fetched: 0, written: 0, skipped: 0, failed: 0 };
-  let lock: MailboxLockObject | null = null;
+  let lock: Pick<MailboxLockObject, 'release'> | null = null;
 
   try {
     lock = await conn.getMailboxLock(folder, { readOnly: true });
-    const mailbox = conn.mailbox as MailboxObject;
+    const mailbox = conn.mailbox as ImapMailbox;
     const uidValidity = Number(mailbox.uidValidity);
     const wm: FolderWatermark = state.folders[folder] ?? {
       uidValidity,

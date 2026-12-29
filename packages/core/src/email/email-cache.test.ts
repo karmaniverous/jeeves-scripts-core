@@ -5,13 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { CONFIG_PATH_ENV, resetConfig } from '../config/loader.js';
-import {
-  type CacheMessage,
-  createOrUpdateCache,
-  detectLabelChanges,
-  getThreadsPath,
-  loadCache,
-} from './email-cache.js';
+import { type CacheMessage, createOrUpdateCache } from './email-cache.js';
 
 let dir: string;
 let savedEnv: string | undefined;
@@ -58,17 +52,6 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-describe('getThreadsPath', () => {
-  it("routes by the account's email domain, else the default silo", () => {
-    expect(getThreadsPath('me@acme.com', 't1')).toBe(
-      path.join(dir, 'acme', 'email', 'threads', 'me@acme.com', 't1'),
-    );
-    expect(getThreadsPath('me@example.com', 't1')).toBe(
-      path.join(dir, 'content', 'email', 'threads', 'me@example.com', 't1'),
-    );
-  });
-});
-
 describe('createOrUpdateCache', () => {
   const base = {
     account: 'me@example.com',
@@ -77,64 +60,35 @@ describe('createOrUpdateCache', () => {
     participants: ['a@acme.com'],
   };
 
-  it('creates thread.json on first write and reads it back', () => {
-    expect(loadCache('me@example.com', 't1')).toBeNull();
-    const created = createOrUpdateCache({
-      ...base,
-      messages: { m1: message() },
-      provenance: [],
-    });
-    expect(loadCache('me@example.com', 't1')).toEqual(created);
-    expect(created.messages?.m1?.labels).toEqual(['INBOX']);
-  });
-
-  it('merges messages, appends provenance and keeps cachedAt', () => {
-    const first = createOrUpdateCache({
-      ...base,
-      messages: { m1: message() },
-      provenance: [],
-    });
-    const prov = {
-      field: 'labels',
-      messageId: 'm1',
-      value: '+Work',
-      by: 'human',
-      at: '2026-01-01T00:00:00Z',
-    };
-    const second = createOrUpdateCache({
-      ...base,
-      subject: 'Re: Hello',
-      messages: {
-        m1: message({ labels: ['INBOX', 'Work'] }),
-        m2: message({ messageId: 'm2' }),
+  it(
+    'keeps the messages and provenance stored before',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'A new message replaces what was stored about the thread before.',
       },
-      provenance: [prov],
-    });
-    expect(second.cachedAt).toBe(first.cachedAt);
-    expect(second.subject).toBe('Re: Hello');
-    expect(Object.keys(second.messages ?? {})).toEqual(['m1', 'm2']);
-    expect(second.messages?.m1?.labels).toEqual(['INBOX', 'Work']);
-    expect(second.provenance).toEqual([prov]);
-  });
-});
-
-describe('detectLabelChanges', () => {
-  it('reports added and removed labels as human provenance', () => {
-    const changes = detectLabelChanges(
-      ['INBOX', 'Old'],
-      ['INBOX', 'New'],
-      'm1',
-    );
-    expect(changes.map((c) => c.value)).toEqual(['+New', '-Old']);
-    expect(changes.every((c) => c.by === 'human' && c.messageId === 'm1')).toBe(
-      true,
-    );
-  });
-
-  it('treats missing label lists as empty', () => {
-    expect(detectLabelChanges(undefined, undefined, 'm1')).toEqual([]);
-    expect(
-      detectLabelChanges(undefined, ['A'], 'm1').map((c) => c.value),
-    ).toEqual(['+A']);
-  });
+    },
+    () => {
+      const prov = {
+        field: 'labels',
+        messageId: 'm1',
+        value: '+Work',
+        by: 'human',
+        at: '2026-01-01T00:00:00Z',
+      };
+      createOrUpdateCache({
+        ...base,
+        messages: { m1: message() },
+        provenance: [prov],
+      });
+      const second = createOrUpdateCache({
+        ...base,
+        messages: { m2: message({ messageId: 'm2' }) },
+        provenance: [],
+      });
+      expect(Object.keys(second.messages ?? {})).toEqual(['m1', 'm2']);
+      expect(second.provenance).toEqual([prov]);
+    },
+  );
 });

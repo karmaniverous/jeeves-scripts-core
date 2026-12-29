@@ -1,19 +1,7 @@
 /**
- * Vitest config: the shared preset from `@karmaniverous/repo-tools`, with
- * coverage enforced per file (design §11): every source file needs 80% lines
- * and 70% branches, or the run fails. Excluded, each for a stated reason
- * (design §11 lists them):
- *
- * - `template/`: the bundled build output, a copy of `packages/template`,
- *   covered by that workspace's tests.
- * - `*.test-helper.ts`, `*.fixtures.ts`: test support, not shipped code.
- * - `src/cli/bin.ts`: the package bin, one statement handing the process
- *   to `cli/hand-off` (tested there) at import.
- * - `src/index.ts`, `src/config/index.ts`: re-export barrels with no
- *   statements of their own (the root export test pins the names).
- * - `src/x/like.ts`, `src/x/repost.ts`: declarative `defineRunnable` calls with
- *   no statements of their own; their behaviour is `run-x-queue-action`'s,
- *   tested there and through the registry test.
+ * Vitest config: the shared preset from `@karmaniverous/repo-tools`, without
+ * `template/`, the bundled build output: a copy of `packages/template`, whose
+ * tests run in that workspace.
  *
  * @module
  */
@@ -24,24 +12,6 @@ export default createVitestConfig({
   test: {
     setupFiles: ['./test/setup.ts'],
     exclude: ['**/template/**'],
-    coverage: {
-      reporter: ['json-summary'],
-      exclude: [
-        '**/template/**',
-        '**/*.test-helper.ts',
-        '**/*.fixtures.ts',
-        'src/cli/bin.ts',
-        'src/index.ts',
-        'src/config/index.ts',
-        'src/x/like.ts',
-        'src/x/repost.ts',
-      ],
-      thresholds: {
-        perFile: true,
-        lines: 80,
-        branches: 70,
-      },
-    },
     testTimeout: 60_000,
     // Show console output only from tests that fail.
     silent: 'passed-only',

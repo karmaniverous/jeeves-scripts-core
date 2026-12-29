@@ -173,8 +173,3 @@ export const GOOD = JSON.stringify({
 
 export const LIVE = { live: true, printTask: false };
 export const DRY = { live: false, printTask: false };
-/** Both update switches off. */
-export const REPORT_ONLY = {
-  updateDescriptions: false,
-  updateTopics: false,
-};

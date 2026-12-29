@@ -243,25 +243,18 @@ export const defineRunnable = <
     throw new Error(
       `Invalid runnable declaration: ${z.prettifyError(result.error)}`,
     );
-  // `run` and `prerequisite` receive `flags` parsed with this same spec
-  // (the casts: a caller's `flags` were parsed with it, or are parsed here).
-  type Check = (ctx: JobContext) => true | string | Promise<true | string>;
-  const { prerequisite, doctorCheck, run } = declaration as unknown as {
-    prerequisite?: Check;
-    doctorCheck?: Check;
-    run: (ctx: JobContext) => void | Promise<void>;
-  };
-  const withFlags = (ctx: JobCallContext): JobContext => ({
+  const { prerequisite, doctorCheck, run, ...rest } = declaration;
+  // The casts: a caller's `flags` and `config` were parsed with this
+  // declaration's own spec and schema, or `flags` are parsed here.
+  const withFlags = (ctx: JobCallContext): JobContext<S, C> => ({
     args: ctx.args,
-    flags: ctx.flags ?? jobContext(declaration, ctx.args).flags,
+    flags: (ctx.flags ??
+      jobContext(declaration, ctx.args).flags) as ParsedArgs<S>,
     jobId: ctx.jobId ?? declaration.id,
-    config: ctx.config,
+    config: ctx.config as JobConfigOf<C>,
   });
   return Object.freeze({
-    ...(declaration as unknown as Omit<
-      z.infer<typeof jobDeclarationSchema>,
-      'prerequisite' | 'doctorCheck' | 'run'
-    >),
+    ...rest,
     ...(prerequisite
       ? { prerequisite: (ctx: JobCallContext) => prerequisite(withFlags(ctx)) }
       : {}),

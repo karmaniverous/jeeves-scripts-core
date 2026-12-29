@@ -10,7 +10,13 @@ export default await createKnipConfig({
   root: import.meta.dirname,
   overrides: {
     'packages/core': {
-      entry: ['src/cli/bin.ts', 'src/presets/*.ts', 'scripts/*.ts'],
+      entry: [
+        'src/cli/bin.ts',
+        'src/presets/*.ts',
+        // Loaded by jeeves-watcher from the installed package (guides/slack.md).
+        'src/slack/lib/map-helpers.ts',
+        'scripts/*.ts',
+      ],
       project: ['test/**/*.ts'],
     },
     'packages/template': {

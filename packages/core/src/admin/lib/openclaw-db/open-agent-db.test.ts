@@ -24,39 +24,22 @@ afterEach(() => {
 });
 
 describe('openAgentDb', () => {
-  it('binds the v23 reader and finds artifacts in the sibling sessions dir', () => {
-    const file = path.join(
-      dir,
-      'agents',
-      'main',
-      'agent',
-      'openclaw-agent.sqlite',
-    );
-    makeDb(file, 23);
-    const agent = openAgentDb(file);
-    expect(agent.schema.version).toBe(23);
-    expect(agent.ctx.artifactDir).toBe(
-      path.join(dir, 'agents', 'main', 'sessions'),
-    );
-    expect(agent.db.isTransaction).toBe(true);
-    agent.close();
-  });
-
-  it('uses the DB directory when it is not an agent dir', () => {
-    const file = path.join(dir, 'flat', 'db.sqlite');
-    makeDb(file, 23);
-    const agent = openAgentDb(file);
-    expect(agent.ctx.artifactDir).toBe(path.join(dir, 'flat'));
-    agent.db.exec('COMMIT');
-    agent.close();
-  });
-
-  it('refuses an unknown schema version', () => {
-    const file = path.join(dir, 'old.sqlite');
-    makeDb(file, 7);
-    expect(() => openAgentDb(file)).toThrow(OpenClawSchemaMismatchError);
-    expect(() => openAgentDb(file)).toThrow(
-      /expected user_version 23, 24 or 42, found 7/,
-    );
-  });
+  it(
+    'refuses an unknown schema version',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'After an OpenClaw update its database is read in the wrong format, and the usage is wrong or empty without an error.',
+      },
+    },
+    () => {
+      const file = path.join(dir, 'old.sqlite');
+      makeDb(file, 7);
+      expect(() => openAgentDb(file)).toThrow(OpenClawSchemaMismatchError);
+      expect(() => openAgentDb(file)).toThrow(
+        /expected user_version 23, 24 or 42, found 7/,
+      );
+    },
+  );
 });

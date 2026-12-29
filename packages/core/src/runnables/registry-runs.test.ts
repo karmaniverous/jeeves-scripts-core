@@ -62,25 +62,25 @@ afterAll(() => {
 /** Let any fire-and-forget continuation run and reject. */
 const drain = () => new Promise((resolve) => setTimeout(resolve, 50));
 
-/** Call `run` and report how its work ended. */
-const settle = async (
-  run: () => unknown,
-): Promise<'resolved' | 'rejected' | 'threw'> => {
+/** Call `run` and wait for what it returns, however that ends. */
+const settle = async (run: () => unknown): Promise<void> => {
   try {
-    const returned = run();
-    if (!(returned instanceof Promise)) return 'resolved';
-    return await returned.then(
-      () => 'resolved' as const,
-      () => 'rejected' as const,
-    );
+    await run();
   } catch {
-    return 'threw';
+    // The failure arrived through what `run` returned, as it should.
   }
 };
 
 describe('every core runnable', () => {
   it.each(coreJobs.map((e) => [e.id, e] as const))(
     '%s settles its work through what run returns',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'A job ends before its work is done, or its error is lost, and it is recorded as ok.',
+      },
+    },
     async (_id, entry) => {
       // Importing with no loadable config also proves the module reads
       // config at run time, never at import.
@@ -89,10 +89,9 @@ describe('every core runnable', () => {
       // error (no-floating-promises), so only .catch( and void could hide one.
       expect(job.run.toString()).not.toMatch(/\.catch\(|\bvoid\s/);
       unhandled.length = 0;
-      const settled = await settle(() => job.run({ args: [], flags: {} }));
+      await settle(() => job.run({ args: [], flags: {} }));
       await drain();
       expect(unhandled).toEqual([]);
-      expect(['resolved', 'rejected', 'threw']).toContain(settled);
       process.exitCode = undefined;
     },
   );

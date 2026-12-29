@@ -5,15 +5,41 @@
  * calls) and the live connector. Tests pass their own connector.
  */
 
-import { ImapFlow } from 'imapflow';
+import {
+  type FetchMessageObject,
+  type FetchOptions,
+  type FetchQueryObject,
+  ImapFlow,
+  type ListResponse,
+  type MailboxLockObject,
+  type MailboxObject,
+} from 'imapflow';
 
 import type { AccountConfig } from '../../config/index.js';
 
-/** The calls the poller and the account types make on a connection. */
-export type ImapConnection = Pick<
-  ImapFlow,
-  'connect' | 'logout' | 'getMailboxLock' | 'fetchAll' | 'mailbox' | 'list'
->;
+/**
+ * The calls the poller and the account types make on a connection. Narrower
+ * than `ImapFlow`, so tests can supply a typed fake.
+ */
+export interface ImapConnection {
+  connect: () => Promise<void>;
+  logout: () => Promise<void>;
+  list: () => Promise<Pick<ListResponse, 'path'>[]>;
+  getMailboxLock: (
+    path: string,
+    options: { readOnly: true },
+  ) => Promise<Pick<MailboxLockObject, 'release'>>;
+  /** The locked mailbox. */
+  readonly mailbox: ImapMailbox | false;
+  fetchAll: (
+    range: string,
+    query: FetchQueryObject,
+    options?: FetchOptions,
+  ) => Promise<FetchMessageObject[]>;
+}
+
+/** What the poller reads of a mailbox. */
+export type ImapMailbox = Pick<MailboxObject, 'uidValidity' | 'exists'>;
 
 /** Opens (does not yet connect) a connection for an account. */
 export type ImapConnector = (

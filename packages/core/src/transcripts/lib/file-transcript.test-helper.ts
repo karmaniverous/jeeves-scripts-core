@@ -61,7 +61,12 @@ interface TranscriptHarness {
  * Call once at the top of a test file.
  */
 export const transcriptHarness = () => {
-  const h = {} as TranscriptHarness;
+  const h: TranscriptHarness = {
+    root: '',
+    dirs: { libraryDir: '', scratchDir: '' },
+    fetchMock: vi.fn<typeof fetch>(),
+    sleep: vi.fn<(ms: number) => Promise<void>>(),
+  };
   beforeEach(() => {
     h.root = mkdtempSync(join(tmpdir(), 'yt-'));
     h.dirs = {

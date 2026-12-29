@@ -16,7 +16,7 @@ import { readJson } from '@karmaniverous/jeeves';
 
 import { constants } from '../../lib/constants.js';
 import type { TokenCategory } from '../types/token-metrics.js';
-import { TOKEN_CATEGORIES } from '../types/token-metrics.js';
+import { byCategory } from '../types/token-metrics.js';
 import { isInternalModel } from './internal-models.js';
 import type { ModelRates, RateCardConfig } from './rate-card-schema.js';
 import { parseRateCard } from './rate-card-schema.js';
@@ -26,7 +26,6 @@ let _rateCard: RateCardConfig | null = null;
 
 /**
  * Load the rate card from disk. Cached after first load.
- * Call `resetRateCard()` to force a reload.
  */
 export function loadRateCard(): RateCardConfig {
   if (!_rateCard) {
@@ -40,11 +39,6 @@ export function loadRateCard(): RateCardConfig {
     _rateCard = parseRateCard(raw, constants().TOKEN_RATES_PATH);
   }
   return _rateCard;
-}
-
-/** Clear cached rate card (for testing or after config update). */
-export function resetRateCard(): void {
-  _rateCard = null;
 }
 
 /**
@@ -75,12 +69,6 @@ export function computeCosts(
   counts: Record<TokenCategory, number>,
 ): Record<TokenCategory, number> {
   const rates = getModelRates(model);
-  const costs = {} as Record<TokenCategory, number>;
-
-  for (const cat of TOKEN_CATEGORIES) {
-    // rates are $/MTok, so divide by 1M to get per-token rate
-    costs[cat] = (counts[cat] * rates[cat]) / 1_000_000;
-  }
-
-  return costs;
+  // rates are $/MTok, so divide by 1M to get per-token rate
+  return byCategory((cat) => (counts[cat] * rates[cat]) / 1_000_000);
 }

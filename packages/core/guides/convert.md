@@ -105,4 +105,3 @@ No external prerequisites. Uses bundled npm dependencies (`mammoth`, `pdf-parse`
 | `lib/pdf-text.ts` | `extractPdfText()`: pdf-parse text, page count and per-page text; the parser is destroyed even when extraction fails |
 | `lib/pdf-render.ts` | `renderPdf()`: pdf-parse page count and screenshots of the selected pages; the parser is destroyed even when selection or rendering fails |
 | `lib/page-list.ts` | `parsePageList()` and `selectPages()`: the 1-based page list and its check against the page count |
-| `lib/fixtures/*.pdf` | Test PDFs, built byte for byte by `lib/pdf-fixture.test-helper.ts` (regenerate with `npx tsx scripts/write-pdf-fixtures.ts` in `packages/core`) |

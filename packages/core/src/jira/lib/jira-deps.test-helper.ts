@@ -38,9 +38,3 @@ export const jiraTestDeps = (
   sleep: () => Promise.resolve(),
   ...over,
 });
-
-/** The same settings with no site URL (credentials not configured). */
-export const noJiraCredentials = (deps: JiraJobDeps): JiraJobDeps => ({
-  ...deps,
-  settings: { ...deps.settings, siteUrl: '' },
-});

@@ -23,9 +23,10 @@ import {
   slackChannelMetaSchema,
 } from '../config/slack-schema.js';
 
+const noChannels: Record<string, { homeDir?: string }> = {};
 const createMocks = () => ({
   block: undefined as Record<string, unknown> | undefined,
-  channels: {} as Record<string, { homeDir?: string }>,
+  channels: noChannels,
   openclaw: {} as unknown,
   stateDir: '',
   slackRoot: '',

@@ -49,11 +49,3 @@ export function memorySkillFs(files: Record<string, FileSpec>): SkillFs {
     },
   };
 }
-
-/** A SKILL.md text with frontmatter. */
-export const skillText = (
-  name: string,
-  description: string,
-  body = '',
-): string =>
-  `---\nname: ${name}\ndescription: "${description}"\n---\n\n# ${name}\n${body}`;

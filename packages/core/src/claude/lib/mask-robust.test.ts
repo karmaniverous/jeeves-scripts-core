@@ -1,8 +1,3 @@
-/**
- * maskSecrets under stress: crafted 1 MB lines finish in linear time, and
- * generated JSON lines full of near-secrets stay valid JSON once masked.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import { maskSecrets } from './mask.js';
@@ -37,11 +32,21 @@ describe('maskSecrets on crafted lines', () => {
       'quoted .env values left open by a trailing backslash',
       ` A_KEY=\\"x\\\\${' A_KEY=\\"x\\\\'.repeat(100_000)}`,
     ],
-  ])('masks a crafted 1 MB line in linear time: %s', (_name, raw) => {
-    const start = performance.now();
-    maskSecrets(raw);
-    expect(performance.now() - start).toBeLessThan(2000);
-  });
+  ])(
+    'masks a crafted 1 MB line in linear time: %s',
+    {
+      meta: {
+        harm: 'outage',
+        catches:
+          'One long line keeps the job busy for hours, and no conversation is saved meanwhile.',
+      },
+    },
+    (_name, raw) => {
+      const start = performance.now();
+      maskSecrets(raw);
+      expect(performance.now() - start).toBeLessThan(2000);
+    },
+  );
 });
 
 describe('maskSecrets on generated lines', () => {
@@ -75,40 +80,49 @@ describe('maskSecrets on generated lines', () => {
     '-H ',
   ];
 
-  it('keeps every line that was JSON valid JSON', () => {
-    const next = random(42);
-    const pick = <T>(list: readonly T[]): T =>
-      list[Math.floor(next() * list.length)]!;
-    const text = () =>
-      Array.from({ length: 1 + Math.floor(next() * 8) }, () =>
-        pick(pieces),
-      ).join('');
-    const value = (): unknown =>
-      pick([
-        text,
-        () => null,
-        () => 1,
-        () => ({ authorization: text() }),
-        () => [text()],
-      ])();
-    const broken: string[] = [];
-    const seen = new Set<string>();
-    for (let i = 0; i < 20_000; i++) {
-      const raw = JSON.stringify({
-        [text()]: value(),
-        authorization: value(),
-        t: text(),
-      });
-      seen.add(raw);
-      const { text: masked } = maskSecrets(raw);
-      try {
-        JSON.parse(masked);
-      } catch {
-        broken.push(masked);
+  it(
+    'keeps every line that was JSON valid JSON',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'Masking breaks a line so that it can no longer be read.',
+      },
+    },
+    () => {
+      const next = random(42);
+      const pick = <T>(list: readonly T[]): T =>
+        list[Math.floor(next() * list.length)]!;
+      const text = () =>
+        Array.from({ length: 1 + Math.floor(next() * 8) }, () =>
+          pick(pieces),
+        ).join('');
+      const value = (): unknown =>
+        pick([
+          text,
+          () => null,
+          () => 1,
+          () => ({ authorization: text() }),
+          () => [text()],
+        ])();
+      const broken: string[] = [];
+      const seen = new Set<string>();
+      for (let i = 0; i < 20_000; i++) {
+        const raw = JSON.stringify({
+          [text()]: value(),
+          authorization: value(),
+          t: text(),
+        });
+        seen.add(raw);
+        const { text: masked } = maskSecrets(raw);
+        try {
+          JSON.parse(masked);
+        } catch {
+          broken.push(masked);
+        }
       }
-    }
-    expect(broken).toEqual([]);
-    // The generator must not cycle: nearly every line is new.
-    expect(seen.size).toBeGreaterThan(19_000);
-  });
+      expect(broken).toEqual([]);
+      // The generator must not cycle: nearly every line is new.
+      expect(seen.size).toBeGreaterThan(19_000);
+    },
+  );
 });

@@ -7,7 +7,10 @@
  * transcripts as ordered (seq, JSON line) events.
  */
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+
+/** A result row, whose columns a schema module names by extending it. */
+export type DbRow = Record<string, SQLOutputValue>;
 
 /** One decoded transcript event: its sequence number and JSON text. */
 export interface TranscriptEvent {

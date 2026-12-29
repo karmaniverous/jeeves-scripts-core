@@ -24,7 +24,7 @@ import type {
   Ref,
   Tokens,
 } from './types/token-metrics.js';
-import { TOKEN_CATEGORIES } from './types/token-metrics.js';
+import { byCategory, TOKEN_CATEGORIES } from './types/token-metrics.js';
 
 /**
  * Enumerate all hour strings between two Unix-ms timestamps (inclusive).
@@ -47,11 +47,7 @@ function enumHours(fromMs: number, toMs: number): string[] {
  * Create a zeroed Tokens record.
  */
 function emptyTokens(): Tokens {
-  const t = {} as Tokens;
-  for (const cat of TOKEN_CATEGORIES) {
-    t[cat] = { count: 0, cost: 0, costPct: 0 };
-  }
-  return t;
+  return byCategory(() => ({ count: 0, cost: 0, costPct: 0 }));
 }
 
 /**

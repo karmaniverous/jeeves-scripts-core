@@ -38,26 +38,36 @@ const migrateToV24 = (dbPath: string) => {
 };
 
 describe('schema 24 (#38)', () => {
-  it('reads transcripts and channel names through the schema-23 reader', () => {
-    const fx = createV23Fixture(root);
-    fx.addHotSession('ch', [sessionHeader('ch')], [], {
-      key: 'agent:main:slack:channel:c000example2',
-      entry: slackChannelEntry('C000EXAMPLE2', 'acme-ops'),
-    });
-    fx.close();
-    migrateToV24(fx.dbPath);
+  it(
+    'reads transcripts and channel names through the schema-23 reader',
+    {
+      meta: {
+        harm: 'broken-upgrade',
+        catches:
+          'The chats of an OpenClaw with database schema 24 can no longer be read.',
+      },
+    },
+    () => {
+      const fx = createV23Fixture(root);
+      fx.addHotSession('ch', [sessionHeader('ch')], [], {
+        key: 'agent:main:slack:channel:c000example2',
+        entry: slackChannelEntry('C000EXAMPLE2', 'acme-ops'),
+      });
+      fx.close();
+      migrateToV24(fx.dbPath);
 
-    const agent = openAgentDb(fx.dbPath);
-    try {
-      expect(agent.schema.version).toBe(24);
-      expect(
-        agent.schema.listTranscripts(agent.db, agent.ctx).length,
-      ).toBeGreaterThan(0);
-      expect(loadV23Meta(agent.db).forSession('ch')?.channelName).toBe(
-        '#acme-ops',
-      );
-    } finally {
-      agent.close();
-    }
-  });
+      const agent = openAgentDb(fx.dbPath);
+      try {
+        expect(agent.schema.version).toBe(24);
+        expect(
+          agent.schema.listTranscripts(agent.db, agent.ctx).length,
+        ).toBeGreaterThan(0);
+        expect(loadV23Meta(agent.db).forSession('ch')?.channelName).toBe(
+          '#acme-ops',
+        );
+      } finally {
+        agent.close();
+      }
+    },
+  );
 });

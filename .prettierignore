@@ -2,6 +2,3 @@
 CHANGELOG.md
 package-lock.json
 # --- repo-tools: managed block end ---
-
-# Test fixtures whose exact bytes are the input under test.
-packages/core/src/email/google-workspace/respond/fixtures/

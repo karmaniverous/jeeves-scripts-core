@@ -49,9 +49,7 @@ export interface XUsersApi {
   getLikedPosts(id: string, request: XTimelineRequest): Promise<XTimelinePage>;
   getBookmarks(id: string, request: XTimelineRequest): Promise<XTimelinePage>;
   likePost(id: string, body: { tweetId: string }): Promise<unknown>;
-  unlikePost(id: string, tweetId: string): Promise<unknown>;
   repostPost(id: string, body: { tweetId: string }): Promise<unknown>;
-  unrepostPost(id: string, tweetId: string): Promise<unknown>;
 }
 
 /** The `posts` calls the runnables make. */
@@ -85,8 +83,5 @@ export interface XTimelineClient {
 
 /** What the like and repost actions need. */
 export interface XUserActionsClient {
-  users: Pick<
-    XUsersApi,
-    'getByUsername' | 'likePost' | 'unlikePost' | 'repostPost' | 'unrepostPost'
-  >;
+  users: Pick<XUsersApi, 'getByUsername' | 'likePost' | 'repostPost'>;
 }

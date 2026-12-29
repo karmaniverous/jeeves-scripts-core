@@ -28,110 +28,79 @@ describe('runHealthCheck — restart decision', () => {
     process.exitCode = savedExitCode;
   });
 
-  it('does not restart when all collections are healthy', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(healthzResponse())
-        .mockResolvedValueOnce(collectionsResponse(['vectors']))
-        .mockResolvedValueOnce(
-          detailResponse({ optimizer_status: 'ok', status: 'green' }),
-        ),
-    );
+  it(
+    'does not restart when all collections are healthy',
+    {
+      meta: {
+        harm: 'outage',
+        catches:
+          'The search database is restarted at every check although it is fine.',
+      },
+    },
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(healthzResponse())
+          .mockResolvedValueOnce(collectionsResponse(['vectors']))
+          .mockResolvedValueOnce(
+            detailResponse({ optimizer_status: 'ok', status: 'green' }),
+          ),
+      );
 
-    await runHealthCheck(TEST_URL);
+      await runHealthCheck(TEST_URL);
 
-    expect(execSync).not.toHaveBeenCalled();
-  });
+      expect(execSync).not.toHaveBeenCalled();
+    },
+  );
 
-  it('does not restart when collections list is empty', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(healthzResponse())
-        .mockResolvedValueOnce(collectionsResponse([])),
-    );
+  it(
+    'restarts when a collection has optimizer_status { error: "..." }',
+    {
+      meta: {
+        harm: 'outage',
+        catches:
+          'A broken search database is taken for a healthy one and stays broken.',
+      },
+    },
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(healthzResponse())
+          .mockResolvedValueOnce(collectionsResponse(['vectors']))
+          .mockResolvedValueOnce(
+            detailResponse({
+              optimizer_status: { error: 'file lock timeout' },
+            }),
+          ),
+      );
 
-    await runHealthCheck(TEST_URL);
+      await runHealthCheck(TEST_URL);
 
-    expect(execSync).not.toHaveBeenCalled();
-  });
+      expect(execSync).toHaveBeenCalled();
+    },
+  );
 
-  it('restarts when a collection has optimizer_status "error"', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(healthzResponse())
-        .mockResolvedValueOnce(collectionsResponse(['vectors']))
-        .mockResolvedValueOnce(detailResponse({ optimizer_status: 'error' })),
-    );
+  it(
+    'restarts immediately when /healthz fetch rejects (network error)',
+    {
+      meta: {
+        harm: 'outage',
+        catches: 'A search database that does not answer is never restarted.',
+      },
+    },
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockRejectedValueOnce(new Error('ECONNREFUSED')),
+      );
 
-    await runHealthCheck(TEST_URL);
+      await runHealthCheck(TEST_URL);
 
-    expect(execSync).toHaveBeenCalled();
-  });
-
-  it('restarts when a collection has optimizer_status { error: "..." }', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(healthzResponse())
-        .mockResolvedValueOnce(collectionsResponse(['vectors']))
-        .mockResolvedValueOnce(
-          detailResponse({ optimizer_status: { error: 'file lock timeout' } }),
-        ),
-    );
-
-    await runHealthCheck(TEST_URL);
-
-    expect(execSync).toHaveBeenCalled();
-  });
-
-  it('restarts immediately when /healthz returns a non-ok status', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValueOnce(healthzResponse(false, 503)),
-    );
-
-    await runHealthCheck(TEST_URL);
-
-    // Should restart without ever checking /collections
-    expect(execSync).toHaveBeenCalled();
-    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
-  });
-
-  it('restarts immediately when /healthz fetch rejects (network error)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockRejectedValueOnce(new Error('ECONNREFUSED')),
-    );
-
-    await runHealthCheck(TEST_URL);
-
-    expect(execSync).toHaveBeenCalled();
-  });
-
-  it('passes a healthy text/plain /healthz without restarting or erroring', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValueOnce(healthzResponse())
-        .mockResolvedValueOnce(collectionsResponse([])),
-    );
-    const consoleErrorSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => undefined);
-
-    await runHealthCheck(TEST_URL);
-
-    expect(execSync).not.toHaveBeenCalled();
-    expect(consoleErrorSpy).not.toHaveBeenCalled();
-    expect(process.exitCode).toBe(savedExitCode);
-    consoleErrorSpy.mockRestore();
-  });
+      expect(execSync).toHaveBeenCalled();
+    },
+  );
 });

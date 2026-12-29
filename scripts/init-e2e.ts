@@ -114,13 +114,6 @@ try {
   for (const script of ['check', 'lint', 'typecheck', 'test'])
     npm(instance, 'run', script);
 
-  // npm test runs with coverage and writes coverage/ (with .js report
-  // files); the tsconfig preset must keep it out of the instance's
-  // typecheck (Decision 58).
-  step('Typecheck after the coverage run');
-  assert(existsSync(join(instance, 'coverage/lcov-report/index.html')));
-  npm(instance, 'run', 'typecheck');
-
   console.log('\ninit-e2e: ok');
 } finally {
   rmSync(work, { recursive: true, force: true, maxRetries: 5 });

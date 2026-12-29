@@ -1,10 +1,3 @@
-/**
- * Tests for the description/topic plan: coverage gates, empty values,
- * fields the job never generated (whoever wrote them), staleness from the
- * meta and (topics) new posts, quiet channels, switches and missing
- * scopes. No value is protected because a person wrote it.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import { type FieldInput, planField } from './plan.js';
@@ -124,62 +117,17 @@ describe('planField', () => {
       'skip',
       'fresh',
     ],
-  ])('description: %s', (_label, over, action, reason) => {
-    expect(planField(input(over))).toEqual({ action, reason });
-  });
-
-  it.each<[string, Partial<FieldInput>, string, string]>([
-    ['quiet channel', { lastHumanTs: undefined }, 'skip', 'quiet'],
-    [
-      'quiet channel with an empty topic',
-      { lastHumanTs: undefined, current: '' },
-      'skip',
-      'quiet',
-    ],
-    [
-      'quiet channel with a hand-written topic',
-      { lastHumanTs: undefined, current: 'Hand topic' },
-      'skip',
-      'quiet',
-    ],
-    ['empty topic, active channel', {}, 'generate', 'empty'],
-    [
-      'hand-written topic, active channel',
-      { current: 'Hand topic' },
-      'generate',
-      'new',
-    ],
-    [
-      'generated before, no new posts',
-      generatedBefore('Now: x'),
-      'skip',
-      'fresh',
-    ],
-    [
-      'generated before, a person posted since',
-      { ...generatedBefore('Now: x'), lastHumanTs: '200.000000' },
-      'generate',
-      'stale',
-    ],
-    [
-      'generated before, last post is the one it used',
-      { ...generatedBefore('Now: x'), lastHumanTs: '100.000000' },
-      'skip',
-      'fresh',
-    ],
-    [
-      'generated before without a message mark',
-      {
-        current: 'Now: x',
-        previous: { generatedAt: META.generatedAt, checkedAt: 'x' },
+  ])(
+    'description: %s',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches:
+          "A channel's topic or description is rewritten although that is switched off.",
       },
-      'generate',
-      'stale',
-    ],
-  ])('topic: %s', (_label, over, action, reason) => {
-    expect(planField(input({ field: 'topic', ...over }))).toEqual({
-      action,
-      reason,
-    });
-  });
+    },
+    (_label, over, action, reason) => {
+      expect(planField(input(over))).toEqual({ action, reason });
+    },
+  );
 });

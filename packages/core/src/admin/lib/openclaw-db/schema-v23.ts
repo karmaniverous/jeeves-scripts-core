@@ -37,6 +37,7 @@ import {
 } from './schema-v23-payloads.js';
 import { lastTurnUsageV23 } from './schema-v23-usage.js';
 import type {
+  DbRow,
   OpenClawDbSchema,
   SchemaContext,
   TranscriptEvent,
@@ -48,7 +49,7 @@ interface LiveSession {
   cold?: ColdRow;
 }
 
-interface ArchiveListRow {
+interface ArchiveListRow extends DbRow {
   session_id: string;
   generation: string;
   session_key: string;
@@ -75,7 +76,7 @@ function listLive(db: DatabaseSync): Map<string, LiveSession> {
   for (const r of hot) entry(r.session_id).hotMax = r.max_seq;
   const cold = db
     .prepare(`SELECT ${COLD_ROW_COLUMNS} FROM session_transcript_cold_archives`)
-    .all() as unknown as ColdRow[];
+    .all() as ColdRow[];
   for (const r of cold) entry(r.session_id).cold = r;
   return live;
 }
@@ -98,7 +99,7 @@ function listTranscripts(
     .prepare(
       'SELECT session_id, generation, session_key, archive_name FROM session_transcript_archives ORDER BY session_id, created_at, generation',
     )
-    .all() as unknown as ArchiveListRow[];
+    .all() as ArchiveListRow[];
   const archived = new Map<string, Set<string>>();
   const newest = new Map<string, string>();
   for (const a of archives) {
@@ -127,7 +128,7 @@ function listTranscripts(
     maxSeq: undefined,
     load: () =>
       readArchiveEvents(
-        archiveStmt.get(a.session_id, a.generation) as unknown as ArchiveRow,
+        archiveStmt.get(a.session_id, a.generation) as ArchiveRow,
       ),
   }));
 
@@ -143,7 +144,7 @@ function listTranscripts(
         for (const ev of readColdEvents(e.cold, ctx))
           bySeq.set(ev.seq, ev.json);
       if (e.hotMax !== undefined)
-        for (const r of eventsStmt.all(sessionId) as unknown as HotRow[])
+        for (const r of eventsStmt.all(sessionId) as HotRow[])
           bySeq.set(r.seq, decodeEventRow(r));
       return [...bySeq]
         .sort((x, y) => x[0] - y[0])

@@ -19,7 +19,7 @@ State the confirmation in the PR description (the PR template has the checkbox).
 
 ## Other rules
 
-- Every skill in `packages/core/skills/` is named `jeeves-*`, in its folder name and its frontmatter `name` (`test/skills.test.ts` enforces it). A domain, guide or runnable keeps its own name (`punch-list` the domain, `jeeves-punch-list` the skill).
+- Every skill in `packages/core/skills/` is named `jeeves-*`, in its folder name and its frontmatter `name`. A domain, guide or runnable keeps its own name (`punch-list` the domain, `jeeves-punch-list` the skill).
 - Never disable lint or type checks (`eslint-disable`, `@ts-ignore`, `@ts-expect-error`). Fix the code.
 - `npm run verify` needs `git` and `rsync` on `PATH`. CI also runs `npm run test:init`: run it too after changing `init`, the template, the presets or what core packs.
 - Releases use `release-it` through `repo-tools`' shared config. Don't change the release machinery without the owner's approval.

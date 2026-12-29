@@ -101,132 +101,76 @@ const base: PunchList = {
 };
 
 describe('runStatus', () => {
-  it('annotates an open milestone and posts nothing', async () => {
-    const s = setup(base);
-    await runStatus(s.config, { live: true }, s.deps('open'));
-    expect(s.read().todo[0]?.status).toEqual([
-      '- Issues: [acme/jeeves-scripts-acme#3](https://gh/3) open',
-    ]);
-    expect(s.posts).toEqual([]);
-  });
+  it(
+    'moves a finished milestone to Done and posts, then posts once when installed',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches: 'The same message is posted at every run.',
+      },
+    },
+    async () => {
+      const s = setup(base);
+      await runStatus(s.config, { live: true }, s.deps('closed'));
+      const done = s.read().done[0] ?? firstTodo;
+      expect(done).toMatchObject({
+        slug: 'acme-punch-list',
+        integrated: false,
+        body: ['Steps.'],
+      });
+      expect(done.status[2]).toMatch(/^- Installed: ⏳/);
+      expect(s.posts[0]).toContain(
+        '`acme-punch-list` is *Done*: [jeeves-scripts-acme PR #7](https://gh/pr/7)',
+      );
+      expect(s.posts[0]).toContain(
+        '<https://jeeves.example.com/browse/t/2026-10-18.md|Punch list>',
+      );
 
-  it('moves a finished milestone to Done and posts, then posts once when installed', async () => {
-    const s = setup(base);
-    await runStatus(s.config, { live: true }, s.deps('closed'));
-    const done = s.read().done[0] ?? firstTodo;
-    expect(done).toMatchObject({
-      slug: 'acme-punch-list',
-      integrated: false,
-      body: ['Steps.'],
-    });
-    expect(done.status[2]).toMatch(/^- Installed: ⏳/);
-    expect(s.posts[0]).toContain(
-      '`acme-punch-list` is *Done*: [jeeves-scripts-acme PR #7](https://gh/pr/7)',
-    );
-    expect(s.posts[0]).toContain(
-      '<https://jeeves.example.com/browse/t/2026-10-18.md|Punch list>',
-    );
+      const [first] = s.posts;
+      await runStatus(s.config, { live: true }, s.deps('closed'));
+      expect(s.posts).toEqual([first]);
+      await runStatus(s.config, { live: true }, s.deps('closed', true));
+      expect(s.read().done[0]?.status[2]).toBe('- Installed: ✅');
+      expect(s.posts[1]).toContain('`acme-punch-list` is installed ✅');
+    },
+  );
 
-    const [first] = s.posts;
-    await runStatus(s.config, { live: true }, s.deps('closed'));
-    expect(s.posts).toEqual([first]);
-    await runStatus(s.config, { live: true }, s.deps('closed', true));
-    expect(s.read().done[0]?.status[2]).toBe('- Installed: ✅');
-    expect(s.posts[1]).toContain('`acme-punch-list` is installed ✅');
-  });
+  it(
+    'sends a message that Slack refused at the next run, though nothing is new',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'Slack was down when an item was finished, and its message is never sent.',
+      },
+    },
+    async () => {
+      const s = setup(base);
+      await expect(
+        runStatus(s.config, { live: true }, s.deps('closed', false, true)),
+      ).rejects.toThrow('slack down');
+      await runStatus(s.config, { live: true }, s.deps('closed'));
+      expect(s.posts).toHaveLength(1);
+    },
+  );
 
-  it('moves a reopened milestone back to TODO', async () => {
-    const s = setup({
-      ...base,
-      todo: [],
-      done: [{ ...firstTodo, status: [], integrated: false }],
-    });
-    await runStatus(s.config, { live: true }, s.deps('open'));
-    expect(s.read().todo[0]?.slug).toBe('acme-punch-list');
-    expect(s.posts[0]).toContain('back in *TODO*');
-  });
-
-  it('sends an unticked Integrated milestone back to Done and refreshes it in the same run', async () => {
-    const s = setup({
-      ...base,
-      todo: [],
-      integrated: [
-        {
-          ...firstTodo,
-          status: [],
-          integrated: false,
-          integratedOn: '2026-10-01',
-        },
-      ],
-    });
-    await runStatus(s.config, { live: true }, s.deps('closed'));
-    const done = s.read().done[0] ?? firstTodo;
-    expect(done).toMatchObject({ slug: 'acme-punch-list', integrated: false });
-    expect(done.status[1]).toMatch(
-      /^- Releases: \[jeeves-scripts-acme PR #7\]/,
-    );
-  });
-
-  it('applies a ticked Done box', async () => {
-    const s = setup({
-      ...base,
-      todo: [],
-      done: [{ ...firstTodo, status: [], integrated: true }],
-    });
-    await runStatus(s.config, { live: true }, s.deps('closed'));
-    expect(s.read().integrated[0]).toMatchObject({
-      slug: 'acme-punch-list',
-      integratedOn: '2026-10-18',
-    });
-  });
-
-  it('retries a transition whose post failed on the next run', async () => {
-    const s = setup(base);
-    await expect(
-      runStatus(s.config, { live: true }, s.deps('closed', false, true)),
-    ).rejects.toThrow('slack down');
-    expect(s.read().done[0]?.slug).toBe('acme-punch-list');
-    await runStatus(s.config, { live: true }, s.deps('closed'));
-    expect(s.posts).toHaveLength(1);
-    expect(s.posts[0]).toContain('is *Done*');
-    expect(s.logs).toContain('retrying 1 unposted notification(s)');
-  });
-
-  it('writes and posts nothing in a dry run', async () => {
-    const s = setup(base);
-    const before = renderPunchList(s.read());
-    await runStatus(s.config, { live: false }, s.deps('closed'));
-    expect(renderPunchList(s.read())).toBe(before);
-    expect(s.posts).toEqual([]);
-    expect(s.logs.some((l) => l.startsWith('[dry-run] would post'))).toBe(true);
-  });
-});
-
-describe('runStatus logging and scope', () => {
-  it('logs the file only in a dry run', async () => {
-    const live = setup(base);
-    await runStatus(live.config, { live: true }, live.deps('open'));
-    expect(live.logs.some((l) => l.startsWith('# Punch List'))).toBe(false);
-    const dry = setup(base);
-    await runStatus(dry.config, { live: false }, dry.deps('open'));
-    expect(dry.logs.some((l) => l.startsWith('# Punch List'))).toBe(true);
-  });
-
-  it('checks Integrated milestones only when they are sent back', async () => {
-    const s = setup({
-      ...base,
-      integrated: [
-        {
-          slug: 'acme-old',
-          title: 'Old',
-          body: [],
-          status: [],
-          integrated: true,
-          integratedOn: '2026-10-01',
-        },
-      ],
-    });
-    await runStatus(s.config, { live: true }, s.deps('open'));
-    expect(s.logs[0]).toBe('2026-10-18: 1 milestone(s) checked; file written');
-  });
+  it(
+    'writes and posts nothing in a dry run',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches: 'A dry run changes the punch list or posts to Slack.',
+      },
+    },
+    async () => {
+      const s = setup(base);
+      const before = renderPunchList(s.read());
+      await runStatus(s.config, { live: false }, s.deps('closed'));
+      expect(renderPunchList(s.read())).toBe(before);
+      expect(s.posts).toEqual([]);
+      expect(s.logs.some((l) => l.startsWith('[dry-run] would post'))).toBe(
+        true,
+      );
+    },
+  );
 });

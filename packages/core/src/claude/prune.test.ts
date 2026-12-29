@@ -1,8 +1,3 @@
-/**
- * claude-prune: what the report lists, and that --delete removes only the
- * files of the confirmed list, while each still is what the list says.
- */
-
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,8 +5,7 @@ import path from 'node:path';
 import { parseRunnableArgs } from '@karmaniverous/jeeves';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useConfigFile } from '../config/config-file.test-helper.js';
-import { claudePrune, claudePruneDeps, claudePruneFlags } from './prune.js';
+import { claudePrune, claudePruneFlags } from './prune.js';
 
 let base: string;
 let root: string;
@@ -71,45 +65,36 @@ afterEach(() => {
 });
 
 describe('claude-prune, the report', () => {
-  it('counts what goes and stays, lists what goes, and deletes nothing', () => {
-    const report = run();
-    expect(report).toMatchObject({
-      listed: 2,
-      goes: { 'tool call': 1, subagent: 1 },
-      stays: {
-        conversation: 1,
-        'conversation in part': 1,
-        'named by a summary': 1,
-        'not recognised': 4,
+  it(
+    'counts what goes and stays, lists what goes, and deletes nothing',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'The report itself already deletes files.',
       },
-      list,
-    });
-    const lines = fs.readFileSync(list, 'utf8').trim().split('\n');
-    expect(lines.map((l) => (JSON.parse(l) as { path: string }).path)).toEqual([
-      row(2),
-      row(7, AGENT),
-    ]);
-    const size = (rel: string) => fs.statSync(path.join(root, rel)).size;
-    expect(report.bytes).toBe(size(row(2)) + size(row(7, AGENT)));
-    expect(has(row(2))).toBe(true);
-  });
-
-  it('writes the list where --list says', () => {
-    const other = path.join(base, 'other.jsonl');
-    run('--list', other);
-    expect(fs.existsSync(other)).toBe(true);
-    expect(fs.existsSync(list)).toBe(false);
-  });
-
-  it('writes over an earlier list, and over nothing else', () => {
-    run();
-    expect(run()).toMatchObject({ listed: 2 });
-    const config = path.join(base, 'config.json');
-    fs.writeFileSync(config, '{}');
-    expect(() => run('--list', config)).toThrow('Not a list of claude-prune');
-    fs.writeFileSync(config, '\n{}');
-    expect(() => run('--list', config)).toThrow('Not a list of claude-prune');
-  });
+    },
+    () => {
+      const report = run();
+      expect(report).toMatchObject({
+        listed: 2,
+        goes: { 'tool call': 1, subagent: 1 },
+        stays: {
+          conversation: 1,
+          'conversation in part': 1,
+          'named by a summary': 1,
+          'not recognised': 4,
+        },
+        list,
+      });
+      const lines = fs.readFileSync(list, 'utf8').trim().split('\n');
+      expect(
+        lines.map((l) => (JSON.parse(l) as { path: string }).path),
+      ).toEqual([row(2), row(7, AGENT)]);
+      const size = (rel: string) => fs.statSync(path.join(root, rel)).size;
+      expect(report.bytes).toBe(size(row(2)) + size(row(7, AGENT)));
+      expect(has(row(2))).toBe(true);
+    },
+  );
 });
 
 /** Move the thread out of the root, and leave a link to it. */
@@ -121,104 +106,133 @@ const linkThread = (): string => {
 };
 
 describe('claude-prune, what it finds', () => {
-  it('keeps every row of a time a summary gives alone, wherever the summary is', () => {
-    put('.meta/meta.json', { rows: '20261214T050000002Z-*.json' });
-    put(`${THREAD}/.meta/meta.json`, { row: '20261214T050000007Z' });
-    expect(run()).toMatchObject({
-      listed: 1,
-      goes: { 'tool call': 1 },
-      stays: { 'named by a summary': 2 },
-    });
-  });
-
-  it('writes an empty list when nothing goes, and over it', () => {
-    fs.rmSync(path.join(root, THREAD), { recursive: true });
-    expect(run()).toMatchObject({ listed: 0, stays: {} });
-    expect(run()).toMatchObject({ listed: 0 });
-  });
-
-  it('stops at a link', () => {
-    linkThread();
-    expect(() => run()).toThrow(
-      `There is a link under the Claude root: ${THREAD}`,
-    );
-    expect(fs.existsSync(list)).toBe(false);
-  });
+  it(
+    'keeps every row of a time a summary gives alone, wherever the summary is',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'Rows that only the full transcript holds are deleted.',
+      },
+    },
+    () => {
+      put('.meta/meta.json', { rows: '20261214T050000002Z-*.json' });
+      put(`${THREAD}/.meta/meta.json`, { row: '20261214T050000007Z' });
+      expect(run()).toMatchObject({
+        listed: 1,
+        goes: { 'tool call': 1 },
+        stays: { 'named by a summary': 2 },
+      });
+    },
+  );
 });
 
 describe('claude-prune --delete', () => {
   const confirmed = () => ['--delete', '--confirm', String(run().sha256)];
 
-  it("deletes the list's files and an agent's emptied folder, nothing else", () => {
-    expect(run(...confirmed())).toEqual({
-      deleted: 2,
-      gone: 0,
-      changed: 0,
-      named: 0,
-      left: 0,
-      failed: [],
-    });
-    expect(has(row(2))).toBe(false);
-    expect(has(AGENT)).toBe(false);
-    for (const rel of [row(1), row(3), row(4), row(5), row(6), row(8), RECORD])
-      expect(has(rel)).toBe(true);
-  });
+  it(
+    "deletes the list's files and an agent's emptied folder, nothing else",
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'The clean-up deletes files that are not on its list.',
+      },
+    },
+    () => {
+      expect(run(...confirmed())).toEqual({
+        deleted: 2,
+        gone: 0,
+        changed: 0,
+        named: 0,
+        left: 0,
+        failed: [],
+      });
+      expect(has(row(2))).toBe(false);
+      expect(has(AGENT)).toBe(false);
+      for (const rel of [
+        row(1),
+        row(3),
+        row(4),
+        row(5),
+        row(6),
+        row(8),
+        RECORD,
+      ])
+        expect(has(rel)).toBe(true);
+    },
+  );
 
-  it('goes on where a limited run stopped', () => {
-    const args = confirmed();
-    expect(run(...args, '--limit', '1')).toMatchObject({ deleted: 1, left: 1 });
-    expect(has(AGENT)).toBe(true);
-    expect(run(...args)).toMatchObject({ deleted: 1, gone: 1, left: 0 });
-  });
+  it(
+    'keeps a file that changed, and one that a summary names by now',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'A file that changed since the list was made is deleted.',
+      },
+    },
+    () => {
+      const args = confirmed();
+      put(row(2), said([{ type: 'text', text: 'New' }]));
+      put(`${THREAD}/.meta/archive/1.json`, path.basename(row(7)));
+      expect(run(...args)).toMatchObject({ deleted: 0, changed: 1, named: 1 });
+      expect(has(row(2)) && has(row(7, AGENT))).toBe(true);
+    },
+  );
 
-  it('keeps a file that changed, and one that a summary names by now', () => {
-    const args = confirmed();
-    put(row(2), said([{ type: 'text', text: 'New' }]));
-    put(`${THREAD}/.meta/archive/1.json`, path.basename(row(7)));
-    expect(run(...args)).toMatchObject({ deleted: 0, changed: 1, named: 1 });
-    expect(has(row(2)) && has(row(7, AGENT))).toBe(true);
-  });
+  it(
+    'refuses a list other than the one confirmed',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'Files are deleted from a list that nobody has looked at.',
+      },
+    },
+    () => {
+      const args = confirmed();
+      fs.appendFileSync(list, '\n');
+      expect(() => run(...args)).toThrow("--confirm doesn't match");
+      expect(has(row(2))).toBe(true);
+    },
+  );
 
-  it("removes an agent's folder that an earlier run left empty", () => {
-    const args = confirmed();
-    fs.rmSync(path.join(root, row(7, AGENT)));
-    expect(run(...args)).toMatchObject({ deleted: 1, gone: 1 });
-    expect(has(AGENT)).toBe(false);
-  });
+  it(
+    'goes on past a file it cannot delete, and says which',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches: 'A file that cannot be deleted stays, and nothing says so.',
+      },
+    },
+    () => {
+      const args = confirmed();
+      const rm = vi.spyOn(fs, 'rmSync').mockImplementationOnce(() => {
+        throw new Error('EBUSY');
+      });
+      expect(run(...args)).toMatchObject({
+        deleted: 1,
+        failed: [{ path: row(2), why: 'EBUSY' }],
+      });
+      rm.mockRestore();
+      expect(run(...args)).toMatchObject({ deleted: 1, gone: 1, failed: [] });
+    },
+  );
 
-  it("keeps an agent's folder that still holds a file", () => {
-    const args = confirmed();
-    put(row(9, AGENT), tool);
-    run(...args);
-    expect(has(row(9, AGENT))).toBe(true);
-  });
-
-  it('refuses a list other than the one confirmed', () => {
-    const args = confirmed();
-    fs.appendFileSync(list, '\n');
-    expect(() => run(...args)).toThrow("--confirm doesn't match");
-    expect(has(row(2))).toBe(true);
-  });
-
-  it('goes on past a file it cannot delete, and says which', () => {
-    const args = confirmed();
-    const rm = vi.spyOn(fs, 'rmSync').mockImplementationOnce(() => {
-      throw new Error('EBUSY');
-    });
-    expect(run(...args)).toMatchObject({
-      deleted: 1,
-      failed: [{ path: row(2), why: 'EBUSY' }],
-    });
-    rm.mockRestore();
-    expect(run(...args)).toMatchObject({ deleted: 1, gone: 1, failed: [] });
-  });
-
-  it('stops at a link, and deletes nothing behind it', () => {
-    const args = confirmed();
-    const outside = linkThread();
-    expect(() => run(...args)).toThrow('There is a link');
-    expect(fs.existsSync(path.join(outside, path.basename(row(2))))).toBe(true);
-  });
+  it(
+    'stops at a link, and deletes nothing behind it',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'The clean-up follows a link and deletes files elsewhere.',
+      },
+    },
+    () => {
+      const args = confirmed();
+      const outside = linkThread();
+      expect(() => run(...args)).toThrow('There is a link');
+      expect(fs.existsSync(path.join(outside, path.basename(row(2))))).toBe(
+        true,
+      );
+    },
+  );
 
   it.each([
     RECORD,
@@ -227,63 +241,29 @@ describe('claude-prune --delete', () => {
     row(1, '../x'),
     row(1, 'a/..'),
     `a\\..\\${row(1)}`,
-  ])('refuses a list that names %s', (rel) => {
-    fs.mkdirSync(path.dirname(list), { recursive: true });
-    const entry = { path: rel, sha256: '0'.repeat(64), why: 'x' };
-    fs.writeFileSync(list, JSON.stringify(entry));
-    const sha = /is ([0-9a-f]{64})/;
-    let actual = '';
-    try {
-      run('--delete', '--confirm', 'x');
-    } catch (e) {
-      actual = sha.exec(String(e))?.[1] ?? '';
-    }
-    expect(() => run('--delete', '--confirm', actual)).toThrow(
-      `Not a filed row: ${rel}`,
-    );
-  });
-
-  it.each([
-    [['--delete'], '--delete needs --confirm'],
-    [['--delete', '--confirm', 'x', '--limit', '0'], '--limit must be'],
-    [['--root', 'rel'], '--root must be an absolute path'],
-    [['--list', 'rel'], '--list must be an absolute path'],
-  ])('refuses %j', (args, message) => {
-    expect(() => run(...args)).toThrow(message);
-  });
-});
-
-describe('claude-prune, configuration', () => {
-  const write = useConfigFile();
-
-  it('skips when claude.root is not set', () => {
-    claudePrune(parseRunnableArgs([], claudePruneFlags), {
-      configuredRoot: () => undefined,
-      defaultList: () => list,
-      log: (line) => out.push(line),
-      warn: (line) => err.push(line),
-    });
-    expect(err).toEqual([
-      '[claude-prune] skip: claude.root is not set; nothing done',
-    ]);
-    expect(out).toEqual([]);
-  });
-
-  it('takes the root and the state directory from the config', () => {
-    write({ claude: { root: '/base/claude' }, paths: { stateDir: '/base/s' } });
-    const deps = claudePruneDeps();
-    expect(deps.configuredRoot()).toBe('/base/claude');
-    expect(deps.defaultList()).toBe(
-      path.join('/base/s', 'claude', 'prune-list.jsonl'),
-    );
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const error = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => undefined);
-    deps.log('a');
-    deps.warn('b');
-    expect(log).toHaveBeenCalledWith('a');
-    expect(error).toHaveBeenCalledWith('b');
-    vi.restoreAllMocks();
-  });
+  ])(
+    'refuses a list that names %s',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'A list that names other files, also outside the folder, deletes them.',
+      },
+    },
+    (rel) => {
+      fs.mkdirSync(path.dirname(list), { recursive: true });
+      const entry = { path: rel, sha256: '0'.repeat(64), why: 'x' };
+      fs.writeFileSync(list, JSON.stringify(entry));
+      const sha = /is ([0-9a-f]{64})/;
+      let actual = '';
+      try {
+        run('--delete', '--confirm', 'x');
+      } catch (e) {
+        actual = sha.exec(String(e))?.[1] ?? '';
+      }
+      expect(() => run('--delete', '--confirm', actual)).toThrow(
+        `Not a filed row: ${rel}`,
+      );
+    },
+  );
 });

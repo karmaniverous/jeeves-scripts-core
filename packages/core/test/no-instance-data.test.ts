@@ -54,14 +54,24 @@ const files = (p: string): string[] => {
 };
 
 describe('no instance data in the public package', () => {
-  it('uses only reserved or placeholder email domains', () => {
-    const offenders = ROOTS.flatMap((r) => files(path.join(pkg, r))).flatMap(
-      (f) =>
-        [...fs.readFileSync(f, 'utf8').matchAll(ADDRESS)]
-          .map((m) => (m[1] ?? '').toLowerCase())
-          .filter((d) => !RESERVED.test(d) && !ALLOWED.has(d))
-          .map((d) => `${path.relative(pkg, f)}: @${d}`),
-    );
-    expect([...new Set(offenders)]).toEqual([]);
-  });
+  it(
+    'uses only reserved or placeholder email domains',
+    {
+      meta: {
+        harm: 'access',
+        catches:
+          "A fixture copied from an instance publishes a real person's address on npm.",
+      },
+    },
+    () => {
+      const offenders = ROOTS.flatMap((r) => files(path.join(pkg, r))).flatMap(
+        (f) =>
+          [...fs.readFileSync(f, 'utf8').matchAll(ADDRESS)]
+            .map((m) => (m[1] ?? '').toLowerCase())
+            .filter((d) => !RESERVED.test(d) && !ALLOWED.has(d))
+            .map((d) => `${path.relative(pkg, f)}: @${d}`),
+      );
+      expect([...new Set(offenders)]).toEqual([]);
+    },
+  );
 });

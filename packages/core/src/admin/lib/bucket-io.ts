@@ -109,7 +109,7 @@ function getOrCreateChannel(
 ): { models: Record<string, HourlyModelEntry> } {
   const existing = bucket.channels[channel];
   if (existing) return existing;
-  const entry = { models: {} as Record<string, HourlyModelEntry> };
+  const entry: { models: Record<string, HourlyModelEntry> } = { models: {} };
   bucket.channels[channel] = entry;
   return entry;
 }

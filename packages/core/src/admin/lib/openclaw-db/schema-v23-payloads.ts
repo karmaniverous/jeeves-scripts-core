@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-import type { SchemaContext, TranscriptEvent } from './types.js';
+import type { DbRow, SchemaContext, TranscriptEvent } from './types.js';
 
 /** Largest decoded payload OpenClaw writes for one event (4 MiB). */
 const MAX_EVENT_BYTES = 4_194_304;
@@ -60,7 +60,7 @@ export const COLD_ROW_COLUMNS =
   'session_id, generation, archive_name, archive_sha256, event_count, archive_bytes, last_seq, storage, archive_blob';
 
 /** One `session_transcript_cold_archives` row. */
-export interface ColdRow {
+export interface ColdRow extends DbRow {
   session_id: string;
   generation: string;
   archive_name: string;
@@ -69,7 +69,7 @@ export interface ColdRow {
   archive_bytes: number;
   last_seq: number;
   storage: string;
-  archive_blob: Uint8Array | null;
+  archive_blob: Uint8Array<ArrayBuffer> | null;
 }
 
 /** Read and verify a cold archive's events. */
@@ -124,11 +124,11 @@ export function readColdEvents(
 }
 
 /** One `session_transcript_archives` row (payload columns). */
-export interface ArchiveRow {
+export interface ArchiveRow extends DbRow {
   session_id: string;
   archive_name: string;
   encoding: string;
-  archive_blob: Uint8Array;
+  archive_blob: Uint8Array<ArrayBuffer>;
   archive_sha256: string;
 }
 

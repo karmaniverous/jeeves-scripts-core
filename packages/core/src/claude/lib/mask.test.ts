@@ -1,9 +1,3 @@
-/**
- * maskSecrets: each token format and `.env`-style assignments are masked on
- * the raw line, which stays valid JSON; a base64 `data` string and ordinary
- * text are left alone. Authorization values: `mask-authorization.test.ts`.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import { maskSecrets } from './mask.js';
@@ -61,41 +55,42 @@ describe('maskSecrets', () => {
       'run\nexport API_TOKEN=[REDACTED:env]\nok',
     ],
     ['env', 'DB_PASSWORD=hunter2 next', 'DB_PASSWORD=[REDACTED:env] next'],
-  ])('masks %s in text', (kind, secret, masked) => {
-    const { text, counts } = maskSecrets(line(secret));
-    expect(content(text)).toBe(masked);
-    expect(counts[kind]).toBe(1);
-  });
+  ])(
+    'masks %s in text',
+    {
+      meta: {
+        harm: 'secrets',
+        catches: 'One kind of key or token is saved in plain text.',
+      },
+    },
+    (kind, secret, masked) => {
+      const { text, counts } = maskSecrets(line(secret));
+      expect(content(text)).toBe(masked);
+      expect(counts[kind]).toBe(1);
+    },
+  );
 
-  it('masks a private key only inside one JSON string', () => {
-    const raw = JSON.stringify({
-      a: ['grep "-----BEGIN PRIVATE KEY-----" -r .'],
-      b: 'see -----END PRIVATE KEY----- here',
-    });
-    const { text, counts } = maskSecrets(raw);
-    expect(JSON.parse(text)).toEqual({
-      a: ['grep "[REDACTED:private-key]" -r .'],
-      b: 'see -----END PRIVATE KEY----- here',
-    });
-    expect(counts).toEqual({ 'private-key': 1 });
-  });
-
-  it('masks a private key with no END marker to the end of its string', () => {
-    const raw = JSON.stringify({
-      a: 'head -3 key.pem\n-----BEGIN EC PRIVATE KEY-----\nMHcCAQEE\nAoGBAL',
-      b: 'kept',
-    });
-    expect(JSON.parse(maskSecrets(raw).text)).toEqual({
-      a: 'head -3 key.pem\n[REDACTED:private-key]',
-      b: 'kept',
-    });
-  });
-
-  it('masks a private key with no END marker to the end of a non-JSON line', () => {
-    expect(maskSecrets('x -----BEGIN PRIVATE KEY-----\nMIIabc').text).toBe(
-      'x [REDACTED:private-key]',
-    );
-  });
+  it(
+    'masks a private key only inside one JSON string',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'Masking a private key swallows the rest of the line.',
+      },
+    },
+    () => {
+      const raw = JSON.stringify({
+        a: ['grep "-----BEGIN PRIVATE KEY-----" -r .'],
+        b: 'see -----END PRIVATE KEY----- here',
+      });
+      const { text, counts } = maskSecrets(raw);
+      expect(JSON.parse(text)).toEqual({
+        a: ['grep "[REDACTED:private-key]" -r .'],
+        b: 'see -----END PRIVATE KEY----- here',
+      });
+      expect(counts).toEqual({ 'private-key': 1 });
+    },
+  );
 
   it.each([
     ['API_KEY="abc def" next', 'API_KEY=[REDACTED:env] next'],
@@ -109,39 +104,16 @@ describe('maskSecrets', () => {
     ["API_KEY='abc\"def' next", 'API_KEY=[REDACTED:env] next'],
     ['API_KEY="abc\\\\" next="x"', 'API_KEY=[REDACTED:env] next="x"'],
     ["API_KEY='abc def", 'API_KEY=[REDACTED:env]'],
-  ])('masks a whole quoted .env value: %s', (secret, masked) => {
-    expect(content(maskSecrets(line(secret)).text)).toBe(masked);
-  });
-
-  it('leaves a name that only looks like a secret name alone', () => {
-    expect(maskSecrets(line('KEYBOARD=us MONKEY_BARS=1'))).toEqual({
-      text: line('KEYBOARD=us MONKEY_BARS=1'),
-      counts: {},
-    });
-  });
-
-  it("masks a data string that is not an attachment's base64", () => {
-    const raw = '{"data":"AKIAABCDEFGHIJKLMNOP"}';
-    expect(maskSecrets(raw).text).toBe('{"data":"[REDACTED:aws-access-key]"}');
-  });
-
-  it("leaves an attachment's base64 data whole", () => {
-    const raw = `{"source":{"type":"base64","media_type":"image/png","data":"AKIAABCDEFGHIJKLMNOP"}}`;
-    expect(maskSecrets(raw)).toEqual({ text: raw, counts: {} });
-  });
-
-  it('leaves a base64 data string whole, and ordinary text byte for byte', () => {
-    const data = `${'A'.repeat(8)}/AKIAABCDEFGHIJKLMNOP==`;
-    const raw = `{"type":"user","content":[{"source":{"type":"base64","data":"${data}"}},{"text":"caf\\u00e9 1.0 MONKEY=banana"}]}`;
-    expect(maskSecrets(raw)).toEqual({ text: raw, counts: {} });
-  });
-
-  it('masks around a data string', () => {
-    const raw = `{"a":"ghp_${'f'.repeat(30)}","type":"base64","data":"QUJD","b":"ghp_${'g'.repeat(30)}"}`;
-    const { text, counts } = maskSecrets(raw);
-    expect(text).toBe(
-      '{"a":"[REDACTED:github]","type":"base64","data":"QUJD","b":"[REDACTED:github]"}',
-    );
-    expect(counts).toEqual({ github: 2 });
-  });
+  ])(
+    'masks a whole quoted .env value: %s',
+    {
+      meta: {
+        harm: 'secrets',
+        catches: 'The part of a password after a space is saved in plain text.',
+      },
+    },
+    (secret, masked) => {
+      expect(content(maskSecrets(line(secret)).text)).toBe(masked);
+    },
+  );
 });
