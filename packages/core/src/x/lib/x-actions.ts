@@ -1,8 +1,8 @@
 /**
  * @module x/lib/x-actions
  *
- * Write actions on X for an authenticated client: post, like/unlike and
- * repost/unrepost. Called from the queue-driven X jobs.
+ * Write actions on X for an authenticated client: post, like and
+ * repost. Called from the queue-driven X jobs.
  */
 
 import { lookupUser } from './x-api.js';
@@ -40,19 +40,6 @@ export async function likePost(
   return true;
 }
 
-/** Remove a like from a tweet on behalf of a handle. */
-export async function unlikePost(
-  client: XUserActionsClient,
-  handle: string,
-  tweetId: string,
-): Promise<boolean> {
-  const userId = await lookupUser(client, handle);
-  if (!userId) return false;
-
-  await client.users.unlikePost(userId, tweetId);
-  return true;
-}
-
 /** Repost (retweet) a tweet on behalf of a handle. */
 export async function repostPost(
   client: XUserActionsClient,
@@ -63,18 +50,5 @@ export async function repostPost(
   if (!userId) return false;
 
   await client.users.repostPost(userId, { tweetId });
-  return true;
-}
-
-/** Remove a repost on behalf of a handle. */
-export async function unrepostPost(
-  client: XUserActionsClient,
-  handle: string,
-  tweetId: string,
-): Promise<boolean> {
-  const userId = await lookupUser(client, handle);
-  if (!userId) return false;
-
-  await client.users.unrepostPost(userId, tweetId);
   return true;
 }

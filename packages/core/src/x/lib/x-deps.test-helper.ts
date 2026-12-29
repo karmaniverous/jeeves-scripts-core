@@ -38,9 +38,7 @@ export const unstubbedXClient = (): XClient => ({
     getLikedPosts: notStubbed('users.getLikedPosts'),
     getBookmarks: notStubbed('users.getBookmarks'),
     likePost: notStubbed('users.likePost'),
-    unlikePost: notStubbed('users.unlikePost'),
     repostPost: notStubbed('users.repostPost'),
-    unrepostPost: notStubbed('users.unrepostPost'),
   },
   posts: { create: notStubbed('posts.create') },
 });

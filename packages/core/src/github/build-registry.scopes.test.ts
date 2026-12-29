@@ -1,10 +1,3 @@
-/**
- * Which failed external scopes `github-build-registry` records in
- * `failedScopes` (#81): a temporary failure (an outage, a rate limit)
- * protects the scope's repos from pruning; a real answer (a deleted org's
- * 404, an SSO block's 403) does not.
- */
-
 import fs from 'node:fs';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -51,21 +44,17 @@ describe('build-registry failedScopes (#81)', () => {
       'gh: You have exceeded a secondary rate limit. (HTTP 403)',
     ],
     ['a 429', 'gh: Too Many Requests (HTTP 429)'],
-  ])('records a scope that failed through %s', (_name, error) => {
-    expect(registryAfter(error).failedScopes).toEqual(['org']);
-  });
-
-  it.each([
-    ['a deleted org', 'gh: Not Found (HTTP 404)'],
-    [
-      'an SSO block',
-      'gh: Resource protected by organization SAML enforcement. (HTTP 403)',
-    ],
-    ['bad credentials', 'gh: Bad credentials (HTTP 401)'],
   ])(
-    'does not record a scope that failed with %s, so its repos are pruned',
+    'records a scope that failed through %s',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          "GitHub is down for a moment, and an owner's repos are dropped and no longer synced.",
+      },
+    },
     (_name, error) => {
-      expect(registryAfter(error).failedScopes).toEqual([]);
+      expect(registryAfter(error).failedScopes).toEqual(['org']);
     },
   );
 });

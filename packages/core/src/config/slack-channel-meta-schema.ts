@@ -107,7 +107,7 @@ export type SlackChannelMetaBlock = z.infer<typeof slackChannelMetaSchema>;
 // The report directory rule (`reportChannel` unset is the OpenClaw
 // owner's DM, which has none) and the account check live in
 // `config/report-target`, shared with the `skillReview` block.
-export { defaultReportDir, isChannelTarget } from './report-target.js';
+export { defaultReportDir } from './report-target.js';
 
 /**
  * The accounts `reportAccount` and `reportTextAccounts` name that are not

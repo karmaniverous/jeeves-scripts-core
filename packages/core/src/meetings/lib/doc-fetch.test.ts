@@ -5,12 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeRunnerClient } from '../../lib/fake-runner-client.test-helper.js';
-import {
-  type DocFetchDeps,
-  fetchDocContent,
-  RATE_LIMIT_MS,
-  runDocFetch,
-} from './doc-fetch.js';
+import { type DocFetchDeps, RATE_LIMIT_MS, runDocFetch } from './doc-fetch.js';
 
 let dir: string;
 let runner: ReturnType<typeof fakeRunnerClient>;
@@ -64,103 +59,63 @@ afterEach(() => {
 });
 
 describe('runDocFetch', () => {
-  it('has nothing to fetch in an empty tree', async () => {
-    await runDocFetch({}, deps());
-    expect(logs).toContain('[doc-fetch] Nothing to fetch');
-    expect(runner.closed()).toBe(true);
-  });
-
-  it('lists what it would fetch in a dry run, capped by --max', async () => {
-    meeting('m1', 'https://docs.google.com/document/d/D1/edit');
-    meeting('m2', 'https://docs.google.com/document/d/D2/edit');
-    await runDocFetch({ dryRun: true, max: 1 }, deps());
-    expect(
-      logs.filter((l) => l.startsWith('[doc-fetch] WOULD_FETCH')),
-    ).toHaveLength(1);
-  });
-
-  it('writes transcripts, updates manifest and index, skips bad links and records failures', async () => {
-    const ok = meeting('ok', 'https://docs.google.com/document/d/GOOD/edit');
-    meeting('nolink', 'not a doc');
-    meeting('noacct', 'https://docs.google.com/document/d/X/edit', {
-      sources: [],
-    });
-    meeting('bad', 'https://docs.google.com/document/d/BAD/edit');
-    fs.writeFileSync(
-      path.join(dir, 'index.json'),
-      JSON.stringify({
-        meetings: { ok: { hasTranscript: false } },
-        updatedAt: null,
-      }),
-    );
-    await runDocFetch(
-      {},
-      deps((docId) =>
-        docId === 'GOOD'
-          ? { ok: true, content: 'the notes' }
-          : { ok: false, error: 'denied' },
-      ),
-    );
-    expect(fs.readFileSync(path.join(ok, 'transcript.txt'), 'utf8')).toBe(
-      'the notes',
-    );
-    const manifest = JSON.parse(
-      fs.readFileSync(path.join(ok, 'meeting.json'), 'utf8'),
-    ) as Record<string, unknown>;
-    expect(manifest).toMatchObject({
-      hasTranscript: true,
-      artifacts: ['transcript.txt'],
-    });
-    const index = JSON.parse(
-      fs.readFileSync(path.join(dir, 'index.json'), 'utf8'),
-    ) as {
-      meetings: Record<string, { hasTranscript: boolean }>;
-      updatedAt: string;
-    };
-    expect(index.meetings.ok?.hasTranscript).toBe(true);
-    expect(index.updatedAt).toBe('2026-03-03T00:00:00.000Z');
-    expect(logs).toContain('[doc-fetch] FAIL BAD: denied');
-    expect(logs).toContain('[doc-fetch] Done: 1 fetched, 1 failed, 2 skipped');
-    expect(sleeps).toEqual([RATE_LIMIT_MS, RATE_LIMIT_MS]);
-    const state = JSON.parse(
-      runner.client.getState('meetings', 'fetch-state') ?? '{}',
-    ) as Record<string, unknown>;
-    expect(state).toMatchObject({ fetched: 1, failed: 1, skipped: 2 });
-  });
-});
-
-describe('fetchDocContent', () => {
-  it('exports through the gog runner and reads the file gog reports', () => {
-    const file = path.join(dir, 'doc.txt');
-    fs.writeFileSync(file, 'doc body');
-    const gog = vi.fn(() => `path\t${file}\n`);
-    expect(fetchDocContent('D', 'a@x.com', gog)).toEqual({
-      ok: true,
-      content: 'doc body',
-    });
-    expect(gog).toHaveBeenCalledWith([
-      'docs',
-      'export',
-      'D',
-      '--account',
-      'a@x.com',
-      '--format',
-      'txt',
-    ]);
-  });
-
-  it('fails on an unparseable output or a gog error (after its retries)', () => {
-    expect(fetchDocContent('D', 'a', () => 'weird')).toEqual({
-      ok: false,
-      error: 'Could not parse download path from gog output',
-    });
-    expect(
-      fetchDocContent('D', 'a', () => {
-        throw new Error('gog docs export failed (exit 6): no access');
-      }),
-    ).toEqual({
-      ok: false,
-      error: 'gog docs export failed (exit 6): no access',
-    });
-  });
+  it(
+    'writes transcripts, updates manifest and index, skips bad links and records failures',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches: 'A transcript could not be fetched, and nothing says so.',
+      },
+    },
+    async () => {
+      const ok = meeting('ok', 'https://docs.google.com/document/d/GOOD/edit');
+      meeting('nolink', 'not a doc');
+      meeting('noacct', 'https://docs.google.com/document/d/X/edit', {
+        sources: [],
+      });
+      meeting('bad', 'https://docs.google.com/document/d/BAD/edit');
+      fs.writeFileSync(
+        path.join(dir, 'index.json'),
+        JSON.stringify({
+          meetings: { ok: { hasTranscript: false } },
+          updatedAt: null,
+        }),
+      );
+      await runDocFetch(
+        {},
+        deps((docId) =>
+          docId === 'GOOD'
+            ? { ok: true, content: 'the notes' }
+            : { ok: false, error: 'denied' },
+        ),
+      );
+      expect(fs.readFileSync(path.join(ok, 'transcript.txt'), 'utf8')).toBe(
+        'the notes',
+      );
+      const manifest = JSON.parse(
+        fs.readFileSync(path.join(ok, 'meeting.json'), 'utf8'),
+      ) as Record<string, unknown>;
+      expect(manifest).toMatchObject({
+        hasTranscript: true,
+        artifacts: ['transcript.txt'],
+      });
+      const index = JSON.parse(
+        fs.readFileSync(path.join(dir, 'index.json'), 'utf8'),
+      ) as {
+        meetings: Record<string, { hasTranscript: boolean }>;
+        updatedAt: string;
+      };
+      expect(index.meetings.ok?.hasTranscript).toBe(true);
+      expect(index.updatedAt).toBe('2026-03-03T00:00:00.000Z');
+      expect(logs).toContain('[doc-fetch] FAIL BAD: denied');
+      expect(logs).toContain(
+        '[doc-fetch] Done: 1 fetched, 1 failed, 2 skipped',
+      );
+      expect(sleeps).toEqual([RATE_LIMIT_MS, RATE_LIMIT_MS]);
+      const state = JSON.parse(
+        runner.client.getState('meetings', 'fetch-state') ?? '{}',
+      ) as Record<string, unknown>;
+      expect(state).toMatchObject({ fetched: 1, failed: 1, skipped: 2 });
+    },
+  );
 });

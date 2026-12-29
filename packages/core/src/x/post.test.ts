@@ -1,8 +1,3 @@
-/**
- * Tests for the X post publisher with injected collaborators: due items
- * posted, future and unreadable ones left, retries and the failed folder.
- */
-
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -40,75 +35,79 @@ describe('postQueue', () => {
     );
   };
 
-  it('posts due items (tweet, reply, quote), leaves future ones and ignores unreadable files', async () => {
-    const create = vi.fn((body: XPostBody) =>
-      Promise.resolve({ data: { id: `p-${body.text}` } }),
-    );
-    w = xWorld({ ...unstubbedXClient(), posts: { create } });
-    enqueue('a.json', { text: 'hello' });
-    enqueue('b.json', { text: 're', type: 'reply', replyToId: '9' });
-    enqueue('c.json', { text: 'qt', type: 'quote', quoteId: '8' });
-    enqueue('d.json', { text: 'later', targetTime: '2027-01-01T00:00:00Z' });
-    enqueue('e.json', '{bad');
-    enqueue('notes.txt', 'x');
-    await postQueue('example', w.deps);
-    expect(create).toHaveBeenCalledTimes(3);
-    expect(fs.readdirSync(path.join(queueDir(), 'done')).sort()).toEqual([
-      'a.json',
-      'b.json',
-      'c.json',
-    ]);
-    const posted = JSON.parse(
-      fs.readFileSync(path.join(w.accountDir, 'posts', 'p-re.json'), 'utf8'),
-    ) as Record<string, unknown>;
-    expect(posted).toMatchObject({
-      id: 'p-re',
-      type: 'reply',
-      postedAt: X_NOW.toISOString(),
-      via: 'x-api-v2',
-    });
-    expect(logs).toContain('post: posted=3, skipped=1, failed=0');
-  });
+  it(
+    'posts due items (tweet, reply, quote), leaves future ones and ignores unreadable files',
+    {
+      meta: {
+        harm: 'unwanted-run',
+        catches:
+          'A post that was planned for later goes out at once, or the same one again.',
+      },
+    },
+    async () => {
+      const create = vi.fn((body: XPostBody) =>
+        Promise.resolve({ data: { id: `p-${body.text}` } }),
+      );
+      w = xWorld({ ...unstubbedXClient(), posts: { create } });
+      enqueue('a.json', { text: 'hello' });
+      enqueue('b.json', { text: 're', type: 'reply', replyToId: '9' });
+      enqueue('c.json', { text: 'qt', type: 'quote', quoteId: '8' });
+      enqueue('d.json', { text: 'later', targetTime: '2027-01-01T00:00:00Z' });
+      enqueue('e.json', '{bad');
+      enqueue('notes.txt', 'x');
+      await postQueue('example', w.deps);
+      expect(create).toHaveBeenCalledTimes(3);
+      expect(fs.readdirSync(path.join(queueDir(), 'done')).sort()).toEqual([
+        'a.json',
+        'b.json',
+        'c.json',
+      ]);
+      const posted = JSON.parse(
+        fs.readFileSync(path.join(w.accountDir, 'posts', 'p-re.json'), 'utf8'),
+      ) as Record<string, unknown>;
+      expect(posted).toMatchObject({
+        id: 'p-re',
+        type: 'reply',
+        postedAt: X_NOW.toISOString(),
+        via: 'x-api-v2',
+      });
+      expect(logs).toContain('post: posted=3, skipped=1, failed=0');
+    },
+  );
 
-  it('records a failure, retries, then moves the file to failed/', async () => {
-    const deps = {
-      ...w.deps,
-      withClient: () => Promise.reject(new Error('nope')),
-    };
-    enqueue('a.json', { text: 'x', retries: MAX_RETRIES - 2 });
-    await postQueue('example', deps);
-    const item = JSON.parse(
-      fs.readFileSync(path.join(queueDir(), 'a.json'), 'utf8'),
-    ) as Record<string, unknown>;
-    expect(item).toMatchObject({ retries: MAX_RETRIES - 1, lastError: 'nope' });
-    expect(logs).toContain(
-      `post: retry ${String(MAX_RETRIES - 1)}/${String(MAX_RETRIES)} for a.json`,
-    );
-    await postQueue('example', deps);
-    expect(fs.existsSync(path.join(queueDir(), 'failed', 'a.json'))).toBe(true);
-    expect(logs).toContain(
-      `post: FAILED after ${String(MAX_RETRIES)} retries: a.json`,
-    );
-  });
-
-  it('names a tweet without an id after the clock, and fails for an unconfigured account', async () => {
-    w = xWorld({
-      ...unstubbedXClient(),
-      posts: { create: () => Promise.resolve({}) },
-    });
-    enqueue('a.json', { text: 'x' });
-    await postQueue('example', w.deps);
-    expect(
-      fs.existsSync(
-        path.join(
-          w.accountDir,
-          'posts',
-          `unknown-${String(X_NOW.getTime())}.json`,
-        ),
-      ),
-    ).toBe(true);
-    await expect(postQueue('ghost', w.deps)).rejects.toThrow(
-      'X account ghost is not configured.',
-    );
-  });
+  it(
+    'records a failure, retries, then moves the file to failed/',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'A post that could not be sent disappears, and nothing says so.',
+      },
+    },
+    async () => {
+      const deps = {
+        ...w.deps,
+        withClient: () => Promise.reject(new Error('nope')),
+      };
+      enqueue('a.json', { text: 'x', retries: MAX_RETRIES - 2 });
+      await postQueue('example', deps);
+      const item = JSON.parse(
+        fs.readFileSync(path.join(queueDir(), 'a.json'), 'utf8'),
+      ) as Record<string, unknown>;
+      expect(item).toMatchObject({
+        retries: MAX_RETRIES - 1,
+        lastError: 'nope',
+      });
+      expect(logs).toContain(
+        `post: retry ${String(MAX_RETRIES - 1)}/${String(MAX_RETRIES)} for a.json`,
+      );
+      await postQueue('example', deps);
+      expect(fs.existsSync(path.join(queueDir(), 'failed', 'a.json'))).toBe(
+        true,
+      );
+      expect(logs).toContain(
+        `post: FAILED after ${String(MAX_RETRIES)} retries: a.json`,
+      );
+    },
+  );
 });

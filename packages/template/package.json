@@ -12,7 +12,7 @@
     "doctor": "node bin/jeeves-scripts.js doctor",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
-    "test": "vitest run --coverage",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

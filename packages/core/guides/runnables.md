@@ -148,7 +148,7 @@ export default defineRunnable({
 - A runnable that declares no `flags` keeps the old behaviour: it gets every argument unchecked in `ctx.args` (and `ctx.flags` is `{}`), and `run` prints `[deprecated] <id> declares no flags; ...` on stderr when given any flag. **A later minor release rejects undeclared flags for every runnable**, so declare them now.
 - `run <id> --help` (or `-h`) prints the usage, description, declared flags with their descriptions and defaults, and the effective manifest, then exits 0 without running anything. It resolves the id as `run` does, a job that runs another runnable included; when the manifests can't be resolved (no instance config, an invalid delta), it prints without the manifest.
 
-Every core runnable declares its flags (a test enforces it, and that no core source reads `process.argv` or raw `args` for flags). A task-file or Slack dispatcher declares the shared `dispatcherFlags` (`--print-task`, `--dry-run`) from the root export; `taskFileDispatcher` passes the parsed flags on. Check what values mean (a number, a date, a known name) in the runnable, and report a bad one as a usage error. `parseRunnableArgs` stays exported for parsing outside `run`; it is pure, so a test passes its own args.
+Every core runnable declares its flags (a test enforces it). A task-file or Slack dispatcher declares the shared `dispatcherFlags` (`--print-task`, `--dry-run`) from the root export; `taskFileDispatcher` passes the parsed flags on. Check what values mean (a number, a date, a known name) in the runnable, and report a bad one as a usage error. `parseRunnableArgs` stays exported for parsing outside `run`; it is pure, so a test passes its own args.
 
 ## Manifests
 

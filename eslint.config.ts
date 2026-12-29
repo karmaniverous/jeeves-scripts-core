@@ -13,6 +13,8 @@ const config: Linter.Config[] = [
     tsconfigRootDir: import.meta.dirname,
     // R34, in code lines. The instance presets don't set it.
     maxLines: 300,
+    // Every test names the harm it prevents and the bug it catches (AGENTS.md).
+    justifyTests: true,
     // Core's build-output copy of packages/template, which is linted itself.
     ignores: ['packages/core/template/**'],
   }),

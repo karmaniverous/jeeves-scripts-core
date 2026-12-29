@@ -9,7 +9,7 @@
  */
 
 import type { TokenCategory } from '../types/token-metrics.js';
-import { TOKEN_CATEGORIES } from '../types/token-metrics.js';
+import { byCategory } from '../types/token-metrics.js';
 import { computeCosts } from './rate-card.js';
 
 /** Raw usage shape from OpenClaw transcripts. */
@@ -85,16 +85,11 @@ export function normalizeUsage(
   raw: RawUsage,
   modelKey: string,
 ): Record<TokenCategory, { count: number; cost: number }> {
-  const counts = {} as Record<TokenCategory, number>;
-  for (const cat of TOKEN_CATEGORIES) {
+  const counts = byCategory((cat) => {
     const count = raw[cat];
-    counts[cat] = typeof count === 'number' ? count : 0;
-  }
+    return typeof count === 'number' ? count : 0;
+  });
 
   const costs = computeCosts(modelKey, counts);
-  const result = {} as Record<TokenCategory, { count: number; cost: number }>;
-  for (const cat of TOKEN_CATEGORIES) {
-    result[cat] = { count: counts[cat], cost: costs[cat] };
-  }
-  return result;
+  return byCategory((cat) => ({ count: counts[cat], cost: costs[cat] }));
 }

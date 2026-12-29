@@ -17,7 +17,6 @@ import path from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import type { GithubRuleset } from '../../config/github-sync-files-schema.js';
-import type { GhResult } from '../../lib/gh.js';
 import type { SyncFilesSettings } from '../sync-files.js';
 import { gitBlobSha } from './file-sync.js';
 import {
@@ -189,21 +188,3 @@ export function useSyncFilesWorld(): (
     return w;
   };
 }
-
-/**
- * Answer the world's `gh` calls with `fn` first: a result is recorded as
- * a call and returned; `undefined` passes the call on to the world's
- * `gh`; a throw is a `gh` failure (not recorded).
- */
-export const interceptGh = (
-  x: GitHubWorld,
-  fn: (args: string[]) => GhResult | undefined,
-): void => {
-  const gh = x.deps.gh;
-  x.deps.gh = (args, options) => {
-    const r = fn(args);
-    if (r === undefined) return gh(args, options);
-    x.ghCalls.push(args);
-    return r;
-  };
-};

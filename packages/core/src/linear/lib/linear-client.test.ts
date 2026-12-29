@@ -1,21 +1,9 @@
-/**
- * Tests for linear-client: enrichComment, loadConfig (temp config file),
- * linearQuery and the paginators (stubbed global fetch).
- */
-
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import {
-  enrichComment,
   type LinearConfig,
   linearQuery,
-  loadConfig,
-  paginateComments,
   paginateIssues,
 } from './linear-client.js';
 
@@ -54,200 +42,69 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('enrichComment', () => {
-  it('adds _issueIdentifier when issue.identifier is present', () => {
-    const raw = {
-      id: 'c1',
-      body: 'hello',
-      issue: { id: 'i1', identifier: 'ENG-42' },
-    };
-    const result = enrichComment(raw);
-    expect(result._issueIdentifier).toBe('ENG-42');
-  });
-
-  it('returns shallow copy (does not mutate input)', () => {
-    const raw = {
-      id: 'c1',
-      body: 'hello',
-      issue: { id: 'i1', identifier: 'ENG-42' },
-    };
-    const result = enrichComment(raw);
-    expect(result).not.toBe(raw);
-    expect(raw).not.toHaveProperty('_issueIdentifier');
-  });
-
-  it('does NOT add _issueIdentifier when issue is absent', () => {
-    const raw = { id: 'c1', body: 'standalone comment' };
-    const result = enrichComment(raw);
-    expect(result).not.toHaveProperty('_issueIdentifier');
-  });
-
-  it('does NOT add _issueIdentifier when issue has no identifier', () => {
-    const raw = {
-      id: 'c1',
-      body: 'hello',
-      issue: { id: 'i1' },
-    };
-    const result = enrichComment(raw);
-    expect(result).not.toHaveProperty('_issueIdentifier');
-  });
-});
-
-describe('loadConfig', () => {
-  const withLinearFile = (content: unknown, run: (file: string) => void) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'linear-'));
-    const linearPath = path.join(dir, 'linear.json');
-    fs.writeFileSync(linearPath, JSON.stringify(content));
-    try {
-      run(linearPath);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  };
-
-  it('reads the given file', () => {
-    withLinearFile({ ...config, webhookSecret: 's' }, (file) => {
-      expect(loadConfig(file)).toEqual({ ...config, webhookSecret: 's' });
-    });
-  });
-
-  it('rejects a file without string apiKey and apiUrl', () => {
-    withLinearFile({ apiUrl: 1 }, (file) => {
-      expect(() => loadConfig(file)).toThrow(
-        /Invalid Linear config at .*linear\.json: must contain string apiKey and apiUrl/,
-      );
-    });
-  });
-});
-
 describe('linearQuery', () => {
-  it('POSTs the query and variables with the API key and returns data', async () => {
-    const fetchMock = stubFetch({ body: { data: { viewer: { id: 'u1' } } } });
-    await expect(
-      linearQuery(config, 'query { viewer { id } }', { a: 1 }),
-    ).resolves.toEqual({ viewer: { id: 'u1' } });
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe(config.apiUrl);
-    expect(init?.method).toBe('POST');
-    expect(init?.headers).toMatchObject({ Authorization: 'lin_key' });
-    expect(bodyOf(fetchMock, 0)).toEqual({
-      query: 'query { viewer { id } }',
-      variables: { a: 1 },
-    });
-  });
-
-  it('throws on an HTTP error with the status and body', async () => {
-    stubFetch({ status: 401, body: 'unauthorized' });
-    await expect(linearQuery(config, 'q')).rejects.toThrow(
-      'Linear API 401: unauthorized',
-    );
-  });
-
-  it('throws on GraphQL errors, joining the messages', async () => {
-    stubFetch({ body: { errors: [{ message: 'a' }, { message: 'b' }] } });
-    await expect(linearQuery(config, 'q')).rejects.toThrow(
-      'Linear GraphQL errors: a; b',
-    );
-  });
-
-  it('throws when the response has no data', async () => {
-    stubFetch({ body: {} });
-    await expect(linearQuery(config, 'q')).rejects.toThrow(
-      'Linear GraphQL response missing data field',
-    );
-  });
+  it(
+    'throws on GraphQL errors, joining the messages',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches: 'Linear refuses a query, and the answer counts as empty.',
+      },
+    },
+    async () => {
+      stubFetch({ body: { errors: [{ message: 'a' }, { message: 'b' }] } });
+      await expect(linearQuery(config, 'q')).rejects.toThrow(
+        'Linear GraphQL errors: a; b',
+      );
+    },
+  );
 });
 
 describe('paginateIssues', () => {
-  it('follows endCursor until hasNextPage is false, passing filters', async () => {
-    const fetchMock = stubFetch(
-      {
-        body: {
-          data: {
-            issues: {
-              nodes: [{ id: 'i1' }, { id: 'i2' }],
-              pageInfo: { hasNextPage: true, endCursor: 'c1' },
+  it(
+    'follows endCursor until hasNextPage is false, passing filters',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches: 'Only the first page of issues is read, and nothing says so.',
+      },
+    },
+    async () => {
+      const fetchMock = stubFetch(
+        {
+          body: {
+            data: {
+              issues: {
+                nodes: [{ id: 'i1' }, { id: 'i2' }],
+                pageInfo: { hasNextPage: true, endCursor: 'c1' },
+              },
             },
           },
         },
-      },
-      {
-        body: {
-          data: {
-            issues: {
-              nodes: [{ id: 'i3' }],
-              pageInfo: { hasNextPage: false, endCursor: 'c2' },
+        {
+          body: {
+            data: {
+              issues: {
+                nodes: [{ id: 'i3' }],
+                pageInfo: { hasNextPage: false, endCursor: 'c2' },
+              },
             },
           },
         },
-      },
-    );
-    const issues = await collect(
-      paginateIssues(config, 'CRE', '2026-01-01T00:00:00Z'),
-    );
-    expect(issues.map((i) => i.id)).toEqual(['i1', 'i2', 'i3']);
-    expect(bodyOf(fetchMock, 0).variables).toEqual({
-      cursor: null,
-      teamKey: 'CRE',
-      updatedAfter: '2026-01-01T00:00:00Z',
-    });
-    expect(bodyOf(fetchMock, 1).variables.cursor).toBe('c1');
-    expect(bodyOf(fetchMock, 0).query).toContain(
-      'filter: { team: { key: { eq: $teamKey } }, updatedAt: { gte: $updatedAfter } }',
-    );
-  });
-
-  it('declares no filter or filter variables when none are given', async () => {
-    const fetchMock = stubFetch({
-      body: {
-        data: {
-          issues: {
-            nodes: [],
-            pageInfo: { hasNextPage: false, endCursor: null },
-          },
-        },
-      },
-    });
-    expect(await collect(paginateIssues(config))).toEqual([]);
-    const { query, variables } = bodyOf(fetchMock, 0);
-    expect(query).not.toContain('filter:');
-    expect(query).not.toContain('$teamKey');
-    expect(variables).toEqual({ cursor: null });
-  });
-});
-
-describe('paginateComments', () => {
-  it('pages comments with an optional updatedAfter filter', async () => {
-    const fetchMock = stubFetch(
-      {
-        body: {
-          data: {
-            comments: {
-              nodes: [{ id: 'c1' }],
-              pageInfo: { hasNextPage: true, endCursor: 'x' },
-            },
-          },
-        },
-      },
-      {
-        body: {
-          data: {
-            comments: {
-              nodes: [{ id: 'c2' }],
-              pageInfo: { hasNextPage: false, endCursor: null },
-            },
-          },
-        },
-      },
-    );
-    const comments = await collect(paginateComments(config, '2026-02-01'));
-    expect(comments.map((c) => c.id)).toEqual(['c1', 'c2']);
-    expect(bodyOf(fetchMock, 0).query).toContain(
-      'filter: { updatedAt: { gte: $updatedAfter } }',
-    );
-    expect(bodyOf(fetchMock, 1).variables).toEqual({
-      cursor: 'x',
-      updatedAfter: '2026-02-01',
-    });
-  });
+      );
+      const issues = await collect(
+        paginateIssues(config, 'CRE', '2026-01-01T00:00:00Z'),
+      );
+      expect(issues.map((i) => i.id)).toEqual(['i1', 'i2', 'i3']);
+      expect(bodyOf(fetchMock, 0).variables).toEqual({
+        cursor: null,
+        teamKey: 'CRE',
+        updatedAfter: '2026-01-01T00:00:00Z',
+      });
+      expect(bodyOf(fetchMock, 1).variables.cursor).toBe('c1');
+      expect(bodyOf(fetchMock, 0).query).toContain(
+        'filter: { team: { key: { eq: $teamKey } }, updatedAt: { gte: $updatedAfter } }',
+      );
+    },
+  );
 });

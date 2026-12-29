@@ -91,10 +91,10 @@ const liveBrowser: ShareFetchBrowserDeps = {
 
 async function readBodyText(page: SharePage): Promise<string> {
   return page.evaluate(() => {
-    const d = globalThis as unknown as {
-      document?: { body?: { innerText?: unknown } };
-    };
-    const t = d.document?.body?.innerText;
+    // Runs in the page, whose DOM types this Node package doesn't load.
+    const d = Reflect.get(globalThis, 'document') as
+      { body?: { innerText?: unknown } } | undefined;
+    const t = d?.body?.innerText;
     return typeof t === 'string' ? t : '';
   });
 }

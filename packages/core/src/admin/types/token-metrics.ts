@@ -15,6 +15,16 @@ export const TOKEN_CATEGORIES: TokenCategory[] = [
   'cacheWrite',
 ];
 
+/** A record with a value for every token category. */
+export const byCategory = <T>(
+  valueOf: (category: TokenCategory) => T,
+): Record<TokenCategory, T> => ({
+  input: valueOf('input'),
+  output: valueOf('output'),
+  cacheRead: valueOf('cacheRead'),
+  cacheWrite: valueOf('cacheWrite'),
+});
+
 /** Aggregated count + cost for a single token category. */
 export interface TokenBucket {
   /** Tokens counted. */

@@ -33,13 +33,14 @@ import {
 } from './schema-v23-payloads.js';
 import { firstUsage, lastTurnUsageV23 } from './schema-v23-usage.js';
 import type {
+  DbRow,
   OpenClawDbSchema,
   SchemaContext,
   TranscriptEvent,
 } from './types.js';
 
 /** One `session_transcript_cold_archive_chunks` row, without its blob. */
-interface ChunkRow {
+interface ChunkRow extends DbRow {
   chunk_index: number;
   archive_name: string;
   archive_sha256: string;
@@ -73,7 +74,7 @@ function readChunkList(db: DatabaseSync, parent: ColdRow): ChunkRow[] {
     .prepare(
       'SELECT chunk_index, archive_name, archive_sha256, first_seq, last_seq, event_count, raw_bytes, archive_bytes FROM session_transcript_cold_archive_chunks WHERE session_id = ? ORDER BY chunk_index',
     )
-    .all(parent.session_id) as unknown as ChunkRow[];
+    .all(parent.session_id) as ChunkRow[];
   if (chunks.length > 0 && hashChunkList(chunks) !== parent.archive_sha256)
     throw new Error(
       `Cold archive ${parent.archive_name} does not match its chunks`,
@@ -122,7 +123,7 @@ const COLD_ROWS = `SELECT ${COLD_ROW_COLUMNS} FROM session_transcript_cold_archi
 export const schemaV42: OpenClawDbSchema = {
   version: 42,
   listTranscripts: (db, ctx) => {
-    const rows = db.prepare(COLD_ROWS).all() as unknown as ColdRow[];
+    const rows = db.prepare(COLD_ROWS).all() as ColdRow[];
     const cold = new Map(rows.map((r) => [`session:${r.session_id}`, r]));
     return schemaV23.listTranscripts(db, ctx).map((ref) => {
       const row = cold.get(ref.cursorKey);

@@ -23,9 +23,10 @@ import {
   slackChannelMetaSchema,
 } from '../config/slack-schema.js';
 
+const noChannels: Record<string, { homeDir?: string }> = {};
 const createMocks = () => ({
   block: undefined as Record<string, unknown> | undefined,
-  channels: {} as Record<string, { homeDir?: string }>,
+  channels: noChannels,
   openclaw: {} as unknown,
   stateDir: '',
   slackRoot: '',
@@ -155,13 +156,6 @@ export const seedHome = (): void => {
     '{"_content":"About"}',
   );
   mocks.channels = { C1: { homeDir: home } };
-};
-
-/** A preview's report, in its only run directory. */
-export const previewReport = (): string => {
-  const runs = path.join(jobDir(), 'runs');
-  const [run] = fs.readdirSync(runs);
-  return fs.readFileSync(path.join(runs, run ?? '', 'preview.md'), 'utf8');
 };
 
 /** Today's UTC date. */

@@ -4,10 +4,7 @@
  * Builds small, deterministic PDFs for the convert tests: US Letter pages
  * (612 x 792 points), each either a line of Helvetica text or, for `null`,
  * a filled grey rectangle and no text (what a scanned page looks like to a
- * text extractor). The committed fixtures under `fixtures/` are this
- * builder's output (`pdf-fixture.test.ts` checks they still match); to
- * regenerate them, run `npx tsx scripts/write-pdf-fixtures.ts` from
- * `packages/core`.
+ * text extractor).
  */
 
 /** Page width in points. */
@@ -59,18 +56,3 @@ export function buildPdf(pages: readonly (string | null)[]): Buffer {
   body += `trailer\n<< /Size ${String(objects.length + 1)} /Root 1 0 R >>\nstartxref\n${String(xref)}\n%%EOF\n`;
   return Buffer.from(body, 'ascii');
 }
-
-/** The fixtures under `fixtures/`, by file name. */
-export const pdfFixtures: Readonly<Record<string, readonly (string | null)[]>> =
-  {
-    'three-pages.pdf': [
-      'Page one of the sample document, with enough text to extract.',
-      'Page two of the sample document, with enough text to extract.',
-      'Page three of the sample document, with enough text to extract.',
-    ],
-    'textless-page.pdf': [
-      'Page one of the sample document, with enough text to extract.',
-      null,
-      'Page three of the sample document, with enough text to extract.',
-    ],
-  };

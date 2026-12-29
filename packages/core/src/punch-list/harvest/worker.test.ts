@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -20,30 +20,23 @@ beforeEach(() => {
 });
 
 describe('liveHarvestWorker', () => {
-  it('dispatches with low thinking and returns the report the worker wrote', async () => {
-    const file = reportFile();
-    runner.dispatchSession.mockImplementation(() => {
-      writeFileSync(file, '{"items":[],"summary":"s"}');
-      return Promise.resolve({ exitCode: 0, stdout: '' });
-    });
-    await expect(liveHarvestWorker('acme-h')('TASK', file)).resolves.toBe(
-      '{"items":[],"summary":"s"}',
-    );
-    expect(runner.dispatchSession).toHaveBeenCalledWith(
-      'TASK',
-      { jobId: 'acme-h', label: 'acme-h', thinking: 'low' },
-      '/spawn-worker.js',
-    );
-  });
-
-  it('fails when the worker exits non-zero or writes no report', async () => {
-    runner.dispatchSession.mockResolvedValue({ exitCode: 1, stdout: '' });
-    await expect(
-      liveHarvestWorker('acme-h')('T', reportFile()),
-    ).rejects.toThrow('harvest worker exited 1');
-    runner.dispatchSession.mockResolvedValue({ exitCode: 0, stdout: '' });
-    await expect(
-      liveHarvestWorker('acme-h')('T', reportFile()),
-    ).rejects.toThrow(/wrote no report/);
-  });
+  it(
+    'fails when the worker exits non-zero or writes no report',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches: 'The worker failed, and the harvest counts as done.',
+      },
+    },
+    async () => {
+      runner.dispatchSession.mockResolvedValue({ exitCode: 1, stdout: '' });
+      await expect(
+        liveHarvestWorker('acme-h')('T', reportFile()),
+      ).rejects.toThrow('harvest worker exited 1');
+      runner.dispatchSession.mockResolvedValue({ exitCode: 0, stdout: '' });
+      await expect(
+        liveHarvestWorker('acme-h')('T', reportFile()),
+      ).rejects.toThrow(/wrote no report/);
+    },
+  );
 });

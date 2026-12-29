@@ -1,11 +1,9 @@
 /**
  * @module slack/channel-meta/fakes.test-helper
  *
- * Fakes for the channel-meta tests: an in-memory {@link ArchiveFs}
- * (files by path, directories implied), a scripted Slack client that
- * records calls, and builders for settings, channels, workspaces and
- * report inputs.
- * Test-only.
+ * Fakes for the channel-meta tests: an in-memory {@link ArchiveFs} (files by
+ * path, directories implied), a scripted Slack client that records calls,
+ * and builders for settings, channels and workspaces. Test-only.
  */
 
 import path from 'node:path';
@@ -19,11 +17,8 @@ import {
 } from '../../config/slack-schema.js';
 import type { SlackClient } from '../../lib/slack-client.js';
 import type { ArchiveFs } from './archive.js';
-import type { ChannelFacts } from './gather.js';
 import type { ChannelMessage } from './messages.js';
 import type { PlatformPath } from './paths.js';
-import type { FieldPlan } from './plan.js';
-import type { ReportInput } from './report-input.js';
 import {
   type ChannelMetaSettings,
   resolveSettings,
@@ -80,15 +75,6 @@ export const human = (
   userName: { alias: 'A Person', is_bot: false },
 });
 
-/** A bot's message. */
-export const bot = (seconds: number, text: string): ChannelMessage => ({
-  ts: ts(seconds),
-  user: 'U0BOT',
-  botId: 'B0BOT',
-  text,
-  userName: { name: 'bot', is_bot: true },
-});
-
 /** The keys a `slack.channelMeta` block always needs. */
 export const REQUIRED = { timezone: 'UTC', serverKey: 'scripts' };
 
@@ -136,10 +122,6 @@ export const resolveWith = (
   over: Partial<SettingsDeps> = {},
 ): ReturnType<typeof resolveSettings> =>
   resolveSettings(blockOf(input), settingsDeps(over));
-
-/** A resolution's problem, or `(no problem)`. */
-export const problemOf = (s: ReturnType<typeof resolveSettings>): string =>
-  'problem' in s ? s.problem : '(no problem)';
 
 /**
  * Settings from a block, failing the test when they are incomplete. The
@@ -225,56 +207,5 @@ export const workspace = (
   channels,
   // Its bot knows every user (a preview's read-only owner lookup).
   client: scriptedSlack({ 'users.info': () => ({ user: {} }) }).client,
-  ...over,
-});
-
-/** A field plan with nothing to do. */
-export const FRESH: FieldPlan = { action: 'skip', reason: 'fresh' };
-
-/** Channel content a report or summary must never carry. */
-export const SECRETS = [
-  'SECRET PURPOSE',
-  'SECRET TOPIC',
-  'SECRET META',
-  'SECRET MESSAGE',
-];
-
-/** Every scope the job needs. */
-export const ALL_SCOPES = [
-  'channels:read',
-  'groups:read',
-  'channels:write.topic',
-  'groups:write.topic',
-];
-
-/** A channel's facts, its content made of {@link SECRETS}. */
-export const reportFacts = (
-  id: string,
-  over: Partial<ChannelFacts> = {},
-): ChannelFacts => ({
-  channel: channel(id, { purpose: 'SECRET PURPOSE', topic: 'SECRET TOPIC' }),
-  homeDir: `/h/${id}`,
-  homeDirExists: true,
-  meta: { file: 'm', content: 'SECRET META' },
-  recent: [human(1, 'SECRET MESSAGE')],
-  plans: { description: FRESH, topic: FRESH },
-  next: {},
-  ...over,
-});
-
-/** Report inputs: one workspace, one fresh channel. */
-export const reportInput = (over: Partial<ReportInput> = {}): ReportInput => ({
-  date: '2026-10-22',
-  preview: false,
-  workspaces: [
-    workspace('default', [channel('C1')], {
-      team: 'Acme & Co',
-      scopes: ALL_SCOPES,
-    }),
-  ],
-  facts: [reportFacts('C1')],
-  outcomes: [],
-  enabled: { description: true, topic: true },
-  textAccounts: new Set(['default']),
   ...over,
 });

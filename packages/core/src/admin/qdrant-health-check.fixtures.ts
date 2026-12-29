@@ -1,9 +1,8 @@
 /**
  * @module qdrant-health-check.fixtures
  *
- * Shared test fixtures for the qdrant-health-check test modules: real
- * fetch `Response` objects (so the helpers can't drift from the fetch
- * contract) and exec failure shapes.
+ * Test-only: real fetch `Response` objects, so the helpers can't drift from
+ * the fetch contract.
  */
 
 import type { CollectionInfo } from './qdrant-health-check.js';
@@ -33,14 +32,6 @@ export function okResponse(body: unknown): Response {
   });
 }
 
-/** Build a failed fetch Response. */
-export function errorResponse(
-  status = 503,
-  statusText = 'Service Unavailable',
-): Response {
-  return new Response('{}', { status, statusText });
-}
-
 /**
  * Build a /healthz Response. Real Qdrant returns text/plain
  * ("healthz check passed"), so `json()` rejects naturally and any
@@ -51,13 +42,6 @@ export function healthzResponse(ok = true, status = ok ? 200 : 503): Response {
     status,
     statusText: ok ? 'OK' : 'Service Unavailable',
     headers: { 'content-type': 'text/plain; charset=utf-8' },
-  });
-}
-
-/** Build an execSync failure shaped like Node's (message + stderr). */
-export function execFailure(command: string, stderr: string): Error {
-  return Object.assign(new Error(`Command failed: ${command}`), {
-    stderr: Buffer.from(stderr),
   });
 }
 

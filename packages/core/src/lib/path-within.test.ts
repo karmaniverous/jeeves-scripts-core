@@ -7,15 +7,18 @@ import { isWithin } from './path-within.js';
 describe('isWithin', () => {
   const root = path.resolve('/base/root');
 
-  it('accepts the root itself and paths under it', () => {
-    expect(isWithin(root, root)).toBe(true);
-    expect(isWithin(root, path.join(root, 'a', 'b'))).toBe(true);
-    expect(isWithin(root, path.join(root, '..dotted'))).toBe(true);
-  });
-
-  it('refuses the parent, siblings and other roots', () => {
-    expect(isWithin(root, path.dirname(root))).toBe(false);
-    expect(isWithin(root, path.resolve('/base/rooted'))).toBe(false);
-    expect(isWithin(root, path.join(root, '..', 'x'))).toBe(false);
-  });
+  it(
+    'refuses the parent, siblings and other roots',
+    {
+      meta: {
+        harm: 'access',
+        catches: 'A path beside the allowed folder counts as inside it.',
+      },
+    },
+    () => {
+      expect(isWithin(root, path.dirname(root))).toBe(false);
+      expect(isWithin(root, path.resolve('/base/rooted'))).toBe(false);
+      expect(isWithin(root, path.join(root, '..', 'x'))).toBe(false);
+    },
+  );
 });

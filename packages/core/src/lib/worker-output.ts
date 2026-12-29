@@ -72,16 +72,6 @@ function findFinalAssistant(messages: unknown): FinalAssistant | null {
   return null;
 }
 
-/**
- * Extract the text of the last assistant message that has any text.
- *
- * @param messages - History messages (oldest first).
- * @returns The final assistant text, or null when there is none.
- */
-export function extractFinalAssistantText(messages: unknown): string | null {
-  return findFinalAssistant(messages)?.text ?? null;
-}
-
 /** Why the gateway cut this message, or null when it arrived whole. */
 function truncationReason({ message, text }: FinalAssistant): string | null {
   const meta = message.__openclaw;

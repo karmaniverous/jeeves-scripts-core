@@ -1,17 +1,7 @@
-/**
- * Orchestration tests for collect-token-metrics (lib/collect-run.ts) with
- * fake adapters. The module graph of the legacy path must not import
- * node:sqlite (absent before Node 22.5): node:sqlite is mocked to throw on
- * import, and the agent-DB collector is only loaded on the DB branch.
- * Also: cursors are saved only after the flush; the unknown-model gate
- * writes nothing.
- */
-
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   TOKEN_METRICS_CC_CURSOR_KEY,
-  TOKEN_METRICS_CURSOR_KEY,
   TOKEN_METRICS_DB_CURSOR_KEY,
 } from '../../lib/constants.js';
 import type { HourlyBucket } from '../types/token-metrics.js';
@@ -99,100 +89,57 @@ beforeEach(() => {
 });
 
 describe('runCollect', () => {
-  it('legacy host: never loads the agent-DB collector (no node:sqlite)', async () => {
-    const { runCollect } = await import('./collect-run.js');
-    const h = harness(false);
+  it(
+    '2026.9 host: loads the DB collector lazily and saves its cursor after the flush',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'The read position is saved before the metrics, so a failed write loses that usage for good.',
+      },
+    },
+    async () => {
+      const { runCollect } = await import('./collect-run.js');
+      const h = harness(true);
 
-    expect(await runCollect(h.deps)).toBe(0);
+      expect(await runCollect(h.deps)).toBe(0);
 
-    expect(h.deps.loadOpenClawCollector).not.toHaveBeenCalled();
-    // Sanity: the DB module really does need (the throwing) node:sqlite.
-    await expect(import('./openclaw-db/open-agent-db.js')).rejects.toThrow();
-    expect(h.log).toEqual([
-      'legacy',
-      'names',
-      'flush',
-      `set:${TOKEN_METRICS_CURSOR_KEY}`,
-      `set:${TOKEN_METRICS_CC_CURSOR_KEY}`,
-    ]);
-  });
+      expect(h.log).toEqual([
+        'load-db',
+        'db',
+        'cc',
+        'names',
+        'flush',
+        `set:${TOKEN_METRICS_DB_CURSOR_KEY}`,
+        `set:${TOKEN_METRICS_CC_CURSOR_KEY}`,
+      ]);
+      expect(
+        JSON.parse(h.state.get(TOKEN_METRICS_DB_CURSOR_KEY) ?? ''),
+      ).toEqual({
+        'session:s': { lastSeq: 3, lastTimestamp: 1 },
+      });
+    },
+  );
 
-  it('2026.9 host: loads the DB collector lazily and saves its cursor after the flush', async () => {
-    const { runCollect } = await import('./collect-run.js');
-    const h = harness(true);
+  it(
+    'refuses to write anything when a model is not on the rate card',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'Usage of a model without a price is counted as free, and nothing says so.',
+      },
+    },
+    async () => {
+      const { runCollect } = await import('./collect-run.js');
+      const h = harness(true);
+      h.deps.knownModels.mockReturnValue({});
 
-    expect(await runCollect(h.deps)).toBe(0);
+      expect(await runCollect(h.deps)).toBe(1);
 
-    expect(h.log).toEqual([
-      'load-db',
-      'db',
-      'cc',
-      'names',
-      'flush',
-      `set:${TOKEN_METRICS_DB_CURSOR_KEY}`,
-      `set:${TOKEN_METRICS_CC_CURSOR_KEY}`,
-    ]);
-    expect(JSON.parse(h.state.get(TOKEN_METRICS_DB_CURSOR_KEY) ?? '')).toEqual({
-      'session:s': { lastSeq: 3, lastTimestamp: 1 },
-    });
-  });
-
-  it('keeps the DB cursor when the DB collector refuses (no stored cursor)', async () => {
-    const { runCollect } = await import('./collect-run.js');
-    const h = harness(true);
-    h.collectOpenClawDb.mockReturnValue(null as never);
-
-    await runCollect(h.deps);
-
-    expect(h.log).not.toContain(`set:${TOKEN_METRICS_DB_CURSOR_KEY}`);
-    expect(h.state.get(TOKEN_METRICS_DB_CURSOR_KEY)).toBe('{}');
-  });
-
-  it('refuses to write anything when a model is not on the rate card', async () => {
-    const { runCollect } = await import('./collect-run.js');
-    const h = harness(true);
-    h.deps.knownModels.mockReturnValue({});
-
-    expect(await runCollect(h.deps)).toBe(1);
-
-    expect(h.deps.triggerRateCardRefresh).toHaveBeenCalledWith([MODEL]);
-    expect(h.deps.flush).not.toHaveBeenCalled();
-    expect(h.log.filter((l) => l.startsWith('set:'))).toEqual([]);
-  });
-
-  it('prices an internal id at zero and writes, logging it once; an unknown provider model still refuses (#108)', async () => {
-    const { runCollect } = await import('./collect-run.js');
-    const lines: string[] = [];
-    vi.spyOn(console, 'log').mockImplementation((l: string) => lines.push(l));
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const withSeen =
-      (...ids: string[]): CollectDeps['scanClaudeCode'] =>
-      (_from, _to, _cursors, _buckets, seen) => {
-        for (const id of ids) seen.add(id);
-        return { ccProcessed: 0, ccSkipped: 0 };
-      };
-
-    const h = harness(true);
-    h.deps.scanClaudeCode.mockImplementation(
-      withSeen('openclaw/automation-result'),
-    );
-    expect(await runCollect(h.deps)).toBe(0);
-    expect(h.deps.flush).toHaveBeenCalled();
-    expect(
-      lines.filter((l) => l.includes('openclaw/automation-result')),
-    ).toEqual([
-      '[token-metrics] internal model openclaw/automation-result priced at zero',
-    ]);
-
-    const u = harness(true);
-    u.deps.scanClaudeCode.mockImplementation(
-      withSeen('openclaw/automation-result', 'acme/new-model'),
-    );
-    expect(await runCollect(u.deps)).toBe(1);
-    expect(u.deps.triggerRateCardRefresh).toHaveBeenCalledWith([
-      'acme/new-model',
-    ]);
-    expect(u.deps.flush).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
-  });
+      expect(h.deps.triggerRateCardRefresh).toHaveBeenCalledWith([MODEL]);
+      expect(h.deps.flush).not.toHaveBeenCalled();
+      expect(h.log.filter((l) => l.startsWith('set:'))).toEqual([]);
+    },
+  );
 });

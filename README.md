@@ -51,7 +51,7 @@ To release, copy `.env.local.template` to `.env.local` in the repo root once and
 
 ### Code Quality Standard
 
-Every file in this repo — library code, CLI code, tests, and tool config files alike — is linted with `repo-tools`' strict, type-aware ESLint config and type-checked with strict `tsc`. No file is excluded from type-aware linting and `eslint-disable` is never used; if a rule can't be satisfied the code is fixed instead. This repo adds three things of its own: `max-lines` holds every file to 300 code lines (blank lines and comments not counted) and core's non-test source to 300 raw lines, core's source may not call `process.exit`, and `noUncheckedIndexedAccess` is on. Vitest enforces coverage per file.
+Every file in this repo — library code, CLI code, tests, and tool config files alike — is linted with `repo-tools`' strict, type-aware ESLint config and type-checked with strict `tsc`. No file is excluded from type-aware linting and `eslint-disable` is never used; if a rule can't be satisfied the code is fixed instead. This repo adds three things of its own: `max-lines` holds every file to 300 code lines (blank lines and comments not counted) and core's non-test source to 300 raw lines, core's source may not call `process.exit`, and `noUncheckedIndexedAccess` is on.
 
 Two configs are this repo's own rather than the shared preset. `packages/core/rollup.config.ts` emits one file per module, because the registry loads each runnable by itself; the template's configs extend core's instance presets, because an instance doesn't install `repo-tools`. Rollup stays at 4, which `repo-tools` requires.
 

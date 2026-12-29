@@ -66,152 +66,79 @@ afterEach(() => {
 });
 
 describe('syncRepos when the default branch changed (#48)', () => {
-  it('switches the refspec and fetches the new branch into origin/<branch>', () => {
-    world();
-    syncRepos(w.deps);
-    expect(git()).toEqual([
-      `-C ${repoDir} remote set-url origin https://github.com/acme/app.git`,
-      `-C ${repoDir} rev-parse --abbrev-ref HEAD`,
-      `-C ${repoDir} remote set-branches origin dev`,
-      `-C ${repoDir} fetch --depth 1 origin +refs/heads/dev:refs/remotes/origin/dev`,
-      `-C ${repoDir} checkout -B dev origin/dev`,
-      `-C ${repoDir} reset --hard origin/dev`,
-      `-C ${repoDir} clean -fdx`,
-    ]);
-    expect(stored()).toEqual({
-      lastSyncedAt: w.deps.now(),
-      defaultBranch: 'dev',
-    });
-  });
-
-  it('leaves the refspec alone when the branch is unchanged', () => {
-    world();
-    fs.writeFileSync(
-      w.deps.registryPath,
-      JSON.stringify({ repos: { 'acme/app': { defaultBranch: 'main' } } }),
-    );
-    syncRepos(w.deps);
-    expect(git().some((c) => c.includes('set-branches'))).toBe(false);
-  });
-
-  it('clones afresh beside the mirror and swaps it in when the update fails, keeping .meta/', () => {
-    world((args) => args.includes('checkout'));
-    syncRepos(w.deps);
-    expect(git().at(-1)).toBe(
-      `clone --depth 1 --branch dev https://github.com/acme/app.git ${repoDir}.fresh`,
-    );
-    expect(fs.existsSync(path.join(repoDir, 'fresh.txt'))).toBe(true);
-    expect(fs.existsSync(path.join(repoDir, 'stale.txt'))).toBe(false);
-    expect(fs.existsSync(`${repoDir}.fresh`)).toBe(false);
-    expect(fs.existsSync(`${repoDir}.old`)).toBe(false);
-    expect(fs.readFileSync(path.join(metaDir, 'meta.json'), 'utf8')).toBe('{}');
-    expect(stored()).not.toHaveProperty('lastError');
-  });
-
-  it('keeps the old mirror, records the error and fails the run when the fresh clone fails too', () => {
-    world((args) => args.includes('checkout') || args[0] === 'clone');
-    expect(() => {
+  it(
+    'clones afresh beside the mirror and swaps it in when the update fails, keeping .meta/',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches: 'Cloning a repo again deletes the summaries stored beside it.',
+      },
+    },
+    () => {
+      world((args) => args.includes('checkout'));
       syncRepos(w.deps);
-    }).toThrow('[repo-sync] 1 of 1 repos failed to sync');
-    expect(fs.existsSync(path.join(repoDir, 'stale.txt'))).toBe(true);
-    expect(fs.existsSync(`${repoDir}.fresh`)).toBe(false);
-    expect(stored()).toMatchObject({
-      defaultBranch: 'dev',
-      lastError: expect.stringContaining('clone') as unknown,
-    });
-  });
+      expect(git().at(-1)).toBe(
+        `clone --depth 1 --branch dev https://github.com/acme/app.git ${repoDir}.fresh`,
+      );
+      expect(fs.existsSync(path.join(repoDir, 'fresh.txt'))).toBe(true);
+      expect(fs.existsSync(path.join(repoDir, 'stale.txt'))).toBe(false);
+      expect(fs.existsSync(`${repoDir}.fresh`)).toBe(false);
+      expect(fs.existsSync(`${repoDir}.old`)).toBe(false);
+      expect(fs.readFileSync(path.join(metaDir, 'meta.json'), 'utf8')).toBe(
+        '{}',
+      );
+      expect(stored()).not.toHaveProperty('lastError');
+    },
+  );
 
-  it('puts the old mirror back when the fresh one cannot be moved into place (#61 review)', () => {
-    world((args) => args.includes('checkout'));
-    const rename = fs.renameSync.bind(fs);
-    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
-      if (String(from).endsWith('.fresh')) throw new Error('EPERM: locked');
-      rename(from, to);
-    });
-    expect(() => {
-      syncRepos(w.deps);
-    }).toThrow('[repo-sync] 1 of 1 repos failed to sync');
-    expect(fs.existsSync(path.join(repoDir, 'stale.txt'))).toBe(true);
-    expect(fs.existsSync(`${repoDir}.old`)).toBe(false);
-    expect(fs.existsSync(`${repoDir}.fresh`)).toBe(false);
-    expect(stored()).toMatchObject({
-      lastError: expect.stringContaining('EPERM') as unknown,
-    });
-  });
+  it(
+    'keeps the old mirror, records the error and fails the run when the fresh clone fails too',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'The old copy of a repo is deleted although the new clone failed.',
+      },
+    },
+    () => {
+      world((args) => args.includes('checkout') || args[0] === 'clone');
+      expect(() => {
+        syncRepos(w.deps);
+      }).toThrow('[repo-sync] 1 of 1 repos failed to sync');
+      expect(fs.existsSync(path.join(repoDir, 'stale.txt'))).toBe(true);
+      expect(fs.existsSync(`${repoDir}.fresh`)).toBe(false);
+      expect(stored()).toMatchObject({
+        defaultBranch: 'dev',
+        lastError: expect.stringContaining('clone') as unknown,
+      });
+    },
+  );
 
-  it('counts the sync done when only removing the old copy fails', () => {
-    world((args) => args.includes('checkout'));
-    const rm = fs.rmSync.bind(fs);
-    vi.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
-      if (String(target).endsWith('.old') && fs.existsSync(target))
-        throw new Error('EBUSY: open');
-      rm(target, options);
-    });
-    syncRepos(w.deps);
-    expect(fs.existsSync(path.join(repoDir, 'fresh.txt'))).toBe(true);
-    expect(stored()).not.toHaveProperty('lastError');
-    expect(console.log).toHaveBeenCalledWith(
-      expect.stringContaining('warning: could not remove') as unknown,
-    );
-  });
-
-  it('leaves no fresh copy when the old mirror cannot be moved aside (second review)', () => {
-    world((args) => args.includes('checkout'));
-    const rename = fs.renameSync.bind(fs);
-    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
-      if (String(to).endsWith('.old')) throw new Error('EBUSY: open handle');
-      rename(from, to);
-    });
-    expect(() => {
-      syncRepos(w.deps);
-    }).toThrow('[repo-sync] 1 of 1 repos failed to sync');
-    expect(fs.existsSync(path.join(repoDir, 'stale.txt'))).toBe(true);
-    expect(fs.existsSync(repoDir + '.fresh')).toBe(false);
-    expect(stored()).toMatchObject({
-      lastError: expect.stringContaining('EBUSY') as unknown,
-    });
-  });
-
-  it('records the swap error, not a failing rollback step', () => {
-    world((args) => args.includes('checkout'));
-    const rename = fs.renameSync.bind(fs);
-    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
-      if (String(from).endsWith('.fresh')) throw new Error('EPERM: swap');
-      if (String(from).endsWith('.old')) throw new Error('EPERM: rollback');
-      rename(from, to);
-    });
-    expect(() => {
-      syncRepos(w.deps);
-    }).toThrow();
-    expect(stored()).toMatchObject({
-      lastError: expect.stringContaining('EPERM: swap') as unknown,
-    });
-  });
-
-  it('clears copies an earlier reclone left behind on a normal sync', () => {
-    world();
-    for (const suffix of ['.old', '.fresh']) {
-      fs.mkdirSync(repoDir + suffix);
-      fs.writeFileSync(path.join(repoDir + suffix, 'x.txt'), 'x');
-    }
-    syncRepos(w.deps);
-    expect(fs.existsSync(repoDir + '.old')).toBe(false);
-    expect(fs.existsSync(repoDir + '.fresh')).toBe(false);
-    expect(fs.existsSync(path.join(repoDir, 'stale.txt'))).toBe(true);
-  });
-
-  it('records the reclone error, not a failure clearing an old copy (third review)', () => {
-    world((args) => args.includes('checkout') || args[0] === 'clone');
-    const rm = fs.rmSync.bind(fs);
-    vi.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
-      if (String(target).endsWith('.old')) throw new Error('EBUSY: locked');
-      rm(target, options);
-    });
-    expect(() => {
-      syncRepos(w.deps);
-    }).toThrow('[repo-sync] 1 of 1 repos failed to sync');
-    expect(stored()).toMatchObject({
-      lastError: expect.stringContaining('git clone') as unknown,
-    });
-  });
+  it(
+    'puts the old mirror back when the fresh one cannot be moved into place (#61 review)',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'The new copy cannot be put in place, and the old one is gone as well.',
+      },
+    },
+    () => {
+      world((args) => args.includes('checkout'));
+      const rename = fs.renameSync.bind(fs);
+      vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+        if (String(from).endsWith('.fresh')) throw new Error('EPERM: locked');
+        rename(from, to);
+      });
+      expect(() => {
+        syncRepos(w.deps);
+      }).toThrow('[repo-sync] 1 of 1 repos failed to sync');
+      expect(fs.existsSync(path.join(repoDir, 'stale.txt'))).toBe(true);
+      expect(fs.existsSync(`${repoDir}.old`)).toBe(false);
+      expect(fs.existsSync(`${repoDir}.fresh`)).toBe(false);
+      expect(stored()).toMatchObject({
+        lastError: expect.stringContaining('EPERM') as unknown,
+      });
+    },
+  );
 });

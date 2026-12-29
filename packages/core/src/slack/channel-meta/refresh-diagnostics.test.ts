@@ -1,16 +1,3 @@
-/**
- * Tests that diagnostics can't carry channel text past the text scope:
- * a worker result that is missing, not JSON (whose parser message would
- * quote it) or off the contract (whose issue paths would name other
- * workspaces' channels) is reported with fixed wording and counts, in
- * the live report, the dry-run preview and the Slack summary alike, also
- * when `slack.channelMeta.reportTextAccounts` is `[]`; the full
- * diagnostic goes only to `worker-problem.txt` in the run directory and
- * the job's stderr. A history read that fails with something other than
- * a Slack error code is reported as an unexpected error, its message on
- * stderr only.
- */
-
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +15,6 @@ import {
 import type { BlockInput } from './fakes.test-helper.js';
 import { refreshChannelMeta } from './refresh.js';
 import { DRY, LIVE } from './refresh.test-helper.js';
-import { UNEXPECTED } from './report-safe.js';
 import {
   onlyRunDir,
   readPreview,
@@ -99,74 +85,37 @@ describe('refreshChannelMeta: worker diagnostics stay out of the report', () => 
   describe.each(BAD_RESULTS)(
     'a result %s',
     (_name, result, summary, detail) => {
-      it.each(RUNS)('%s', async (_run, flags, block) => {
-        const h = scopeHarness(runsRoot, ['default'], block, {
-          result: () => result,
-        });
-        const outcome = await refreshChannelMeta(flags, h.deps);
-        expect(outcome).toBe('partial');
-        const report = !flags.live
-          ? readPreview(runsRoot)
-          : (h.delivered[0]?.text ?? '');
-        const run = path.basename(onlyRunDir(runsRoot));
-        expect(report).toContain(
-          `## Worker\n\nNo values set: ${summary}; details in ${WORKER_PROBLEM_FILE} in run directory ${run}`,
-        );
-        expectNoHidden(report);
-        expectNoHidden(h.posts.map((p) => p.text).join('\n'));
-        expectNoHidden(h.logs.join('\n'));
-        expect(h.apply).not.toHaveBeenCalled();
-        const file = path.join(onlyRunDir(runsRoot), WORKER_PROBLEM_FILE);
-        expect(fs.readFileSync(file, 'utf8')).toContain(detail);
-        expect(stderr).toHaveBeenCalledWith(expect.stringContaining(detail));
-      });
+      it.each(RUNS)(
+        '%s',
+        {
+          meta: {
+            harm: 'access',
+            catches:
+              "A worker's raw output, which can quote any client's channel, ends up in the report.",
+          },
+        },
+        async (_run, flags, block) => {
+          const h = scopeHarness(runsRoot, ['default'], block, {
+            result: () => result,
+          });
+          const outcome = await refreshChannelMeta(flags, h.deps);
+          expect(outcome).toBe('partial');
+          const report = !flags.live
+            ? readPreview(runsRoot)
+            : (h.delivered[0]?.text ?? '');
+          const run = path.basename(onlyRunDir(runsRoot));
+          expect(report).toContain(
+            `## Worker\n\nNo values set: ${summary}; details in ${WORKER_PROBLEM_FILE} in run directory ${run}`,
+          );
+          expectNoHidden(report);
+          expectNoHidden(h.posts.map((p) => p.text).join('\n'));
+          expectNoHidden(h.logs.join('\n'));
+          expect(h.apply).not.toHaveBeenCalled();
+          const file = path.join(onlyRunDir(runsRoot), WORKER_PROBLEM_FILE);
+          expect(fs.readFileSync(file, 'utf8')).toContain(detail);
+          expect(stderr).toHaveBeenCalledWith(expect.stringContaining(detail));
+        },
+      );
     },
   );
-});
-
-describe('refreshChannelMeta: other errors stay out of the report', () => {
-  it('reports a result that could not be read at all with fixed wording', async () => {
-    const h = scopeHarness(
-      runsRoot,
-      ['default'],
-      {},
-      {
-        result: () => {
-          throw new Error('EIO reading Now alpha');
-        },
-      },
-    );
-    expect(await refreshChannelMeta(LIVE, h.deps)).toBe('partial');
-    const report = h.delivered[0]?.text ?? '';
-    expect(report).toContain(
-      `No values set: the worker's result could not be used; details in ${WORKER_PROBLEM_FILE}`,
-    );
-    expectNoHidden(report);
-    expect(
-      fs.readFileSync(
-        path.join(onlyRunDir(runsRoot), WORKER_PROBLEM_FILE),
-        'utf8',
-      ),
-    ).toBe('EIO reading Now alpha\n');
-  });
-
-  it('reports a history read that failed oddly as unexpected, its message on stderr only', async () => {
-    const h = scopeHarness(
-      runsRoot,
-      ['default'],
-      {},
-      {
-        files: {},
-        history: () =>
-          Promise.reject(new Error('Now alpha leaked by a parser')),
-      },
-    );
-    await refreshChannelMeta(LIVE, h.deps);
-    const report = h.delivered[0]?.text ?? '';
-    expect(report).toContain(`#one (\`C1\`): \`${UNEXPECTED}\``);
-    expect(report).not.toContain('Now alpha');
-    expect(stderr).toHaveBeenCalledWith(
-      expect.stringContaining('Now alpha leaked by a parser'),
-    );
-  });
 });

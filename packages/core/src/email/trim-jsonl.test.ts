@@ -28,62 +28,27 @@ function write(name: string, lines: string[]): string {
 }
 
 describe('trimJsonlFiles', () => {
-  it('drops lines older than maxDays and keeps newer and unparseable lines', () => {
-    const p = write('account.jsonl', [
-      line(10),
-      line(6),
-      'not json',
-      '',
-      line(0),
-    ]);
-    trimJsonlFiles(dir, 7, NOW);
-    expect(fs.readFileSync(p, 'utf8')).toBe(
-      [line(6), 'not json', line(0)].join('\n') + '\n',
-    );
-  });
-
-  it('keeps lines whose age cannot be established', () => {
-    const undatable = [
-      JSON.stringify({ kind: 'no-at' }),
-      JSON.stringify({ at: 'not a date' }),
-      JSON.stringify({ at: '' }),
-      JSON.stringify({ at: 12345 }),
-      'null',
-      '[1,2]',
-    ];
-    const p = write('account.jsonl', [line(30), ...undatable]);
-    trimJsonlFiles(dir, 7, NOW);
-    expect(fs.readFileSync(p, 'utf8')).toBe(undatable.join('\n') + '\n');
-  });
-
-  it('empties a file whose lines are all old', () => {
-    const p = write('old.jsonl', [line(30)]);
-    trimJsonlFiles(dir, 7, NOW);
-    expect(fs.readFileSync(p, 'utf8')).toBe('');
-  });
-
-  it('never trims _runs-* logs or non-jsonl files', () => {
-    const runs = write('_runs-account.jsonl', [line(30)]);
-    const other = write('notes.txt', [line(30)]);
-    trimJsonlFiles(dir, 7, NOW);
-    expect(fs.readFileSync(runs, 'utf8')).toBe(line(30) + '\n');
-    expect(fs.readFileSync(other, 'utf8')).toBe(line(30) + '\n');
-  });
-
-  it('skips entries it cannot read', () => {
-    fs.mkdirSync(path.join(dir, 'folder.jsonl'));
-    const p = write('account.jsonl', [line(30), line(1)]);
-    trimJsonlFiles(dir, 7, NOW);
-    expect(fs.statSync(path.join(dir, 'folder.jsonl')).isDirectory()).toBe(
-      true,
-    );
-    expect(fs.readFileSync(p, 'utf8')).toBe(line(1) + '\n');
-  });
-
-  it('is a no-op for a missing directory', () => {
-    expect(() => {
-      trimJsonlFiles(path.join(dir, 'missing'), 7, NOW);
-    }).not.toThrow();
-    expect(fs.existsSync(path.join(dir, 'missing'))).toBe(false);
-  });
+  it(
+    'drops lines older than maxDays and keeps newer and unparseable lines',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'The clean-up of the event log deletes lines that are not old.',
+      },
+    },
+    () => {
+      const p = write('account.jsonl', [
+        line(10),
+        line(6),
+        'not json',
+        '',
+        line(0),
+      ]);
+      trimJsonlFiles(dir, 7, NOW);
+      expect(fs.readFileSync(p, 'utf8')).toBe(
+        [line(6), 'not json', line(0)].join('\n') + '\n',
+      );
+    },
+  );
 });

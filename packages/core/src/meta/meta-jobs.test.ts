@@ -1,8 +1,3 @@
-/**
- * Tests for the meta lifecycle jobs over a temp entity tree: disabling old
- * synthesised metas, and sweeping rejected and duplicate entities.
- */
-
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,70 +53,100 @@ afterEach(() => {
 });
 
 describe('disableOldMeta', () => {
-  it('disables synthesised metas past the age limit and counts every other case', () => {
-    entity('old', { meetingDate: '2026-01-01', _content: 'x' });
-    entity('header-date', { _content: '# Standup 2026-02-01\n...' });
-    entity('recent', { date: '2026-05-25', _content: 'x' });
-    entity('no-content', { date: '2026-01-01' });
-    entity('no-date', { _content: 'no date here' });
-    entity('done', { _disabled: true });
-    entity('bad', '{oops');
-    fs.mkdirSync(path.join(root, 'no-meta'));
-    disableOldMeta({ entityTypes: types, entityDirs: dirsOf, now: () => NOW });
-    expect(readMeta('old')._disabled).toBe(true);
-    expect(readMeta('header-date')._disabled).toBe(true);
-    expect(readMeta('recent')._disabled).toBeUndefined();
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? '{}')).toEqual({
-      entityType: 'meetings',
-      maxAgeDays: 30,
-      scanned: 7,
-      disabled: 2,
-      alreadyDisabled: 1,
-      skippedNoContent: 1,
-      skippedNoDate: 1,
-      skippedRecent: 1,
-      cutoffDate: '2026-05-02',
-    });
-  });
+  it(
+    'disables synthesised metas past the age limit and counts every other case',
+    {
+      meta: {
+        harm: 'silent-failure',
+        catches:
+          'Summaries that are still in use are switched off and grow old.',
+      },
+    },
+    () => {
+      entity('old', { meetingDate: '2026-01-01', _content: 'x' });
+      entity('header-date', { _content: '# Standup 2026-02-01\n...' });
+      entity('recent', { date: '2026-05-25', _content: 'x' });
+      entity('no-content', { date: '2026-01-01' });
+      entity('no-date', { _content: 'no date here' });
+      entity('done', { _disabled: true });
+      entity('bad', '{oops');
+      fs.mkdirSync(path.join(root, 'no-meta'));
+      disableOldMeta({
+        entityTypes: types,
+        entityDirs: dirsOf,
+        now: () => NOW,
+      });
+      expect(readMeta('old')._disabled).toBe(true);
+      expect(readMeta('header-date')._disabled).toBe(true);
+      expect(readMeta('recent')._disabled).toBeUndefined();
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0] ?? '{}')).toEqual({
+        entityType: 'meetings',
+        maxAgeDays: 30,
+        scanned: 7,
+        disabled: 2,
+        alreadyDisabled: 1,
+        skippedNoContent: 1,
+        skippedNoDate: 1,
+        skippedRecent: 1,
+        cutoffDate: '2026-05-02',
+      });
+    },
+  );
 });
 
 describe('sweepDuplicates', () => {
-  it('deletes rejected entities and merges duplicates (by sibling id or path) into the original', () => {
-    entity('rejected', { nonMeeting: true });
-    const original = entity('orig', { title: 'o' }, { 'notes.md': 'original' });
-    entity(
-      'dup',
-      { duplicateOf: 'orig' },
-      { 'notes.md': 'dup copy', 'extra/transcript.md': 't' },
-    );
-    entity('dup2', { duplicate_of: original }, { 'more.md': 'm' });
-    entity('dangling', { DuplicateOf: 'nowhere' });
-    entity('self', { duplicateOf: 'self' });
-    entity('plain', { title: 'p' });
-    sweepDuplicates({ entityTypes: types, entityDirs: dirsOf });
-    expect(fs.existsSync(path.join(root, 'rejected'))).toBe(false);
-    expect(fs.existsSync(path.join(root, 'dup'))).toBe(false);
-    expect(fs.existsSync(path.join(root, 'dup2'))).toBe(false);
-    expect(fs.readFileSync(path.join(original, 'notes.md'), 'utf8')).toBe(
-      'original',
-    );
-    expect(
-      fs.readFileSync(path.join(original, 'extra', 'transcript.md'), 'utf8'),
-    ).toBe('t');
-    expect(fs.existsSync(path.join(original, 'more.md'))).toBe(true);
-    expect(fs.existsSync(path.join(root, 'self'))).toBe(true);
-    expect(lines).toContain(
-      `[skip] Root does not exist: ${path.join(root, 'missing')}`,
-    );
-    expect(lines).toContain(
-      `[skip] Self-reference: ${path.join(root, 'self')}`,
-    );
-    expect(lines).toContain('Rejected entities removed: 1');
-    expect(lines).toContain('Duplicates found: 4');
-    expect(lines).toContain('Merged: 2');
-    expect(lines).toContain('Files copied: 2');
-    expect(lines).toContain('Directories deleted: 3');
-    expect(lines).toContain('Errors: 1');
-  });
+  it(
+    'deletes rejected entities and merges duplicates (by sibling id or path) into the original',
+    {
+      meta: {
+        harm: 'data-loss',
+        catches:
+          'The clean-up of duplicates deletes the original or its history.',
+      },
+    },
+    () => {
+      entity('rejected', { nonMeeting: true });
+      const original = entity(
+        'orig',
+        { title: 'o' },
+        { 'notes.md': 'original' },
+      );
+      entity(
+        'dup',
+        { duplicateOf: 'orig' },
+        { 'notes.md': 'dup copy', 'extra/transcript.md': 't' },
+      );
+      entity('dup2', { duplicate_of: original }, { 'more.md': 'm' });
+      entity('dangling', { DuplicateOf: 'nowhere' });
+      entity('self', { duplicateOf: 'self' });
+      entity('plain', { title: 'p', nonMeeting: false });
+      sweepDuplicates({ entityTypes: types, entityDirs: dirsOf });
+      expect(fs.existsSync(path.join(root, 'rejected'))).toBe(false);
+      expect(fs.existsSync(path.join(root, 'dup'))).toBe(false);
+      expect(fs.existsSync(path.join(root, 'dup2'))).toBe(false);
+      expect(fs.readFileSync(path.join(original, 'notes.md'), 'utf8')).toBe(
+        'original',
+      );
+      expect(
+        fs.readFileSync(path.join(original, 'extra', 'transcript.md'), 'utf8'),
+      ).toBe('t');
+      expect(fs.existsSync(path.join(original, 'more.md'))).toBe(true);
+      expect(fs.existsSync(path.join(root, 'self'))).toBe(true);
+      expect(fs.existsSync(path.join(root, 'dangling'))).toBe(true);
+      expect(fs.existsSync(path.join(root, 'plain'))).toBe(true);
+      expect(lines).toContain(
+        `[skip] Root does not exist: ${path.join(root, 'missing')}`,
+      );
+      expect(lines).toContain(
+        `[skip] Self-reference: ${path.join(root, 'self')}`,
+      );
+      expect(lines).toContain('Rejected entities removed: 1');
+      expect(lines).toContain('Duplicates found: 4');
+      expect(lines).toContain('Merged: 2');
+      expect(lines).toContain('Files copied: 2');
+      expect(lines).toContain('Directories deleted: 3');
+      expect(lines).toContain('Errors: 1');
+    },
+  );
 });

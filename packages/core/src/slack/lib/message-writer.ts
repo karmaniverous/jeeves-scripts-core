@@ -74,9 +74,9 @@ export function writeMessage(
       };
 
       // Persist voice memo / audio transcripts from Slack's native transcription
-      const raw = f as unknown as Record<string, unknown>;
-      const transcription = raw.transcription as
-        { status?: string; preview?: { content?: string } } | undefined;
+      const { transcription } = f as SlackFileMetadata & {
+        transcription?: { status?: string; preview?: { content?: string } };
+      };
       if (
         transcription?.status === 'complete' &&
         transcription.preview?.content

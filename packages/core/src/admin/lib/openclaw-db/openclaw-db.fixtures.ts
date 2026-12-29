@@ -13,8 +13,6 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, vi } from 'vitest';
 
-import type { HourlyBucket } from '../../types/token-metrics.js';
-
 /** A transcript session header line. */
 export const header = (id: string): string =>
   JSON.stringify({ type: 'session', version: 3, id });
@@ -49,8 +47,6 @@ export const usage = (tsIso: string, input = 100, output = 50): string =>
 export const T10 = '2026-06-15T10:30:00Z';
 /** 11:30 on the fixture day. */
 export const T11 = '2026-06-15T11:30:00Z';
-/** Milliseconds of an ISO timestamp. */
-export const ms = (iso: string): number => new Date(iso).getTime();
 
 /**
  * Suite hooks: a temp root holding `token-rates.json` (one model), console
@@ -84,15 +80,3 @@ export const useOpenClawDbRoot = (): (() => string) => {
   });
   return () => root;
 };
-
-/** The input token count of the Sonnet model in one channel of one hour. */
-export function inputCount(
-  buckets: Map<string, HourlyBucket>,
-  hour: string,
-  channel: string,
-): number {
-  return (
-    buckets.get(hour)?.channels[channel]?.models['anthropic/claude-sonnet-4-6']
-      ?.input.count ?? 0
-  );
-}
