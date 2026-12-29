@@ -6,7 +6,13 @@
  * `archive_undo_marker`, which isn't read here. What is new beside them
  * (trajectory archives, marks for the clean-up of archived transcripts)
  * isn't read either, and archives keep their format. So schema 48 reuses the
- * schema-42 reader.
+ * schema-42 reader. Two things did change in OpenClaw itself:
+ *
+ * - The calls that summarize a long chat are recorded, as events of a kind of
+ *   their own (`usage-parser.ts`).
+ * - With `session.maintenance.coldStorage.detachArchivedAfterDays`, which is
+ *   unset by default, an archived chat leaves the database after that time.
+ *   This reader doesn't find it any more.
  */
 
 import { schemaV42 } from './schema-v42.js';
