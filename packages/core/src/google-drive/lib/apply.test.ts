@@ -80,6 +80,12 @@ describe('apply', () => {
     },
     () => {
       put('locked/.meta/.lock');
+      const minuteAgo = Date.now() / 1000 - 60;
+      fs.utimesSync(
+        path.join(root, 'locked/.meta/.lock'),
+        minuteAgo,
+        minuteAgo,
+      );
       expect(pruneDirs(root, new Set(), ['locked'], 30)).toEqual({
         removedDirs: [],
         heldLocks: ['locked'],

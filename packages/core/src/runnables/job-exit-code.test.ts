@@ -16,10 +16,7 @@ import {
   mirrorFolderDeps,
 } from '../google-drive/mirror-folder.js';
 import { googleDriveSync, googleDriveSyncDeps } from '../google-drive/sync.js';
-import {
-  jiraTempDir,
-  jiraTestDeps,
-} from '../jira/lib/jira-deps.test-helper.js';
+import { jiraTestDeps } from '../jira/lib/jira-deps.test-helper.js';
 import { sortJiraBacklog } from '../jira/sort-backlog.js';
 import { fakeFetch } from '../lib/fake-fetch.test-helper.js';
 import { fakeRunnerClient } from '../lib/fake-runner-client.test-helper.js';
@@ -66,7 +63,7 @@ const FAILING: [id: string, run: () => Promise<void>][] = [
       sortJiraBacklog(
         { live: true },
         jiraTestDeps(
-          jiraTempDir(),
+          dir,
           fakeFetch(() => ({ body: {} })),
           {
             boardId: undefined,

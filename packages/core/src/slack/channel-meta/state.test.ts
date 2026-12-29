@@ -15,21 +15,24 @@ afterEach(() => {
 });
 
 describe('loadState', () => {
-  it.each(['not json', '{"version":1}'])(
-    'fails on the damaged state %s',
+  it(
+    'fails on a state file that is damaged or cannot be read',
     {
       meta: {
         harm: 'unwanted-run',
         catches:
-          "A damaged state file counts as empty, so every channel's description and topic is written again.",
+          "A state file that can't be read counts as empty, so every channel's description and topic is written again.",
       },
     },
-    (text) => {
+    () => {
       const file = path.join(root, 'state.json');
-      fs.writeFileSync(file, text);
-      expect(() => loadState(file)).toThrow(
-        'is not valid slack-refresh-channel-meta state',
-      );
+      for (const text of ['not json', '{"version":1}']) {
+        fs.writeFileSync(file, text);
+        expect(() => loadState(file)).toThrow(
+          'is not valid slack-refresh-channel-meta state',
+        );
+      }
+      expect(() => loadState(root)).toThrow('EISDIR');
     },
   );
 });

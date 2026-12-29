@@ -26,7 +26,6 @@ const MULTI_SILO_CONFIG = {
           { githubOrg: 'acme-labs', relativePath: 'labs' },
         ],
         slackWorkspaces: ['T111111'],
-        jira: true,
         linear: true,
       },
       globex: {
@@ -34,6 +33,7 @@ const MULTI_SILO_CONFIG = {
         emailDomains: ['globex.example'],
         githubOrgs: ['globex'],
         slackWorkspaces: ['T222222'],
+        jira: true,
       },
     },
   },
@@ -145,20 +145,20 @@ describe('silo-router', () => {
 
   describe('getBasePathForJira / getBasePathForLinear', () => {
     it.each([
-      ['Jira', getBasePathForJira],
-      ['Linear', getBasePathForLinear],
+      ['Jira', getBasePathForJira, 'C:/content/globex'],
+      ['Linear', getBasePathForLinear, 'C:/content/acme'],
     ])(
       'files %s in the silo that has it',
       {
         meta: {
           harm: 'access',
           catches:
-            "One client's tickets are filed in the folder that everybody shares.",
+            "One client's tickets are filed in another client's folder, or in the shared one.",
         },
       },
-      (_name, basePath) => {
+      (_name, basePath, expected) => {
         loadMultiSiloConfig();
-        expect(basePath(options)).toBe('C:/content/acme');
+        expect(basePath(options)).toBe(expected);
       },
     );
   });

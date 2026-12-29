@@ -74,7 +74,8 @@ describe('runXQueueAction', () => {
     {
       meta: {
         harm: 'unwanted-run',
-        catches: 'The same like or repost is made again at every run.',
+        catches:
+          'A like or repost is made again at every run, or one that X refused counts as made.',
       },
     },
     async () => {
@@ -82,16 +83,26 @@ describe('runXQueueAction', () => {
       r.enqueue('x-like-example', { tweetId: 't1' });
       r.enqueue('x-like-example', { tweetId: 't2' });
       r.enqueue('x-like-example', { tweetId: 't3' });
-      const opts = options((_c, _h, id) => Promise.resolve(id !== 't2'));
+      r.enqueue('x-like-example', { tweetId: 't4' });
+      const opts = options((_c, _h, id) =>
+        id === 't3'
+          ? Promise.reject(new Error('HTTP 403'))
+          : Promise.resolve(id !== 't2'),
+      );
       await runXQueueAction(
-        ['example', '--maxItems', '2'],
-        flagsOf(['example', '--maxItems', '2'], xQueueActionFlags),
+        ['example', '--maxItems', '3'],
+        flagsOf(['example', '--maxItems', '3'], xQueueActionFlags),
         opts,
         w.deps,
       );
       const q = w.runner.queues.get('x-like-example') ?? [];
-      expect(q.map((i) => i.status)).toEqual(['done', 'failed', 'pending']);
-      expect(logs).toContain('like: @example liked=1, failed=1');
+      expect(q.map((i) => i.status)).toEqual([
+        'done',
+        'failed',
+        'failed',
+        'pending',
+      ]);
+      expect(logs).toContain('like: @example liked=1, failed=2');
       expect(w.runner.closed()).toBe(true);
     },
   );

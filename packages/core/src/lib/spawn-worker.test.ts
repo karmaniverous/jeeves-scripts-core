@@ -54,12 +54,14 @@ describe('spawnWithRetry', () => {
       meta: {
         harm: 'money',
         catches:
-          'A worker that did start is started again after another error, and each one costs tokens.',
+          'A worker that started, but whose answer lacks its key, is started again, and each one costs tokens.',
       },
     },
     async () => {
-      const deps = makeDeps(new Error('HTTP 401'));
-      await expect(spawnWithRetry(spawnArgs, deps)).rejects.toThrow('HTTP 401');
+      const deps = makeDeps({ ok: true });
+      await expect(spawnWithRetry(spawnArgs, deps)).rejects.toThrow(
+        'No sessionKey',
+      );
       expect(deps.invoke).toHaveBeenCalledTimes(1);
     },
   );

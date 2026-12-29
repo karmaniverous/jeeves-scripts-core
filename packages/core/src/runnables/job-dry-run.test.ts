@@ -7,10 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   harvest:
     vi.fn<(config: unknown, flags: { live: boolean }) => Promise<void>>(),
-  status: vi.fn<(config: unknown, flags: { live: boolean }) => Promise<void>>(),
 }));
 vi.mock('../punch-list/harvest/run.js', () => ({ runHarvest: mocks.harvest }));
-vi.mock('../punch-list/status/run.js', () => ({ runStatus: mocks.status }));
 vi.mock('../punch-list/config.js', () => ({
   punchListConfig: () => ({
     slack: { account: 'default', channel: 'C000EXAMPLE1' },
@@ -31,16 +29,12 @@ import {
   googleDriveSyncDeps,
 } from '../google-drive/sync.js';
 import { jiraBackfill } from '../jira/backfill.js';
-import {
-  jiraTempDir,
-  jiraTestDeps,
-} from '../jira/lib/jira-deps.test-helper.js';
+import { jiraTestDeps } from '../jira/lib/jira-deps.test-helper.js';
 import { fakeFetch } from '../lib/fake-fetch.test-helper.js';
 import { fakeRunnerClient } from '../lib/fake-runner-client.test-helper.js';
 import { linearBackfill } from '../linear/backfill.js';
 import { fetchNotes } from '../meetings/fetch-notes.js';
 import harvestJob from '../punch-list/harvest/job.js';
-import statusJob from '../punch-list/status/job.js';
 
 const ACCOUNT = 'jane@example.com';
 let dir: string;
@@ -118,17 +112,11 @@ const DRY: [id: string, run: () => Promise<boolean>][] = [
     },
   ],
   [
-    'punch-list-refresh-status',
-    async () => {
-      await statusJob.run({ args: [] });
-      return mocks.status.mock.calls[0]?.[1].live ?? true;
-    },
-  ],
-  [
     'jira-backfill',
     async () => {
+      fs.writeFileSync(path.join(dir, 'token.txt'), 'secret');
       const deps = jiraTestDeps(
-        jiraTempDir(),
+        dir,
         fakeFetch(() => ({
           body: {
             issues: [{ id: '1', key: 'ACME-1', fields: {} }],

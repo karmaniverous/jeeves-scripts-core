@@ -49,9 +49,23 @@ describe('planField', () => {
         lastMessageTs: '100.000000',
         checkedAt: '2026-10-10T01:00:00.000Z',
       };
-      expect(planField(input({ current: 'Edited', previous })).action).toBe(
-        'skip',
-      );
+      // A new post makes a topic stale, but never a description.
+      const over = { current: 'Edited', previous, lastHumanTs: '200.000000' };
+      expect(planField(input(over)).action).toBe('skip');
+    },
+  );
+
+  it(
+    'generates nothing for a field it may not write',
+    {
+      meta: {
+        harm: 'money',
+        catches:
+          'A paid worker writes text at every run for a channel that the job may not change.',
+      },
+    },
+    () => {
+      expect(planField(input({ canWrite: false })).action).toBe('skip');
     },
   );
 });

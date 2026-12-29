@@ -19,6 +19,7 @@ import {
   backfillCursorKey,
   type BackfillDeps,
 } from './backfill-window.js';
+import { fetchThreadMetadata } from './email-fetch.js';
 
 const NOW = new Date('2026-10-04T00:00:00.000Z');
 const SETTINGS = { lookbackDays: 10, windowDays: 4 };
@@ -134,6 +135,7 @@ describe('backfillAccount', () => {
       },
     },
     () => {
+      vi.mocked(fetchThreadMetadata).mockClear();
       const { client, state, items, queue } = fakeClient();
       const gog = () => JSON.stringify({ threads: [{ id: 'a' }] });
       const r = backfillAccount(ACCOUNT, SETTINGS, {
@@ -142,6 +144,7 @@ describe('backfillAccount', () => {
       });
       expect(r.new).toBe(1);
       expect([state.size, items.size, queue.length]).toEqual([0, 0, 0]);
+      expect(fetchThreadMetadata).not.toHaveBeenCalled();
     },
   );
 });
