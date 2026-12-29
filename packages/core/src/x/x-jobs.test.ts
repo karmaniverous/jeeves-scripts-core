@@ -74,7 +74,8 @@ describe('runXQueueAction', () => {
     {
       meta: {
         harm: 'unwanted-run',
-        catches: 'The same like or repost is made again at every run.',
+        catches:
+          'A like or repost that was made counts as failed, and is made again.',
       },
     },
     async () => {
@@ -113,8 +114,7 @@ describe('drainXQueues', () => {
     {
       meta: {
         harm: 'data-loss',
-        catches:
-          'A post counts as saved although its file was not written, or is written again at every run.',
+        catches: 'A post counts as saved although its file was not written.',
       },
     },
     () => {

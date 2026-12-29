@@ -11,7 +11,6 @@ let base: string;
 let root: string;
 let list: string;
 let out: string[];
-let err: string[];
 
 const THREAD = 'jane@example.com/thread-1';
 const row = (n: number, dir = THREAD) =>
@@ -27,7 +26,7 @@ const run = (...args: string[]): Record<string, unknown> => {
     configuredRoot: () => root,
     defaultList: () => list,
     log: (line) => out.push(line),
-    warn: (line) => err.push(line),
+    warn: () => undefined,
   });
   return JSON.parse(out.at(-1) ?? '{}') as Record<string, unknown>;
 };
@@ -46,7 +45,6 @@ beforeEach(() => {
   root = path.join(base, 'root');
   list = path.join(base, 'state', 'list.jsonl');
   out = [];
-  err = [];
   put(row(1), said([{ type: 'text', text: 'Hello' }]));
   put(row(2), tool);
   put(row(3), tool);
@@ -187,8 +185,7 @@ describe('claude-prune --delete', () => {
       },
     },
     () => {
-      const args = confirmed();
-      expect(run(...args, '--limit', '1')).toMatchObject({
+      expect(run(...confirmed(), '--limit', '1')).toMatchObject({
         deleted: 1,
         left: 1,
       });
@@ -289,12 +286,11 @@ describe('claude-prune --delete', () => {
       fs.mkdirSync(path.dirname(list), { recursive: true });
       const entry = { path: rel, sha256: '0'.repeat(64), why: 'x' };
       fs.writeFileSync(list, JSON.stringify(entry));
-      const sha = /is ([0-9a-f]{64})/;
       let actual = '';
       try {
         run('--delete', '--confirm', 'x');
       } catch (e) {
-        actual = sha.exec(String(e))?.[1] ?? '';
+        actual = /is ([0-9a-f]{64})/.exec(String(e))?.[1] ?? '';
       }
       expect(() => run('--delete', '--confirm', actual)).toThrow(
         `Not a filed row: ${rel}`,
