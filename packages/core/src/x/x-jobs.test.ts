@@ -74,8 +74,7 @@ describe('runXQueueAction', () => {
     {
       meta: {
         harm: 'unwanted-run',
-        catches:
-          'A like or repost is made again at every run, or one that X refused counts as made.',
+        catches: 'The same like or repost is made again at every run.',
       },
     },
     async () => {

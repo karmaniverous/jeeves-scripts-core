@@ -18,6 +18,7 @@ const MULTI_SILO_CONFIG = {
   paths: { contentDir: 'C:/content/default' },
   siloRouting: {
     silos: {
+      initech: { basePath: 'C:/content/initech' },
       acme: {
         basePath: 'C:/content/acme',
         emailDomains: ['acme.example', 'ACME.TEST'],
