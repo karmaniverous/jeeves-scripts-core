@@ -78,9 +78,9 @@ node "$JEEVES_SCRIPTS_DIR/bin/jeeves-scripts.js" run admin-report-token-metrics 
 When `~/.openclaw/agents/main/agent/openclaw-agent.sqlite` exists, the collector reads OpenClaw usage from it instead of `SESSIONS_DIR`:
 
 - The DB is opened **read-only** (one read transaction, busy timeout). Nothing is ever written to it.
-- The reader is pinned to the schema versions it knows (`PRAGMA user_version`, currently **23**, **24** (OpenClaw 2026.9.33) and **42** (OpenClaw 2026.11.34)). Any other version makes the collector **exit non-zero** with `expected user_version 23, 24 or 42, found N`. It never guesses.
+- The reader is pinned to the schema versions it knows (`PRAGMA user_version`, currently **23**, **24** (OpenClaw 2026.9.33), **42** (OpenClaw 2026.11.34) and **48** (OpenClaw 2026.12.23)). Any other version makes the collector **exit non-zero** with `expected user_version 23, 24, 42 or 48, found N`. It never guesses.
 - Schema-23 knowledge lives in `src/admin/lib/openclaw-db/schema-v23.ts` (payload decoding in `schema-v23-payloads.ts`): hot `transcript_events` rows (`event_json` or checksummed zstd `event_zstd`), cold archives (`sessions/cold/*.jsonl.zst` or blob, sha256-verified) and deleted/reset archives (sha256-verified). Legacy `*.jsonl.reset.*` / `*.jsonl.deleted.*` files left in `SESSIONS_DIR` by the migration are read too (`legacy-archives.ts`).
-- Schemas 24 and 42 reuse the schema-23 reader. 24 only adds fields token metrics doesn't read. 42 (`schema-v42.ts`) stores archived transcripts differently: their `transcript_events` rows stay, most without their text, and a large transcript is split into chunks (`session_transcript_cold_archive_chunks`), each sha256-verified, as is the list of chunks. Counts and cursors carry over an upgrade: nothing needs to be regenerated.
+- Schemas 24, 42 and 48 reuse the schema-23 reader. 24 only adds fields token metrics doesn't read. 42 (`schema-v42.ts`) stores archived transcripts differently: their `transcript_events` rows stay, most without their text, and a large transcript is split into chunks (`session_transcript_cold_archive_chunks`), each sha256-verified, as is the list of chunks. 48 has the tables of 42; new in it are the calls that summarize a long chat, which are counted like any other. Counts and cursors carry over an upgrade: nothing needs to be regenerated.
 - Each deleted/reset archive **generation** (`session_transcript_archives` is keyed `(session_id, generation)`, seq restarting at 0) is its own transcript with its own cursor (`session:<id>#<generation>`); generations are never merged by seq. An archive continues from the live `session:<id>` cursor it was archived from (matched by the generation stamped in that cursor, from `transcript_rewrite_watermarks`), so usage already counted live is not counted again. A fully read archive (or legacy archive file) is marked `complete` in the cursor and not re-read on later runs.
 - The DB reader (and `node:sqlite`) is imported only when the agent DB exists. Core requires Node >=24.22.2, which always has `node:sqlite`.
 - Channel keys come from the session's **recorded metadata** (`channel-from-meta.ts`, names loaded by `schema-v23-meta.ts`): the session key (`session_windows`, or `session_transcript_archives` for deleted/reset sessions), plus names from `session_nodes` (`groupChannel`, `displayName`, `delivery.origin.label`, `label`, parent session) and `conversations`. This gives `slack:channel:#name` (or the upper-case channel id when no name is recorded), `slack:dm:<person>`, `cron:<label>`, `telegram:<kind>:<name>` and `main` (an agent's main session, `agent:<id>:main`).
@@ -111,6 +111,8 @@ node bin/jeeves-scripts.js run admin-regenerate-token-metrics --from <ISO hour> 
 
 Pause the `admin-collect-token-metrics` job while a live regeneration runs.
 
+Don't regenerate live where OpenClaw 2026.12 has `session.maintenance.coldStorage.detachArchivedAfterDays` set, for hours older than that: those chats have left the database (their files are `sessions/cold/detached-*.json` and the archives that these name), so the new buckets would be lower than the ones they replace. The setting is off by default, and the hourly collector isn't affected.
+
 `OPENCLAW_UPGRADE_CUTOFF` is a per-instance environment variable with **no default**: the first UTC hour this instance ran OpenClaw 2026.9+ (ISO 8601). An instance that never ran an earlier OpenClaw uses its first hour of usage. It is read only by live regenerations (including `--dry-run`):
 
 - Unset or not a date: the run is **refused** with a message naming the variable, even with `--allow-pre-upgrade`.
@@ -133,7 +135,7 @@ This is only for hosts **upgraded** to 2026.9 that already have token-metrics hi
 When OpenClaw bumps the agent schema, the collector exits non-zero naming the expected and found versions. Then:
 
 1. Add `src/admin/lib/openclaw-db/schema-vNN.ts` **beside** `schema-v23.ts` (don't edit v23). Implement the same `OpenClawDbSchema` contract and register it in `open-agent-db.ts`.
-2. Add a fixture and tests that use the real vNN DDL.
+2. Where the reader changes, add tests for what changed, on a fixture with the real vNN DDL. A schema that reuses a reader needs none. Look for new kinds of events that carry usage, too: the tables don't show them.
 3. Verify the overlap: scratch-regenerate from before the schema upgrade and compare pre-upgrade days with the live store. They must match, apart from explained differences.
 4. Regenerate the live store from the schema-upgrade hour (dry run first). The cursor is keyed by transcript and seq, so if vNN keeps seq numbering, the existing cursor stays valid. If it doesn't, the full rebuild replaces it.
 
