@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.1] - 2026-12-30
+
+### 🐛 Bug Fixes
+
+- *(token-metrics)* Read the database of OpenClaw 2026.12 (schema 48)
+- *(token-metrics)* Count the calls with which OpenClaw 2026.12 summarizes a long chat
+
+### 📚 Documentation
+
+- *(token-metrics)* Say what OpenClaw 2026.12 changes
+
+### 🧪 Testing
+
+- Keep only the tests that name a harm and a bug
+- Cover the gaps the review found and drop repeated tests
+- Close the gaps the second review found
+- Notice a silo that is taken without looking at its flag
+- Say exactly what the X queue tests catch
+
 ## [0.9.0] - 2026-12-28
 
 ### 🚀 Features
