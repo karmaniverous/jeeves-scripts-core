@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.2] - 2026-12-31
+
+### 🚀 Features
+
+- *(admin)* Admin-check-disk-space, which fails while a disk is nearly full
+
+### 🐛 Bug Fixes
+
+- *(admin)* Fail on a disk that reports no size, and test which disks are read
+
 ## [0.9.1] - 2026-12-30
 
 ### 🐛 Bug Fixes
