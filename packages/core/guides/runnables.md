@@ -14,7 +14,7 @@ A runnable id is the public contract: runner jobs run `node $JEEVES_SCRIPTS_DIR/
 
 | Domain | Scheduled (manifest in core) | Manual or event-driven (no manifest) |
 | --- | --- | --- |
-| `admin` | `admin-check-qdrant-health`, `admin-collect-token-metrics`, `admin-refresh-sessions` (dry unless `--live`; [admin](./admin.md#session-refresh); shipped disabled), `admin-refresh-token-rates`, `admin-review-skill-proposals`, `admin-sweep-orphaned-tmp` | `admin-regenerate-token-metrics`, `admin-report-token-metrics` |
+| `admin` | `admin-check-disk-space`, `admin-check-qdrant-health`, `admin-collect-token-metrics`, `admin-refresh-sessions` (dry unless `--live`; [admin](./admin.md#session-refresh); shipped disabled), `admin-refresh-token-rates`, `admin-review-skill-proposals`, `admin-sweep-orphaned-tmp` | `admin-regenerate-token-metrics`, `admin-report-token-metrics` |
 | `calendar` | `calendar-poll` |  |
 | `claude` |  | `claude-drain` (run by jeeves-server's claude routes; [claude](./claude.md)), `claude-prune` |
 | `convert` |  | `convert-docx-to-md`, `convert-pdf-to-md`, `convert-pdf-to-png` ([convert](./convert.md#runnables)) |
@@ -262,8 +262,9 @@ An instance never copies a core manifest. It adjusts a runnable's manifest (core
 | `config` | The job's settings, a JSON object, read by a runnable with a `configSchema` as `ctx.config`: merged over `jobs.<runnableId>.config`, objects by key while arrays and scalars replace, unlike `args` ([config](./config.md#job-config)); no runner effect. |
 | `silo`, `taskFile` | Read by the runnable itself (task-file dispatchers); no runner effect. |
 | `extraDirs` | Read by `admin-sweep-orphaned-tmp`: absolute directories it sweeps besides the content and scripts directories ([admin](./admin.md#prerequisites)); no runner effect. |
+| `maxUsedPercent` | Read by `admin-check-disk-space`: used space, in percent, at which it fails (default 85; [admin](./admin.md)); no runner effect. |
 
-A delta for an id that is neither a core nor an instance runnable is an error, and so is a delta that sets `enabled`, `schedule`, `timeout_seconds`, `on_failure`, `env` or `args` on a runnable with no manifest (where they would have no effect; give the runnable a manifest instead). The runnable-read fields (`silo`, `taskFile`, `extraDirs`, `config`) need no manifest; `config` on a runnable with no `configSchema` is an error too. `src/runnables/manifest.ts` (`readCoreManifests`, `applyDelta`, `effectiveManifests`) and `src/runnables/runnables.ts` (`registeredManifests`) implement this; `jeeves-scripts list --json` prints the effective set ([cli](./cli.md#listing-runnables)). Deltas shape the effective manifests that registration uses. jeeves-runner's `sync-jobs` writes them to new jobs and updates an existing job with every key its effective manifest has, except `enabled` (kept as the runner has it unless `--reset-enabled`); a key the manifest doesn't have stays as it was on the job.
+A delta for an id that is neither a core nor an instance runnable is an error, and so is a delta that sets `enabled`, `schedule`, `timeout_seconds`, `on_failure`, `env` or `args` on a runnable with no manifest (where they would have no effect; give the runnable a manifest instead). The runnable-read fields (`silo`, `taskFile`, `extraDirs`, `maxUsedPercent`, `config`) need no manifest; `config` on a runnable with no `configSchema` is an error too. `src/runnables/manifest.ts` (`readCoreManifests`, `applyDelta`, `effectiveManifests`) and `src/runnables/runnables.ts` (`registeredManifests`) implement this; `jeeves-scripts list --json` prints the effective set ([cli](./cli.md#listing-runnables)). Deltas shape the effective manifests that registration uses. jeeves-runner's `sync-jobs` writes them to new jobs and updates an existing job with every key its effective manifest has, except `enabled` (kept as the runner has it unless `--reset-enabled`); a key the manifest doesn't have stays as it was on the job.
 
 ### Failure alerts for data-pipeline jobs
 
@@ -272,7 +273,7 @@ A job alerts on failure only when it has an `on_failure` target, and core can't 
 - **Runner-wide:** set `notifications.defaultOnFailure` in jeeves-runner's config. It applies to every job with no target of its own.
 - **One job at a time:** a delta, for example `jeeves-scripts config set jobs.google-drive-sync.on_failure '"C0123456789"' --live`, then `jeeves-runner sync-jobs`.
 
-Cover at least the data-pipeline jobs: `google-drive-sync`, `google-drive-mirror-folder` and its jobs, `email-poll`, `email-download`, `email-drain-updates`, `slack-poll`, `calendar-poll`, `meetings-extract` and `meetings-fetch-notes`. A job stuck behind a guard (for example `google-drive-sync`'s mass-deletion guard) fails, and alerts, on every run until it is resolved, until jeeves-runner gains streak-aware alerts. The failing run's own output says why: see [google-drive](./google-drive.md#troubleshooting) for the `ENUM-ERROR`, `GUARD` and `firstErr` lines.
+Cover at least `admin-check-disk-space`, which does nothing but fail, and the data-pipeline jobs: `google-drive-sync`, `google-drive-mirror-folder` and its jobs, `email-poll`, `email-download`, `email-drain-updates`, `slack-poll`, `calendar-poll`, `meetings-extract` and `meetings-fetch-notes`. A job stuck behind a guard (for example `google-drive-sync`'s mass-deletion guard) fails, and alerts, on every run until it is resolved, until jeeves-runner gains streak-aware alerts. The failing run's own output says why: see [google-drive](./google-drive.md#troubleshooting) for the `ENUM-ERROR`, `GUARD` and `firstErr` lines.
 
 ## Instance runnables and overrides
 

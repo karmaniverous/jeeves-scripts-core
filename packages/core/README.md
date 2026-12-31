@@ -39,7 +39,7 @@ Runnable ids named in the docs are core's registered ids ([`guides/runnables.md`
 | [`guides/config.md`](guides/config.md) | The instance config and its pointer: schema, resolution, editing, moving, getters, silos |
 | [`guides/runnables.md`](guides/runnables.md) | The runnable registry: ids, `defineRunnable`, job id and config, manifests (and jobs that run another runnable), instance deltas, the instance plugin |
 | [`guides/lib.md`](guides/lib.md) | Shared infrastructure: constants, gateway, workers, gh, gog, entity store |
-| [`guides/admin.md`](guides/admin.md) | Token metrics, rate card, session refresh, housekeeping (`.tmp` sweep, Qdrant health) |
+| [`guides/admin.md`](guides/admin.md) | Token metrics, rate card, session refresh, housekeeping (`.tmp` sweep, disk space, Qdrant health) |
 | [`guides/calendar.md`](guides/calendar.md) | Google Calendar polling |
 | [`guides/claude.md`](guides/claude.md) | Claude Code transcripts and Claude's records filed from jeeves-server |
 | [`guides/convert.md`](guides/convert.md) | DOCX and PDF to Markdown, PDF pages to PNG, reading PDFs from a session |

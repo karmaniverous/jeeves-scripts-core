@@ -10,7 +10,8 @@
  * Decision 55) and has no runner effect, as are `files`, `owners`,
  * `account` and `ruleset` (`github-sync-files`, spec 2.8) and
  * `contextThreshold`, `idleMinutes` and `excludedKeys`
- * (`admin-refresh-sessions`, spec 2.12).
+ * (`admin-refresh-sessions`, spec 2.12) and `maxUsedPercent`
+ * (`admin-check-disk-space`).
  */
 
 import { z } from 'zod';
@@ -87,6 +88,8 @@ export const jobDeltaSchema = z.object({
   idleMinutes: z.number().int().min(1).optional(),
   /** `admin-refresh-sessions`: full session keys never reset. */
   excludedKeys: z.array(z.string().min(1)).optional(),
+  /** `admin-check-disk-space`: used space, in percent, at which it fails (default 85). */
+  maxUsedPercent: z.number().int().min(1).max(99).optional(),
 });
 
 /** The `jobs` block: deltas keyed by job id. */
