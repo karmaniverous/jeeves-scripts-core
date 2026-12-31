@@ -30,6 +30,12 @@ export const scheduledJobs: readonly RegistryEntry[] = [
     load: () => import('../admin/session-refresh.js'),
   },
   {
+    id: 'admin-check-disk-space',
+    domain: 'admin',
+    module: 'admin/check-disk-space',
+    load: () => import('../admin/check-disk-space.js'),
+  },
+  {
     id: 'admin-check-qdrant-health',
     domain: 'admin',
     module: 'admin/qdrant-health-check',
