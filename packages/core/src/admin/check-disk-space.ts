@@ -32,15 +32,25 @@ export interface DiskSpace {
   free: number;
 }
 
+/** Reads the space of the disk that holds `dir`, and its device number. */
+function readDisk(dir: string): DiskSpace & { device: number } {
+  const { bsize, blocks, bavail } = statfsSync(dir);
+  return {
+    dir,
+    device: statSync(dir).dev,
+    size: blocks * bsize,
+    free: bavail * bsize,
+  };
+}
+
 /** The disks that hold `dirs`, each once, named by the first directory on it. */
-export function disksOf(dirs: readonly string[]): DiskSpace[] {
+export function disksOf(
+  dirs: readonly string[],
+  read: typeof readDisk = readDisk,
+): DiskSpace[] {
   const byDevice = new Map<number, DiskSpace>();
-  for (const dir of dirs) {
-    const { dev } = statSync(dir);
-    if (byDevice.has(dev)) continue;
-    const { bsize, blocks, bavail } = statfsSync(dir);
-    byDevice.set(dev, { dir, size: blocks * bsize, free: bavail * bsize });
-  }
+  for (const { device, ...disk } of dirs.map((dir) => read(dir)))
+    if (!byDevice.has(device)) byDevice.set(device, disk);
   return [...byDevice.values()];
 }
 
@@ -48,24 +58,29 @@ export function disksOf(dirs: readonly string[]): DiskSpace[] {
 const usedPercent = ({ size, free }: DiskSpace): number =>
   (1 - free / size) * 100;
 
-/** One line on a disk. */
+/** One line on a disk. Some network and virtual file systems report no size. */
 const describe = (disk: DiskSpace): string =>
-  `disk of ${disk.dir}: ${usedPercent(disk).toFixed(1)}% used, ${(disk.free / GB).toFixed(1)} GB of ${(disk.size / GB).toFixed(1)} GB free`;
+  disk.size === 0
+    ? `disk of ${disk.dir}: its file system reports no size, so it can't be checked`
+    : `disk of ${disk.dir}: ${usedPercent(disk).toFixed(1)}% used, ${(disk.free / GB).toFixed(1)} GB of ${(disk.size / GB).toFixed(1)} GB free`;
 
 /**
  * Logs each disk.
  *
- * @throws Error naming the disks at or above `maxUsedPercent`.
+ * @throws Error naming the disks at or above `maxUsedPercent`, and those that
+ * report no size.
  */
 export function checkDisks(
   disks: readonly DiskSpace[],
   maxUsedPercent: number,
 ): void {
   for (const disk of disks) console.log(describe(disk));
-  const full = disks.filter((disk) => usedPercent(disk) >= maxUsedPercent);
-  if (full.length > 0)
+  const bad = disks.filter(
+    (disk) => disk.size === 0 || usedPercent(disk) >= maxUsedPercent,
+  );
+  if (bad.length > 0)
     throw new Error(
-      `Nearly full (limit ${String(maxUsedPercent)}%): ${full.map(describe).join('; ')}`,
+      `Nearly full, or not checked (limit ${String(maxUsedPercent)}%): ${bad.map(describe).join('; ')}`,
     );
 }
 
