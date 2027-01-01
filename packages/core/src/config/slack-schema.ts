@@ -54,7 +54,8 @@ export const slackConfigSchema = z.object({
     .record(slackChannelIdSchema, slackChannelConfigSchema)
     .default({}),
   /**
-   * `slack-poll`: the most time one channel may take in a run. A channel
+   * `slack-poll`: the most time one channel's new messages may take in a
+   * run, and again its look for late replies. A channel
    * with a larger backlog saves its read position and resumes next run, so
    * it can't starve the channels after it. Keep it well under the job's
    * timeout.

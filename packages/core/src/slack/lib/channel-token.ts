@@ -95,9 +95,13 @@ export const TOKEN_ERROR_CODES = [
 
 const TOKEN_ERRORS: ReadonlySet<string> = new Set(TOKEN_ERROR_CODES);
 
+/** Whether a Slack error code is about the token rather than what it reads. */
+export const isTokenErrorCode = (code: string): boolean =>
+  TOKEN_ERRORS.has(code);
+
 /** Whether `err` is a Slack error about the token rather than the channel. */
 const isTokenError = (err: unknown): err is SlackApiError =>
-  err instanceof SlackApiError && TOKEN_ERRORS.has(err.code);
+  err instanceof SlackApiError && isTokenErrorCode(err.code);
 
 /**
  * Runs `read` with the channel's resolved token; on a permanent error, tries
