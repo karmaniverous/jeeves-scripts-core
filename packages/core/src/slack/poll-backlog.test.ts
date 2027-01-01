@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { pollSlack } from './poll.js';
-import { c1History, usePollFixture } from './poll.test-helper.js';
+import { c1History, pollConfig, usePollFixture } from './poll.test-helper.js';
 
 vi.mock('@karmaniverous/jeeves', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -63,7 +63,7 @@ describe('pollSlack backlogs', () => {
 
       restore();
       fake().calls.length = 0;
-      await pollSlack(deps());
+      await pollSlack(deps({ config: () => pollConfig({ lateReplyDays: 0 }) }));
       expect(oldestFor('C1')).toEqual(['201.000001']);
       expect(runner().state.get('slack|lastTs-C1')).toBe('204.000001');
     },

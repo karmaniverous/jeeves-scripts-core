@@ -54,7 +54,8 @@ export const slackConfigSchema = z.object({
     .record(slackChannelIdSchema, slackChannelConfigSchema)
     .default({}),
   /**
-   * `slack-poll`: the most time one channel may take in a run. A channel
+   * `slack-poll`: the most time one channel's new messages may take in a
+   * run, and again its look for late replies. A channel
    * with a larger backlog saves its read position and resumes next run, so
    * it can't starve the channels after it. Keep it well under the job's
    * timeout.
@@ -91,6 +92,12 @@ export const slackConfigSchema = z.object({
   quietAfterDays: z.number().int().positive().nullable().default(30),
   /** `slack-poll`: the longest a quiet channel goes unpolled (1 to 168 hours). */
   quietPollHours: z.number().int().min(1).max(168).default(24),
+  /**
+   * `slack-poll`: how many days back to look, about once an hour, for
+   * replies written after their thread's first message was read. Counted
+   * from that first message; `0` turns the look off.
+   */
+  lateReplyDays: z.number().int().nonnegative().default(30),
   /** `slack-refresh-channel-meta` (spec 2.6); absent: it skips. */
   channelMeta: slackChannelMetaSchema.optional(),
 });

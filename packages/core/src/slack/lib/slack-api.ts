@@ -60,6 +60,8 @@ export interface SlackMessage {
   text?: string;
   thread_ts?: string;
   reply_count?: number;
+  /** On a thread's first message: its newest reply's ts. */
+  latest_reply?: string;
   subtype?: string;
   files?: SlackFileMetadata[];
   reactions?: { name: string; count: number }[];
@@ -78,6 +80,10 @@ export interface HistoryResponse {
  * messages (#50).
  */
 export const HISTORY_FLOOR = '1';
+
+/** Oldest first. */
+const byTs = (x: SlackMessage, y: SlackMessage): number =>
+  x.ts < y.ts ? -1 : x.ts > y.ts ? 1 : 0;
 
 /** Messages per `conversations.history` page. */
 export const HISTORY_PAGE_SIZE = 200;
@@ -104,14 +110,14 @@ export async function fetchHistoryPage(
   )) as HistoryResponse;
   const messages = (resp.messages ?? [])
     .filter((m) => m.ts > oldest)
-    .sort((x, y) => (x.ts < y.ts ? -1 : x.ts > y.ts ? 1 : 0));
+    .sort(byTs);
   return { messages, hasMore: resp.has_more === true };
 }
 
+/** Every reply in a thread, oldest first. */
 export async function fetchReplies(
   channelId: string,
   threadTs: string,
-  oldest: string,
   token: string,
 ): Promise<SlackMessage[]> {
   const replies: SlackMessage[] = [];
@@ -131,17 +137,12 @@ export async function fetchReplies(
       params,
       token,
     )) as HistoryResponse;
-    const msgs = (resp.messages ?? []).filter((r) => r.ts !== threadTs);
-
-    for (const reply of msgs) {
-      if (reply.ts <= oldest) continue;
-      replies.push(reply);
-    }
+    replies.push(...(resp.messages ?? []).filter((r) => r.ts !== threadTs));
 
     cursor = resp.response_metadata?.next_cursor;
   } while (cursor);
 
-  return replies;
+  return replies.sort(byTs);
 }
 
 export interface SlackChannel {

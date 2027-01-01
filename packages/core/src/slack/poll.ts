@@ -17,7 +17,8 @@
  * resumes there; an unreachable store fails the run. A channel stops at
  * `slack.backfillBudgetSeconds` per run, so one backlog can't starve the
  * others; a channel with no read position starts `slack.newChannelLookbackDays`
- * back (unset: full history). Decisions about a
+ * back (unset: full history). Replies written after their thread was read
+ * are looked for about hourly (lib/late-replies). Decisions about a
  * channel (project, home dir) are config: `slack.channels`.
  *
  * Each channel has a lifecycle (lib/channel-status): one gone from every
@@ -59,6 +60,7 @@ export type SlackPollConfig = Pick<
   SlackConfig,
   | 'backfillBudgetSeconds'
   | 'newChannelLookbackDays'
+  | 'lateReplyDays'
   | 'runBudgetSeconds'
   | 'unreachableAfter'
   | 'recheckAfterDays'
