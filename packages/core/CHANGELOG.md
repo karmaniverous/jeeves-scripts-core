@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.3] - 2027-01-01
+
+### 🐛 Bug Fixes
+
+- *(slack)* Archive replies written after their thread was read
+- *(slack)* Read every thread on a first look, and get past one that fails
+
+### 📚 Documentation
+
+- *(slack)* Say what a first look costs and what it can leave out
+
 ## [0.9.2] - 2026-12-31
 
 ### 🚀 Features
