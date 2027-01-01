@@ -62,7 +62,7 @@ const mayHaveLateReply = (
 
 /**
  * Read one thread. A Slack error about this thread is logged and passed
- * over until the next look, so it can't hold up the threads after it; any
+ * over, to be tried again while its newest reply is missing, so it can't hold up the threads after it; any
  * other (the token, the rate limit, the network) ends the look.
  */
 async function readThread(run: LateReplyRun, ts: string): Promise<number> {
