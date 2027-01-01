@@ -47,6 +47,8 @@ const channelInfoSchema = z.looseObject({
   nextRecheckAt: z.string().optional(),
   lastPolledAt: z.string().optional(),
   backlog: z.boolean().optional(),
+  lateRepliesAt: z.string().optional(),
+  lateRepliesFrom: z.string().optional(),
 });
 
 /** A cached Slack user. */

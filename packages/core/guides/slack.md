@@ -31,7 +31,7 @@ flowchart LR
 - **Run budget and order.** The whole run gets `slack.runBudgetSeconds` (default 240). Channels are read per account (an untagged channel, or one tagged to an account no longer configured, with the first account, whose token usually reads it): every account's list runs at the same time, and within one account one channel at a time, `RATE_LIMIT_MS` (1.2 s) apart, which is Slack's `conversations.history` floor of 50 calls a minute per workspace per app. Each account reads its channels least-recently-polled first (`lastPolledAt`, never-polled first), so a channel the budget didn't reach comes first next run. Before each channel the shared deadline is checked; past it, the run logs `run budget spent: N channel(s) not reached: <id, id, ...>` and saves the cache. A channel's own budget also ends at the run deadline, so the run stops within one message (and its thread replies) of it. Keep `runBudgetSeconds` at least 30 s under the job's `timeout_seconds` (300 in the shipped manifest, so raise both together); `config check` can't see the manifest, so this isn't checked.
 - A channel that can't be read is handled by its [lifecycle](#channel-lifecycle): a permanent error (`channel_not_found`, `not_in_channel`, `is_archived`) logs `SKIP <channelId>: ...` (a warning) and counts toward `unreachable`; any other error logs `ERROR <channelId>: ...` and is not counted.
 - For a channel with new messages, re-reads its members (`conversations.members`) when they are more than a day old; they are written as each message's `participants`.
-- Fetches thread replies for threaded messages.
+- Fetches thread replies for threaded messages, and looks again for replies written later (see [Late Replies](#late-replies)).
 - Enriches text-extractable file attachments (`text`, `post`, `snippet`) by fetching content via `files.info` + `url_private_download` and inlining as `files[].markdown`. Inline cap: 256 KiB (`MAX_INLINE_BYTES` in `lib/file-content.ts`). A file whose Slack-reported size is over the cap is not downloaded; a download whose `Content-Length` is over it is abandoned; a body without a length is read only up to the cap. Such a file gets no `markdown`: `files[].markdownSkipped` says why (e.g. `too large to inline: size 300000 bytes > 262144-byte cap`) and the poll logs a `Skipped content for file` line.
 - Persists structured `files[]` metadata (id, name, filetype, mimetype, size) alongside `hasFiles` flag.
 - Captures voice memo transcripts from Slack's native transcription (`files[].transcript`).
@@ -75,6 +75,18 @@ Why hasn't a channel updated? Look at its entry in `{stateDir}/slack/channels.js
 | `slack.quietAfterDays` | `30` | Days since a channel's last message before it is quiet; `null` turns quiet throttling off. |
 | `slack.quietPollHours` | `24` | The longest a quiet channel goes unread (1 to 168 hours). |
 
+## Late Replies
+
+Slack doesn't return an old message again when somebody replies to it. So about once an hour per channel, after its new messages, `slack-poll` reads the channel's history again over the last `slack.lateReplyDays` days (default 30; `0` turns this off) and fetches the replies of each thread whose newest reply isn't in the archive.
+
+- **How late.** A reply to a message that was already read reaches the archive within about an hour. In a [quiet channel](#channel-lifecycle) it can take `slack.quietPollHours`.
+- **The limit.** The days count from a thread's first message, not its last reply. A reply written later than that is not archived, unless it was also sent to the channel. A thread whose first message isn't in the archive is left out.
+- **Cost.** One `conversations.history` call per 200 messages in those days, and one `conversations.replies` call per 200 replies for each thread with something new. Raise `slack.lateReplyDays` with that in mind in a busy channel.
+- **Budget.** A look gets `slack.backfillBudgetSeconds`, within the run's budget. One that runs out goes on from there next run (`lateRepliesFrom` in `channels.json`); `lateRepliesAt` is when the last complete one ended. A channel still catching up a backlog isn't looked at until it has caught up.
+- **Errors.** A look that fails logs `ERROR <channelId>: late replies: ...`, doesn't count toward `unreachable`, and is tried again next run. A thread Slack no longer has logs `SKIP <channelId>: thread <ts>: ...`.
+
+The read position never moves for a late reply. Versions up to core 0.9.2 had no such look: the first one after an upgrade brings back the replies missed in those days. For older ones, [re-read the channel's history](#re-reading-history) with `--before` set to a ts after the last thread you want.
+
 ## Read Positions (State)
 
 The newest `ts` seen per channel is instance **state**, not config (karmaniverous/jeeves-tools#184). Like the other pollers' cursors (calendar `lastSync-<email>`, github `watch-<user>`), it lives in the jeeves-runner state store (the runner DB, opened with `getRunnerClient()` from `JR_DB_PATH`, which the runner sets for its jobs): namespace `slack`, one scalar key per channel, `lastTs-<channelId>`. A channel's position is saved after each top-level message and its thread replies are written, so a run killed mid-channel (e.g. at the job timeout) resumes there; at most the message in progress is written again (files are deduped by `ts`). The position is always a top-level message's `ts`, never a reply's: a reply can be newer than top-level messages not yet read. Inspect with `GET <runnerUrl()>/state/slack` (the runner's port is in its own config; see [lib.md](./lib.md#runner-configts)).
@@ -107,7 +119,7 @@ Everything Slack can tell us about a channel or user is read from Slack with the
 
 | File | Content | Refreshed |
 | --- | --- | --- |
-| `{stateDir}/slack/channels.json` | Per channel id: `name`, `type` (`channel`/`dm`/`mpim`), `isPrivate`, `isArchived`, `isSlackConnect`, `sharedTeams`, `participants` (+ `participantsAt`), `_autoDiscovered`, `_account`, `teamId`; and the [lifecycle](#channel-lifecycle) fields `status`, `consecutiveFailures`, `lastErrorCode`, `lastListedAt`, `nextRecheckAt`, `lastPolledAt`, `backlog` | Names and flags every run (`conversations.list`); members at most daily, only for channels with new messages; `teamId` once per channel (below), again after a re-tag; lifecycle fields every run |
+| `{stateDir}/slack/channels.json` | Per channel id: `name`, `type` (`channel`/`dm`/`mpim`), `isPrivate`, `isArchived`, `isSlackConnect`, `sharedTeams`, `participants` (+ `participantsAt`), `_autoDiscovered`, `_account`, `teamId`; and the [lifecycle](#channel-lifecycle) fields `status`, `consecutiveFailures`, `lastErrorCode`, `lastListedAt`, `nextRecheckAt`, `lastPolledAt`, `backlog`; and `lateRepliesAt`, `lateRepliesFrom` ([late replies](#late-replies)) | Names and flags every run (`conversations.list`); members at most daily, only for channels with new messages; `teamId` once per channel (below), again after a re-tag; lifecycle fields every run |
 | `{stateDir}/slack/accounts.json` | Per gateway Slack account: its workspace (team id) | Once per account (`auth.test`) |
 | `{stateDir}/slack/users.json` | Per user id: `name` (handle), `alias` (real name), `emails` (profile email; needs `users:read.email`), `is_bot` | At most daily (`users.list`, every account); users no longer listed are kept |
 

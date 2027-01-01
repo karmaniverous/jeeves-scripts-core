@@ -39,4 +39,8 @@ export interface ChannelInfo {
   lastPolledAt?: string;
   /** The last read stopped at its budget with more to read; such a channel is never quiet. */
   backlog?: boolean;
+  /** When the last complete look for late replies ended (ISO); see late-replies. */
+  lateRepliesAt?: string;
+  /** The message (ts) an unfinished look for late replies got to. */
+  lateRepliesFrom?: string;
 }

@@ -91,6 +91,12 @@ export const slackConfigSchema = z.object({
   quietAfterDays: z.number().int().positive().nullable().default(30),
   /** `slack-poll`: the longest a quiet channel goes unpolled (1 to 168 hours). */
   quietPollHours: z.number().int().min(1).max(168).default(24),
+  /**
+   * `slack-poll`: how many days back to look, about once an hour, for
+   * replies written after their thread's first message was read. Counted
+   * from that first message; `0` turns the look off.
+   */
+  lateReplyDays: z.number().int().nonnegative().default(30),
   /** `slack-refresh-channel-meta` (spec 2.6); absent: it skips. */
   channelMeta: slackChannelMetaSchema.optional(),
 });

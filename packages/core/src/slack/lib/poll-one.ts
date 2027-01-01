@@ -5,20 +5,23 @@
  * #89): seed a new channel's read position at the lookback, read with
  * token fallback (lib/channel-token), then record the success (logging
  * `RECOVERED`) or the failure (logging `UNREACHABLE` the run it crosses
- * `slack.unreachableAfter`). A runner-store failure aborts the run.
+ * `slack.unreachableAfter`), and then look for late replies to what earlier
+ * runs read (lib/late-replies). A runner-store failure aborts the run.
  */
 
 import type { RunnerClient } from '@karmaniverous/jeeves-runner';
 
 import type { SlackConfig } from '../../config/slack-schema.js';
+import { resolveChannelDir } from './channel-dir.js';
 import type { ChannelInfo } from './channel-info.js';
 import {
   recordHistoryFailure,
   recordHistorySuccess,
   scheduleRecheck,
 } from './channel-status.js';
-import { readWithTokenFallback } from './channel-token.js';
+import { readWithTokenFallback, resolveChannelToken } from './channel-token.js';
 import { CursorStoreError, saveCursor } from './cursors.js';
+import { archiveLateReplies, lateRepliesDue } from './late-replies.js';
 import { pollChannel } from './read-channel.js';
 import { HISTORY_FLOOR } from './slack-api.js';
 
@@ -34,6 +37,7 @@ export interface PollRunContext {
     SlackConfig,
     | 'backfillBudgetSeconds'
     | 'newChannelLookbackDays'
+    | 'lateReplyDays'
     | 'unreachableAfter'
     | 'recheckAfterDays'
   >;
@@ -45,6 +49,10 @@ export interface PollRunContext {
 /** A Slack ts `days` before `now` (epoch ms), never before {@link HISTORY_FLOOR}. */
 const tsDaysBefore = (now: number, days: number): string =>
   `${String(Math.max(Number(HISTORY_FLOOR), Math.floor(now / 1000 - days * 86_400)))}.000000`;
+
+/** When a read started now must stop: the channel's budget, within the run's. */
+const channelDeadline = ({ config, now, runDeadline }: PollRunContext) =>
+  Math.min(now() + config.backfillBudgetSeconds * 1000, runDeadline);
 
 /** Log a failed read and count it against the channel. */
 function recordFailure(
@@ -67,6 +75,44 @@ function recordFailure(
       `UNREACHABLE ${id} (${info.name}): ${String(info.consecutiveFailures)} consecutive ${String(info.lastErrorCode)}`,
     );
   else console.warn(`SKIP ${id}: ${msg}`);
+}
+
+/**
+ * Look for late replies to the messages up to `until`, where this run's
+ * reading started, when the channel is due. A failure is logged, isn't
+ * counted against the channel, and is tried again next run.
+ *
+ * @returns The number of replies written.
+ */
+async function readLateReplies(
+  id: string,
+  info: ChannelInfo,
+  until: string,
+  ctx: PollRunContext,
+): Promise<number> {
+  const { tokensByAccount, teams, userMap, config, now } = ctx;
+  if (config.lateReplyDays === 0 || !lateRepliesDue(info, now())) return 0;
+  try {
+    const token = await resolveChannelToken(id, info, tokensByAccount, teams);
+    const written = await archiveLateReplies({
+      channelId: id,
+      channelInfo: info,
+      token,
+      userMap,
+      channelDir: await resolveChannelDir(id, info, token, teams),
+      since: tsDaysBefore(now(), config.lateReplyDays),
+      until,
+      deadline: channelDeadline(ctx),
+      now,
+    });
+    if (written > 0)
+      console.log(`${id} (${info.name}): ${String(written)} late replies`);
+    return written;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`ERROR ${id}: late replies: ${msg}`);
+    return 0;
+  }
 }
 
 /**
@@ -112,10 +158,7 @@ export async function pollOne(
           oldest: oldest ?? HISTORY_FLOOR,
           advance,
           started,
-          deadline: Math.min(
-            now() + config.backfillBudgetSeconds * 1000,
-            ctx.runDeadline,
-          ),
+          deadline: channelDeadline(ctx),
           now,
         }),
     );
@@ -130,6 +173,8 @@ export async function pollOne(
       console.log(
         `backfilling ${id} (${info.name}): ${String(written)} written, resuming next run`,
       );
+    else if (oldest !== undefined)
+      written += await readLateReplies(id, info, oldest, ctx);
   } catch (err) {
     if (err instanceof CursorStoreError) throw err;
     recordFailure(id, info, err, ctx);

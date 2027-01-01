@@ -7,26 +7,19 @@
  * `slack-backfill-history` (#50).
  */
 
-import { resolveChannelDir } from './channel-dir.js';
-import type { ChannelInfo } from './channel-info.js';
-import { enrichFileContent } from './file-content.js';
-import { writeMessage } from './message-writer.js';
 import {
-  fetchHistoryPage,
-  fetchReplies,
-  RATE_LIMIT_MS,
-  type SlackMessage,
-  sleep,
-} from './slack-api.js';
+  archiveMessage,
+  archiveThread,
+  type ChannelSource,
+} from './archive-thread.js';
+import { resolveChannelDir } from './channel-dir.js';
+import { isArchived } from './message-writer.js';
+import { fetchHistoryPage, RATE_LIMIT_MS, sleep } from './slack-api.js';
 import { refreshParticipants } from './slack-sync.js';
 
 /** How one run reads one channel. */
-export interface ChannelRun {
-  channelId: string;
-  channelInfo: ChannelInfo;
-  token: string;
+export interface ChannelRun extends ChannelSource {
   teams: Record<string, string>;
-  userMap: Record<string, string>;
   /** Where reading starts (exclusive): the read position, or the lookback. */
   oldest: string;
   /** Records a new read position (in `cursors` and runner state) at once. */
@@ -38,23 +31,6 @@ export interface ChannelRun {
   /** Stop before the first top-level message at or after this ts (unset: read to the end). */
   before?: string;
   now: () => number;
-}
-
-/** Enrich a message's text-extractable files, then write it; true when new. */
-async function writeOne(
-  run: ChannelRun,
-  channelDir: string,
-  msg: SlackMessage,
-): Promise<boolean> {
-  if (msg.files && msg.files.length > 0)
-    await enrichFileContent(msg, run.token);
-  return writeMessage(
-    channelDir,
-    run.channelId,
-    run.channelInfo,
-    msg,
-    run.userMap,
-  );
 }
 
 /**
@@ -94,15 +70,20 @@ export async function pollChannel(
       if (started > 0 && run.now() >= run.deadline)
         return { written, more: true };
       started++;
-      if (await writeOne(run, channelDir, msg)) written++;
+      // A reply that was also sent to the channel: its thread is read first,
+      // or this reply, once archived, would hide earlier ones not yet read
+      // (late-replies goes by a thread's newest reply).
+      const parent = msg.thread_ts;
+      if (
+        parent !== undefined &&
+        parent !== msg.ts &&
+        !isArchived(channelDir, msg.ts) &&
+        isArchived(channelDir, parent)
+      )
+        written += await archiveThread(run, channelDir, parent);
+      if (await archiveMessage(run, channelDir, msg)) written++;
       if (msg.reply_count && msg.reply_count > 0)
-        for (const reply of await fetchReplies(
-          channelId,
-          msg.ts,
-          run.oldest,
-          token,
-        ))
-          if (await writeOne(run, channelDir, reply)) written++;
+        written += await archiveThread(run, channelDir, msg.ts);
       run.advance(msg.ts);
       position = msg.ts;
     }

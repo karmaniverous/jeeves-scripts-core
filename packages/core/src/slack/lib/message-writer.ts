@@ -19,6 +19,13 @@ function tsToDate(ts: string): string {
   return new Date(parseFloat(ts) * 1000).toISOString();
 }
 
+const messageFile = (channelDir: string, ts: string): string =>
+  path.join(channelDir, `${ts}.json`);
+
+/** Whether the message `ts` is in the archive. */
+export const isArchived = (channelDir: string, ts: string): boolean =>
+  fs.existsSync(messageFile(channelDir, ts));
+
 /**
  * Write `msg` to `{channelDir}/{ts}.json`, creating the directory.
  *
@@ -33,8 +40,8 @@ export function writeMessage(
 ): boolean {
   fs.mkdirSync(channelDir, { recursive: true });
 
-  const filePath = path.join(channelDir, `${msg.ts}.json`);
-  if (fs.existsSync(filePath)) return false;
+  if (isArchived(channelDir, msg.ts)) return false;
+  const filePath = messageFile(channelDir, msg.ts);
 
   // Listed people get their configured name and id; others keep Slack's.
   const person = msg.user
